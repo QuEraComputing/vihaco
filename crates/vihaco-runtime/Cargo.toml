@@ -24,3 +24,7 @@ derive = ["dep:vihaco-runtime-derive", "dep:vihaco-parser-derive", "vihaco-abi/d
 
 [dev-dependencies]
 trybuild = "1.0"
+
+[[example]]
+name = "annotated_route"
+required-features = ["typed-declarations"]
