@@ -23,6 +23,7 @@ default = ["derive"]
 derive = ["dep:vihaco-runtime-derive", "dep:vihaco-parser-derive", "vihaco-abi/derive"]
 
 [dev-dependencies]
+tokio = { version = "1", features = ["rt", "sync", "time"] }
 trybuild = "1.0"
 
 [[example]]
