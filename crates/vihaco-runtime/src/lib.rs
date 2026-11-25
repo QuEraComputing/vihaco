@@ -59,6 +59,10 @@ mod no_message;
 
 mod observe;
 
+mod apply;
+
+pub use apply::Apply;
+
 mod build_message;
 
 mod capability;
@@ -325,7 +329,7 @@ pub use vihaco_runtime_derive::field;
 
 mod stack;
 
-pub use stack::{Apply, HasOperandStack, InputCount, PopFromStack, PushToStack, StackInputCount};
+pub use stack::{HasOperandStack, InputCount, PopFromStack, PushToStack, StackInputCount};
 
 mod stack_batch;
 

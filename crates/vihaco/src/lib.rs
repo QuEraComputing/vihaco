@@ -83,8 +83,10 @@ pub use runtime::field;
 /// ```
 pub use runtime::dialect;
 
+pub use runtime::Apply;
+
 pub use runtime::{
-    Apply, HasOperandStack, InputCount, PopFromStack, PopStack, PushStack, PushToStack, StackBatch,
+    HasOperandStack, InputCount, PopFromStack, PopStack, PushStack, PushToStack, StackBatch,
     StackBatchIntoIter, StackInputCount, StackValue,
 };
 
