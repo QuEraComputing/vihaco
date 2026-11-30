@@ -111,7 +111,7 @@ and its
 put the whole sequence together. They include an application header, a function
 table in a different order from the code, a helper call, and a forward branch.</p>
 <p>Run it from a checkout:</p>
-<pre><code class="language-sh">cargo run -p vihaco-stdlib --features program-image-execution --example loadable
+<pre><code class="language-sh">cargo run -p vihaco-stdlib --example loadable
 </code></pre>
 <p>The result is <code>[42]</code>. To try another file, pass its source path after <code>--</code>.
 Instead of running, <code>--check</code> reports every problem in the file, <code>--fmt</code> (or
@@ -274,7 +274,7 @@ owns the runtime instructions and metadata it needs.</p>
         sync();
       })();
     </script> <footer class="foot"> <div class="foot-inner"> <span>vihaco · QuEra Computing · open source, MIT License</span> <span> <a href="https://github.com/QuEraComputing/vihaco">source</a> ·
-          documentation generated <time>2026-11-25</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
+          documentation generated <time>2026-11-30</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
       (() => {
         if (typeof hljs === "undefined") return;
         for (const el of document.querySelectorAll("pre code[class*='language-']")) {
