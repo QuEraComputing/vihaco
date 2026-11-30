@@ -10,7 +10,7 @@ use quote::quote;
 use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream};
 use syn::visit::Visit;
-use syn::{Fields, Ident, ItemStruct, LitStr, Meta, Path, Result, Token, Type};
+use syn::{Fields, Ident, ItemStruct, LitStr, Meta, Path, Result, Token, Type, Visibility};
 
 use crate::common::{gates, resolve_root, strip_attrs};
 
@@ -56,6 +56,7 @@ struct Field {
     device: Option<DeviceArgs>,
     source: String,
     eligible: bool,
+    visibility: Visibility,
     program: bool,
 }
 
@@ -197,6 +198,7 @@ fn parse(mut item: ItemStruct) -> Result<Composite> {
             device,
             source,
             eligible,
+            visibility: field.vis.clone(),
             program,
         });
     }
@@ -302,6 +304,31 @@ fn rebase_namespace(mut path: Path) -> Path {
     path
 }
 
+/// Rebase a field's visibility two modules below the composite's declaration.
+fn marker_visibility(visibility: &Visibility) -> Visibility {
+    match visibility {
+        Visibility::Inherited => syn::parse_quote!(pub(in super::super)),
+        Visibility::Restricted(restriction) => {
+            let first = &restriction.path.segments[0].ident;
+            if first == "self" || first == "super" {
+                let mut path: Path = syn::parse_quote!(super::super);
+                path.segments.extend(
+                    restriction
+                        .path
+                        .segments
+                        .iter()
+                        .skip(usize::from(first == "self"))
+                        .cloned(),
+                );
+                syn::parse_quote!(pub(in #path))
+            } else {
+                visibility.clone()
+            }
+        }
+        Visibility::Public(_) => visibility.clone(),
+    }
+}
+
 /// Generate typed field routes, capabilities, and flat instruction inventory queries.
 pub(crate) fn expand(options: TokenStream, item: TokenStream) -> Result<TokenStream> {
     if !options.is_empty() {
@@ -367,7 +394,6 @@ pub(crate) fn expand(options: TokenStream, item: TokenStream) -> Result<TokenStr
                 name: marker.clone(),
                 source,
             }],
-            field: Some(syn::parse_quote!(#marker_module::__markers::#marker)),
             codes: vec![syn::LitInt::new(&code.to_string(), marker.span())],
         });
     }
@@ -407,10 +433,11 @@ pub(crate) fn expand(options: TokenStream, item: TokenStream) -> Result<TokenStr
     });
     let markers = eligible.iter().map(|field| {
         let marker = &field.ident;
+        let visibility = marker_visibility(&field.visibility);
         quote! {
             #[doc(hidden)]
             #[allow(non_camel_case_types)]
-            pub struct #marker;
+            #visibility struct #marker;
         }
     });
     let children: Vec<_> = eligible
@@ -418,8 +445,9 @@ pub(crate) fn expand(options: TokenStream, item: TokenStream) -> Result<TokenStr
         .filter_map(|field| {
             let namespace = child_namespace(&field.ty, &item.generics);
             namespace.map(|namespace| {
+                let visibility = marker_visibility(&field.visibility);
                 let field = &field.ident;
-                quote! { #[allow(unused_imports)] pub use #namespace as #field; }
+                quote! { #[allow(unused_imports)] #visibility use #namespace as #field; }
             })
         })
         .collect();

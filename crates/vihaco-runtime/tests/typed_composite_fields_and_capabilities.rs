@@ -124,36 +124,6 @@ where
     }
 }
 
-impl<'a, const N: usize, I> framework::Step<field!(Outer<'a, N>::left::r#type), I> for Outer<'a, N>
-where
-    Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
-{
-    fn step(&mut self, instruction: &I, _: &()) -> vihaco_runtime::eyre::Result<()> {
-        Execute::<I>::execute(&mut self.left.r#type, instruction, ())?;
-        Ok(())
-    }
-}
-
-impl<'a, const N: usize, I> framework::Step<field!(Outer<'a, N>::left::MiXeD), I> for Outer<'a, N>
-where
-    Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
-{
-    fn step(&mut self, instruction: &I, _: &()) -> vihaco_runtime::eyre::Result<()> {
-        Execute::<I>::execute(&mut self.left.MiXeD, instruction, ())?;
-        Ok(())
-    }
-}
-
-impl<'a, const N: usize, I> framework::Step<field!(Outer<'a, N>::left::Δ), I> for Outer<'a, N>
-where
-    Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
-{
-    fn step(&mut self, instruction: &I, _: &()) -> vihaco_runtime::eyre::Result<()> {
-        Execute::<I>::execute(&mut self.left.Δ, instruction, ())?;
-        Ok(())
-    }
-}
-
 impl<'a, const N: usize, I> framework::Step<field!(Outer<'a, N>::right), I> for Outer<'a, N>
 where
     Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
@@ -435,69 +405,6 @@ mod nested {
         }
     }
 
-    impl<'a, const N: usize, I> framework::Step<field!(C<'a, N>::c::etc), I> for C<'a, N>
-    where
-        Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
-    {
-        fn step(&mut self, instruction: &I, _: &()) -> vihaco_runtime::eyre::Result<()> {
-            Execute::<I>::execute(&mut self.c.etc, instruction, ())?;
-            Ok(())
-        }
-    }
-
-    impl<'a, const N: usize, I> framework::Step<field!(B<'a, N>::b::c::etc), I> for B<'a, N>
-    where
-        Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
-    {
-        fn step(&mut self, instruction: &I, _: &()) -> vihaco_runtime::eyre::Result<()> {
-            Execute::<I>::execute(&mut self.b.c.etc, instruction, ())?;
-            Ok(())
-        }
-    }
-
-    impl<'a, const N: usize, I> framework::Step<field!(A<'a, N>::a::b::c::etc), I> for A<'a, N>
-    where
-        Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
-    {
-        fn step(&mut self, instruction: &I, _: &()) -> vihaco_runtime::eyre::Result<()> {
-            Execute::<I>::execute(&mut self.a.b.c.etc, instruction, ())?;
-            Ok(())
-        }
-    }
-
-    impl<'a, const N: usize, I> framework::Step<field!(Controller<'a, N>::cpu::a::b::c::etc), I>
-        for Controller<'a, N>
-    where
-        Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
-    {
-        fn step(&mut self, instruction: &I, _: &()) -> vihaco_runtime::eyre::Result<()> {
-            Execute::<I>::execute(&mut self.cpu.a.b.c.etc, instruction, ())?;
-            Ok(())
-        }
-    }
-
-    impl<'a, const N: usize, I>
-        framework::Step<field!(Machine<'a, N>::controller::cpu::a::b::c::etc), I> for Machine<'a, N>
-    where
-        Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
-    {
-        fn step(&mut self, instruction: &I, _: &()) -> vihaco_runtime::eyre::Result<()> {
-            Execute::<I>::execute(&mut self.controller.cpu.a.b.c.etc, instruction, ())?;
-            Ok(())
-        }
-    }
-
-    impl<'a, const N: usize, I> framework::Step<field!(Machine<'a, N>::spare::cpu::a::b::c::etc), I>
-        for Machine<'a, N>
-    where
-        Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
-    {
-        fn step(&mut self, instruction: &I, _: &()) -> vihaco_runtime::eyre::Result<()> {
-            Execute::<I>::execute(&mut self.spare.cpu.a.b.c.etc, instruction, ())?;
-            Ok(())
-        }
-    }
-
     type Main<'a, const N: usize = 2> = field!(Machine<'a, N>::controller::cpu::a::b::c::etc);
 
     type Spare<'a, const N: usize = 2> = field!(Machine<'a, N>::spare::cpu::a::b::c::etc);
@@ -529,6 +436,8 @@ mod nested {
 
     #[test]
     fn routes_preserve_all_steps_and_generic_child_types() {
+        fn require_dispatch<M: framework::Dispatch>() {}
+        require_dispatch::<Machine<'static, 3>>();
         check(&[0; 3]);
 
         type Raw = framework::__private::FieldPath<
@@ -574,5 +483,50 @@ mod nested {
         );
         let rows: Vec<_> = capabilities::<Machine<'static>>().collect();
         assert_eq!(rows[0].target, ["controller", "cpu", "a", "b", "c", "etc"]);
+    }
+}
+
+mod restricted_fields {
+    use super::*;
+
+    mod owner {
+        use super::*;
+
+        #[composite]
+        pub(super) struct Machine<'a> {
+            #[device(1)]
+            pub(super) local: crate::Cpu<'a, 2>,
+            #[device(2)]
+            pub(in crate::restricted_fields) restricted: crate::Cpu<'a, 2>,
+            #[device(3)]
+            pub(crate) crate_wide: crate::Cpu<'a, 2>,
+        }
+
+        pub(super) fn machine(data: &[u8; 2]) -> Machine<'_> {
+            Machine {
+                local: Cpu(data),
+                restricted: Cpu(data),
+                crate_wide: Cpu(data),
+            }
+        }
+    }
+
+    #[test]
+    fn field_markers_are_accessible_within_their_declared_scope() {
+        use owner::{__vihaco_fields_Machine, Machine};
+        let data = [1, 2];
+        let machine = owner::machine(&data);
+        assert_eq!(
+            <Machine<'_> as Field<field!(Machine<'_>::local)>>::get(&machine).0,
+            &data
+        );
+        assert_eq!(
+            <Machine<'_> as Field<field!(Machine<'_>::restricted)>>::get(&machine).0,
+            &data
+        );
+        assert_eq!(
+            <Machine<'_> as Field<field!(Machine<'_>::crate_wide)>>::get(&machine).0,
+            &data
+        );
     }
 }

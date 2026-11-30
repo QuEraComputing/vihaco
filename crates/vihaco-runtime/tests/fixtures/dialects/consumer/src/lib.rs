@@ -145,20 +145,27 @@ fn private_dialect_types_cross_crate_through_generated_provider_projections() {
     assert!(<PrivateMachine as HasInstructionSet>::Runtime::parser().parse("secret::private_control::stop").has_output());
 }
 
-use producer::Machine as ProducerMachine;
-use producer::__vihaco_fields_Machine as __vihaco_fields_ProducerMachine;
-
 impl<I> rt::Step<rt::field!(Machine::r#type), I> for Machine
 where Cpu: rt::Execute<I, Message = (), Error = std::convert::Infallible> {
     fn step(&mut self, instruction: &I, _: &()) -> rt::eyre::Result<()> { rt::Execute::execute(&mut self.r#type, instruction, ())?; Ok(()) }
 }
 
-impl<I> rt::Step<rt::field!(ExternalRoot::main::cpu), I> for ExternalRoot
-where producer::Machine: rt::Step<rt::field!(ProducerMachine::cpu), I>, producer::Cpu: rt::Execute<I> {
-    fn step(&mut self, instruction: &I, _: &()) -> rt::eyre::Result<()> { <producer::Machine as rt::Step<rt::field!(ProducerMachine::cpu), I>>::step(&mut self.main, instruction, &())?; Ok(()) }
+#[rt::composite]
+struct NestedMachine {
+    #[device(8)]
+    controller: producer::Encapsulated,
 }
 
-impl<I> rt::Step<rt::field!(ExternalRoot::spare::cpu), I> for ExternalRoot
-where producer::Machine: rt::Step<rt::field!(ProducerMachine::cpu), I>, producer::Cpu: rt::Execute<I> {
-    fn step(&mut self, instruction: &I, _: &()) -> rt::eyre::Result<()> { <producer::Machine as rt::Step<rt::field!(ProducerMachine::cpu), I>>::step(&mut self.spare, instruction, &())?; Ok(()) }
+#[test]
+fn uses_child_steps_for_private_cross_crate_destinations() {
+    use rt::{Dispatch, HasInstructionSet, __private::LeafAt};
+    let mut machine = NestedMachine { controller: producer::Encapsulated::new() };
+    for source in ["controller::host::arithmetic::add -8", "controller::second::arithmetic::add -4"] {
+        let syntax = <NestedMachine as HasInstructionSet>::Syntax::parser().parse(source).into_result().unwrap();
+        let instruction = rt::Lower::lower(syntax, &mut ()).unwrap();
+        machine.dispatch(&instruction, &8).unwrap();
+    }
+    assert_eq!(machine.controller.hits(), [8, -8]);
+    assert_eq!(<__vihaco_inventory_NestedMachine::Provider as LeafAt<0>>::DEVICE_CODES, [8, 5]);
+    assert_eq!(<__vihaco_inventory_NestedMachine::Provider as LeafAt<2>>::DEVICE_CODES, [8, 6]);
 }
