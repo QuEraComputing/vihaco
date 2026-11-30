@@ -30,6 +30,11 @@ device. The builder takes `&mut self` because it may consume operands. Its job
 ends when the message is ready: your step still needs to execute the operation
 and handle the result. Implementing a builder doesn't create that step.
 
+For message preparation that can suspend, use `AsyncReusableMessageRecipe`
+for reusable behavior or `AsyncBuildMessage` for composite policy. Both
+hooks return owned futures, so the caller can release the machine and
+instruction borrows while the message is pending.
+
 ## Custom messages
 
 When preparation needs something specific to your application, give it a distinct

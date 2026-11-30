@@ -59,6 +59,10 @@ mod no_message;
 
 mod observe;
 
+mod apply;
+
+pub use apply::{Apply, AsyncApply};
+
 mod build_message;
 
 mod capability;
@@ -69,6 +73,8 @@ mod execute;
 
 mod field;
 
+mod handle_effect;
+
 mod step;
 
 /// Generated declaration contracts. Manual implementations are unsupported.
@@ -76,13 +82,17 @@ mod step;
 #[path = "declarations.rs"]
 pub mod __private;
 
-pub use build_message::{BuildMessage, ReusableMessageRecipe};
+pub use build_message::{
+    AsyncBuildMessage, AsyncReusableMessageRecipe, BuildMessage, ReusableMessageRecipe,
+};
 
 pub use dispatch::Dispatch;
 
-pub use execute::Execute;
+pub use execute::{AsyncExecute, Execute, ExecutionCapability};
 
-pub use field::Field;
+pub use field::{Field, FieldPath};
+
+pub use handle_effect::{AsyncHandleEffect, HandleEffect};
 
 pub use step::Step;
 
@@ -145,9 +155,8 @@ pub use vihaco_runtime_derive::{Message, observe};
 /// state is excluded from parent instruction sets.
 /// Select a file section by name, construct an image, and pair it with the
 /// machine using `vihaco_stdlib::Loadable`.
-/// `Field::get` and `Field::get_mut` borrow eligible devices through direct or
-/// nested field routes, including devices that contain borrowed data.
-/// The generated marker at each segment follows that field’s Rust visibility.
+/// `Field::get` and `Field::get_mut` borrow named fields through direct or
+/// nested field routes. Generated markers follow each field's visibility.
 /// Named generic children are supported; bare type parameters and associated
 /// child types cannot supply an inferred inventory companion. Renamed child
 /// imports/type aliases require matching `__vihaco_inventory_Name` and field
@@ -255,8 +264,9 @@ pub use vihaco_runtime_derive::dialect;
 ///
 /// Apply to any struct with exactly one
 /// nonempty `#[instructions { dialect_paths, ... }]` helper. Paths name whole
-/// dialect modules, including imported aliases. Implement [`Execute`] for every
-/// instruction in every listed dialect under the struct's original bounds.
+/// dialect modules, including imported aliases. Implement [`Execute`],
+/// [`AsyncExecute`], or both for every instruction in each listed dialect under
+/// the struct's original bounds.
 /// Each implementation may choose its own message, effect, and error types.
 /// The declaration preserves the struct and implements [`Component`] without
 /// requiring an aggregate instruction set. Canonical instruction overlaps are
@@ -295,9 +305,11 @@ pub use vihaco_runtime_derive::component;
 /// For generic roots, supply their arguments: `field!(Machine<T>::controller::cpu)`.
 /// The macro checks the route through CheckedRoute before resolving to its
 /// unchanged nominal marker type. An unused type alias may defer that check.
-/// Nested routes compose nominal markers with FieldPath and project the final
-/// child. Route SOURCE describes the final field, not the full source prefix.
-/// Ordinary state and source aliases are not field targets.
+/// Name device fields and ordinary state by their Rust identifiers. Nested
+/// syntax traverses device fields to reach any named field in the child
+/// composite. Use [`FieldPath`] to combine markers when an intermediate
+/// field is ordinary state. Each segment must be visible to the caller.
+/// `Field::SOURCE` describes the final field and includes its device aliases.
 ///
 /// Child namespaces follow their authored type paths. Alternate type spellings
 /// need matching companion namespace reexports. Inventory generation requires
@@ -328,7 +340,7 @@ pub use vihaco_runtime_derive::field;
 
 mod stack;
 
-pub use stack::{Apply, HasOperandStack, InputCount, PopFromStack, PushToStack, StackInputCount};
+pub use stack::{HasOperandStack, InputCount, PopFromStack, PushToStack, StackInputCount};
 
 mod stack_batch;
 

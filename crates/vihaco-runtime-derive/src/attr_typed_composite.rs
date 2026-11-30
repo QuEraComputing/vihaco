@@ -55,8 +55,8 @@ struct Field {
     ty: Type,
     device: Option<DeviceArgs>,
     source: String,
-    eligible: bool,
     visibility: Visibility,
+    gates: Vec<Meta>,
     program: bool,
 }
 
@@ -184,8 +184,7 @@ fn parse(mut item: ItemStruct) -> Result<Composite> {
                 )?;
             }
         }
-        let eligible = device.is_some();
-        if program && !eligible {
+        if program && device.is_none() {
             return Err(syn::Error::new(
                 ident.span(),
                 "#[program] requires a #[device] field",
@@ -197,8 +196,8 @@ fn parse(mut item: ItemStruct) -> Result<Composite> {
             ty: field.ty.clone(),
             device,
             source,
-            eligible,
             visibility: field.vis.clone(),
+            gates: gates(&field.attrs),
             program,
         });
     }
@@ -344,10 +343,10 @@ pub(crate) fn expand(options: TokenStream, item: TokenStream) -> Result<TokenStr
     let (impl_generics, type_generics, where_clause) = item.generics.split_for_impl();
     let gates = gates(&item.attrs);
     let marker_module = crate::field::module_ident(name);
-    let eligible: Vec<_> = fields.iter().filter(|f| f.eligible).collect();
+    let devices: Vec<_> = fields.iter().filter(|f| f.device.is_some()).collect();
     let mut requests = Vec::new();
     let mut inventory_checks = Vec::new();
-    for field in &eligible {
+    for field in &devices {
         let Type::Path(child) = &field.ty else {
             return Err(syn::Error::new_spanned(
                 &field.ty,
@@ -398,11 +397,12 @@ pub(crate) fn expand(options: TokenStream, item: TokenStream) -> Result<TokenStr
         });
     }
     let inventory = crate::inventory::start("composite", &root, &item, requests);
-    let relations = eligible.iter().map(|field| {
+    let relations = fields.iter().map(|field| {
         let marker = &field.ident;
         let ty = &field.ty;
         let source = &field.source;
-        let aliases = &field.device.as_ref().expect("eligible device").aliases;
+        let aliases = field.device.iter().flat_map(|args| &args.aliases);
+        let field_gates = &field.gates;
         let tail = crate::inventory::fresh_aggregate_ident("__VihacoTail", quote!(#item #root));
         let mut nested_generics = item.generics.clone();
         nested_generics.params.push(syn::parse_quote!(#tail));
@@ -410,6 +410,7 @@ pub(crate) fn expand(options: TokenStream, item: TokenStream) -> Result<TokenStr
         let (nested_impl, _, nested_where) = nested_generics.split_for_impl();
         quote! {
             #(#[#gates])*
+            #(#[#field_gates])*
             impl #impl_generics #root::Field<#marker_module::__markers::#marker> for #name #type_generics #where_clause {
                 type Child = #ty;
                 const SOURCE: &'static [&'static str] = &[#source, #(#aliases),*];
@@ -421,6 +422,7 @@ pub(crate) fn expand(options: TokenStream, item: TokenStream) -> Result<TokenStr
             // Use the actual child field rather than an unconstrained associated
             // type, so intermediate borrows need no additional lifetime bounds.
             #(#[#gates])*
+            #(#[#field_gates])*
             impl #nested_impl #root::Field<#root::__private::FieldPath<#marker_module::__markers::#marker, #tail>> for #name #type_generics #nested_where {
                 type Child = <#ty as #root::Field<#tail>>::Child;
                 const SOURCE: &'static [&'static str] = <#ty as #root::Field<#tail>>::SOURCE;
@@ -431,16 +433,18 @@ pub(crate) fn expand(options: TokenStream, item: TokenStream) -> Result<TokenStr
             }
         }
     });
-    let markers = eligible.iter().map(|field| {
+    let markers = fields.iter().map(|field| {
         let marker = &field.ident;
         let visibility = marker_visibility(&field.visibility);
+        let field_gates = &field.gates;
         quote! {
             #[doc(hidden)]
             #[allow(non_camel_case_types)]
+            #(#[#field_gates])*
             #visibility struct #marker;
         }
     });
-    let children: Vec<_> = eligible
+    let children: Vec<_> = devices
         .iter()
         .filter_map(|field| {
             let namespace = child_namespace(&field.ty, &item.generics);
@@ -451,7 +455,7 @@ pub(crate) fn expand(options: TokenStream, item: TokenStream) -> Result<TokenStr
             })
         })
         .collect();
-    let devices = eligible.iter().map(|field| {
+    let capabilities = devices.iter().map(|field| {
         let marker = &field.ident;
         let source = &field.source;
         quote! { #root::__private::Device {
@@ -474,7 +478,7 @@ pub(crate) fn expand(options: TokenStream, item: TokenStream) -> Result<TokenStr
             quote! { #root::__private::validate(<#name as #root::__private::Capabilities>::DESCRIPTION); },
         ]
     } else {
-        eligible.iter().filter(|f| !depends_on_generics(&f.ty, &item.generics)).map(|field| {
+        devices.iter().filter(|f| !depends_on_generics(&f.ty, &item.generics)).map(|field| {
             let ty = &field.ty;
             quote! { #root::__private::validate(<#ty as #root::__private::Capabilities>::DESCRIPTION); }
         }).collect()
@@ -521,7 +525,7 @@ pub(crate) fn expand(options: TokenStream, item: TokenStream) -> Result<TokenStr
         #(#[#gates])*
         impl #impl_generics #root::__private::Capabilities for #name #type_generics #where_clause {
             const DESCRIPTION: &'static #root::__private::Description =
-                &#root::__private::Description::Composite(&[#(#devices),*]);
+                &#root::__private::Description::Composite(&[#(#capabilities),*]);
         }
         #(#[#gates])*
         impl #impl_generics #root::__private::CompositeSpec for #name #type_generics #where_clause {

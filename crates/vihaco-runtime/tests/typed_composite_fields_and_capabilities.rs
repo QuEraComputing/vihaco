@@ -530,3 +530,66 @@ mod restricted_fields {
         );
     }
 }
+
+mod ordinary_fields {
+    use super::*;
+
+    trait Configuration {
+        type Payload;
+    }
+
+    struct Config;
+    impl Configuration for Config {
+        type Payload = u8;
+    }
+
+    mod owner {
+        use super::*;
+
+        #[composite]
+        pub(super) struct Parent<T: Configuration> {
+            private: [u8; 2],
+            pub(self) local: (),
+            pub(super) restricted: T::Payload,
+            pub(super) parent: T,
+            pub(crate) crate_wide: u32,
+            #[cfg(any())]
+            missing: DoesNotExist,
+            #[cfg_attr(all(), cfg(any()))]
+            also_missing: DoesNotExist,
+        }
+
+        pub(super) fn fixture() -> Parent<Config> {
+            let mut machine = Parent {
+                private: [1, 2],
+                local: (),
+                restricted: 3,
+                parent: Config,
+                crate_wide: 4,
+            };
+            type Private = field!(Parent<Config>::private);
+            type Local = field!(Parent<Config>::local);
+            assert_eq!(<Parent<Config> as Field<Private>>::get(&machine), &[1, 2]);
+            <Parent<Config> as Field<Local>>::get_mut(&mut machine);
+            machine
+        }
+    }
+
+    #[test]
+    fn ordinary_fields_keep_their_type_configuration_and_visibility() {
+        use owner::{__vihaco_fields_Parent, Parent};
+        type Restricted = field!(Parent<Config>::restricted);
+        type ParentField = field!(Parent<Config>::parent);
+        type CrateField = field!(Parent<Config>::crate_wide);
+        let mut machine = owner::fixture();
+        *<Parent<Config> as Field<Restricted>>::get_mut(&mut machine) += 1;
+        assert_eq!(*<Parent<Config> as Field<Restricted>>::get(&machine), 4);
+        let _: &Config = <Parent<Config> as Field<ParentField>>::get(&machine);
+        assert_eq!(*<Parent<Config> as Field<CrateField>>::get(&machine), 4);
+        assert_eq!(
+            <Parent<Config> as Field<Restricted>>::SOURCE,
+            ["restricted"]
+        );
+        assert_eq!(capabilities::<Parent<Config>>().count(), 0);
+    }
+}
