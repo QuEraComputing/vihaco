@@ -133,7 +133,9 @@ pub use vihaco_runtime_derive::{Message, observe};
 /// Named devices contribute every leaf from their declared dialects to a
 /// runtime enum exposed through [`HasInstructionSet`]. The syntax parser uses
 /// `field::nested_field::dialect::instruction` prefixes and accepts device aliases.
-/// Implement `Step` for every destination and instruction. A `#[program]` device
+/// Implement `Step` for each instruction on a direct component. A child
+/// composite runs its own steps for its lifted instructions, including
+/// instructions on its private device fields. A `#[program]` device
 /// selects program access and operand storage.
 /// The generated `Dispatch` implementation requires complete `Step` coverage
 /// for the selected context when a `Dispatch<Context>` bound is required or dispatch
@@ -145,6 +147,7 @@ pub use vihaco_runtime_derive::{Message, observe};
 /// machine using `vihaco_stdlib::Loadable`.
 /// `Field::get` and `Field::get_mut` borrow eligible devices through direct or
 /// nested field routes, including devices that contain borrowed data.
+/// The generated marker at each segment follows that field’s Rust visibility.
 /// Named generic children are supported; bare type parameters and associated
 /// child types cannot supply an inferred inventory companion. Renamed child
 /// imports/type aliases require matching `__vihaco_inventory_Name` and field

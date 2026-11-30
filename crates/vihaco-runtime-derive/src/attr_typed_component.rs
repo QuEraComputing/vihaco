@@ -130,7 +130,6 @@ fn emit(component: Component) -> TokenStream {
             callback: syn::parse_quote!(#path::__vihaco_inventory::__enumerate),
             provider: syn::parse_quote!(#path::__VihacoDialect),
             prefix: vec![],
-            field: None,
             codes: vec![],
         })
         .collect();

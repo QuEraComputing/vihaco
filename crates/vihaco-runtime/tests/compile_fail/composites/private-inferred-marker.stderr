@@ -1,0 +1,11 @@
+error: type `cpu` is private
+  --> tests/compile_fail/composites/private-inferred-marker.rs:43:5
+   |
+43 |     project(owner::marker(), machine);
+   |     ^^^^^^^ private type
+
+error: type `cpu` is private
+  --> tests/compile_fail/composites/private-inferred-marker.rs:43:13
+   |
+43 |     project(owner::marker(), machine);
+   |             ^^^^^^^^^^^^^^^ private type

@@ -4,7 +4,7 @@
 #![cfg(feature = "derive")]
 #![allow(dead_code)]
 
-use vihaco_runtime::__private::{LeafAt, RouteAt};
+use vihaco_runtime::__private::LeafAt;
 use vihaco_runtime::chumsky::Parser;
 use vihaco_runtime::{
     Dispatch, Execute, HasInstructionSet, Parse, Step, component, composite, dialect, field,
@@ -52,11 +52,21 @@ struct Inner<T> {
     #[device(7, alias = "core", alias = "core-v2")]
     cpu: Alias<T>,
     image: Image,
+    total: i64,
 }
 
-impl<T, I> Step<field!(Inner<T>::cpu), I> for Inner<T> {
-    fn step(&mut self, instruction: &I, _: &()) -> vihaco_runtime::eyre::Result<()> {
+impl<T> Step<field!(Inner<T>::cpu), arithmetic::Add> for Inner<T> {
+    fn step(&mut self, instruction: &arithmetic::Add, _: &()) -> vihaco_runtime::eyre::Result<()> {
         self.cpu.execute(instruction, ())?;
+        self.total += instruction.0;
+        Ok(())
+    }
+}
+
+impl<T> Step<field!(Inner<T>::cpu), arithmetic::Halt> for Inner<T> {
+    fn step(&mut self, instruction: &arithmetic::Halt, _: &()) -> vihaco_runtime::eyre::Result<()> {
+        self.cpu.execute(instruction, ())?;
+        self.total = -1;
         Ok(())
     }
 }
@@ -80,41 +90,23 @@ impl<T> Step<field!(Machine<T>::left::cpu), arithmetic::Add> for Machine<T> {
     }
 }
 
-impl<T> Step<field!(Machine<T>::right::cpu), arithmetic::Add> for Machine<T> {
-    fn step(&mut self, instruction: &arithmetic::Add, _: &()) -> vihaco_runtime::eyre::Result<()> {
-        self.total += 10 * instruction.0;
-        Ok(())
-    }
-}
-
-impl<T> Step<field!(Machine<T>::left::cpu), arithmetic::Halt> for Machine<T> {
-    fn step(&mut self, _: &arithmetic::Halt, _: &()) -> vihaco_runtime::eyre::Result<()> {
-        self.total = -1;
-        Ok(())
-    }
-}
-
-impl<T> Step<field!(Machine<T>::right::cpu), arithmetic::Halt> for Machine<T> {
-    fn step(&mut self, _: &arithmetic::Halt, _: &()) -> vihaco_runtime::eyre::Result<()> {
-        self.total = -2;
-        Ok(())
-    }
-}
-
 #[test]
 fn flat_payloads_and_generated_dispatch_keep_distinct_destinations() {
     let mut machine = Machine {
         left: Inner {
             cpu: Cpu(0u8),
             image: Image,
+            total: 0,
         },
         right: Inner {
             cpu: Cpu(0u8),
             image: Image,
+            total: 0,
         },
         excluded: Inner {
             cpu: Cpu(0u8),
             image: Image,
+            total: 0,
         },
         total: 0,
     };
@@ -130,21 +122,34 @@ fn flat_payloads_and_generated_dispatch_keep_distinct_destinations() {
             &(),
         )
         .unwrap();
-    assert_eq!(machine.total, 32);
+    assert_eq!(
+        (machine.left.total, machine.right.total, machine.total),
+        (2, 3, 0)
+    );
+    <Machine<u8> as Step<field!(Machine<u8>::left::cpu), _>>::step(
+        &mut machine,
+        &arithmetic::Add(4),
+        &(),
+    )
+    .unwrap();
+    assert_eq!(
+        (machine.left.total, machine.right.total, machine.total),
+        (2, 3, 4)
+    );
     machine
         .dispatch(
             &__vihaco_MachineInstruction::V_left__cpu__arithmetic__Halt(arithmetic::Halt),
             &(),
         )
         .unwrap();
-    assert_eq!(machine.total, -1);
+    assert_eq!((machine.left.total, machine.right.total), (-1, 3));
     machine
         .dispatch(
             &__vihaco_MachineInstruction::V_right__cpu__arithmetic__Halt(arithmetic::Halt),
             &(),
         )
         .unwrap();
-    assert_eq!(machine.total, -2);
+    assert_eq!((machine.left.total, machine.right.total), (-1, -1));
     assert_eq!(
         <__vihaco_inventory_Machine::Provider as LeafAt<0>>::DEVICE_CODES,
         [42, 7]
@@ -152,10 +157,6 @@ fn flat_payloads_and_generated_dispatch_keep_distinct_destinations() {
     assert_eq!(
         <__vihaco_inventory_Machine::Provider as LeafAt<2>>::DEVICE_CODES,
         [43, 7]
-    );
-    assert_eq!(
-        std::any::TypeId::of::<<__vihaco_inventory_Machine::Provider as RouteAt<0>>::Field>(),
-        std::any::TypeId::of::<field!(Machine<u8>::left::cpu)>()
     );
     let _: <Machine<u16> as HasInstructionSet>::Runtime =
         __vihaco_MachineInstruction::V_left__cpu__arithmetic__Add(arithmetic::Add(1));
