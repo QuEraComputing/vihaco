@@ -471,14 +471,7 @@ where
     }
 
     /// Finishes a route that runs inline with the fetched instruction borrowed.
-    #[cfg(feature = "program-image-execution")]
     pub(crate) fn finish_inline(self) -> InlineRoute<I, P::Path> {
-        Route(PhantomData)
-    }
-
-    /// Finishes a route that can park and owns its instruction at startup.
-    #[cfg(feature = "program-image-execution")]
-    pub(crate) fn finish_parkable(self) -> ParkableRoute<I, P::Path> {
         Route(PhantomData)
     }
 }
@@ -490,12 +483,5 @@ where
 /// and any state needed to resume.
 pub(crate) struct Route<I, P, Mode = ()>(TypeMarker<(I, P, Mode)>);
 
-#[cfg(feature = "program-image-execution")]
 pub(crate) struct Inline;
-#[cfg(feature = "program-image-execution")]
-pub(crate) struct Parkable;
-
-#[cfg(feature = "program-image-execution")]
 pub(crate) type InlineRoute<I, P> = Route<I, P, Inline>;
-#[cfg(feature = "program-image-execution")]
-pub(crate) type ParkableRoute<I, P> = Route<I, P, Parkable>;

@@ -18,8 +18,8 @@
 
 use super::{
     graph::{
-        BindOrigin, EmitsFrom, FieldOrigin, Label, NoInstruction, NoOrigin, NodePlan,
-        OneInstruction, ResolveOperation, node,
+        BindOrigin, EmitsFrom, FieldOrigin, Label, NoInstruction, NodePlan, OneInstruction,
+        ResolveOperation, node,
     },
     operations::{Entry, Instruction, Operation, Prepared},
     runtime::FutureDriver,
@@ -234,7 +234,7 @@ impl<Source, Destination> ResolveOperation<AsyncHandleEffectAt<Destination>, Fie
     for BindOrigin
 {
     type Operation = AsyncHandleEffectBetween<Source, Destination>;
-    type Origin = NoOrigin;
+    type Origin = FieldOrigin<Destination>;
 }
 
 impl<Source, Destination> Label for AsyncHandleEffectBetween<Source, Destination> {
@@ -274,14 +274,12 @@ where
 /// returns the component, so a second invocation can detect that the field is busy.
 pub(crate) struct AsyncSlot<D>(Rc<RefCell<Option<D>>>);
 
-#[cfg(feature = "program-image-execution")]
 impl<D: vihaco_runtime::__private::HasInventory> vihaco_runtime::__private::HasInventory
     for AsyncSlot<D>
 {
     type Provider = D::Provider;
 }
 
-#[cfg(feature = "program-image-execution")]
 impl<D: vihaco_runtime::__private::Capabilities> vihaco_runtime::__private::Capabilities
     for AsyncSlot<D>
 {

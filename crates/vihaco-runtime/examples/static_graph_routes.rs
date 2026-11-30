@@ -4,7 +4,7 @@
 //! Machines built from static, inspectable route descriptions.
 //!
 //! mise run static-graph-routes
-//! cargo run -p vihaco-runtime --example static_graph_routes --features typed-declarations
+//! cargo run -p vihaco-runtime --example static_graph_routes
 
 #[allow(
     dead_code,

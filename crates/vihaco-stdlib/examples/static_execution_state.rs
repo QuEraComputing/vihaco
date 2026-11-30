@@ -4,7 +4,7 @@
 //! Run a program with ExecutionState and synchronous static-graph steps.
 //!
 //! mise run static-execution-state
-//! cargo run -p vihaco-stdlib --example static_execution_state --features program-image-execution
+//! cargo run -p vihaco-stdlib --example static_execution_state
 
 // This entry point uses the synchronous subset of the shared example framework.
 #[allow(dead_code, unused_imports)]

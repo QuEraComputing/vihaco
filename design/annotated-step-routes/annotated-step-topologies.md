@@ -61,8 +61,7 @@ branch inherits the source of the tuple being distributed. A join
 combines several producers and requires explicit
 source attribution before its result can enter a source-sensitive hook.
 Topology inspection displays the resolved source and selected destination.
-The prototype still needs destination attribution for composite hook
-outputs and an API for explicit attribution after a join.
+An API for explicit attribution after a join remains open.
 
 In a loaded program, an initial or resumed stage can borrow the current
 run's image and the runtime services its hook requires. Pending work owns
@@ -161,8 +160,7 @@ Run the route-only examples with `mise run static-graph-routes`. Run the
 CPU and Warehouse programs plus the debugger, channel, and Tokio
 scenarios with `mise run program-drivers`. The CPU program is also
 available on its own through `mise run static-execution-state`.
-Run the logical-route example with `cargo run -p vihaco-stdlib
---features program-image-execution --example logical_routes`.
+Run the logical-route example with `cargo run -p vihaco-stdlib --example logical_routes`.
 
 ## Declaring and inspecting a route
 
@@ -170,21 +168,21 @@ Warehouse's logical print route has three nodes. The parcel-records
 handler depends on the label produced by the printer.
 
 ```rust,ignore
-step_graph::<ops::PrintLabel>()
+step_graph::<labels::PrintLabel>()
     .begin(prepare_message_at::<PrinterField, NoMessage>())
     .then(execute_instruction_at::<PrinterField>().named("print"))
     .then_via(
         edge().named("label_to_records"),
-        apply_effect_at::<ParcelField>(),
+        apply_effect_at::<RecordsField>(),
     )
-    .finish()
 ```
 
-Its `Step` calls `context.start(self, &print_route().finish(), instruction)` with
-the borrowed instruction. The same route can deliver the label in the
+`print_route()` returns this declaration. Its `Step` calls
+`context.start(self, &print_route().finish(), instruction)` with the
+borrowed instruction. The same route can deliver the label in the
 issue turn or let a simulator release it 12 ticks later. The delay is
 part of the simulator's policy configuration. The earlier Warehouse
-walkthrough uses a timing annotation and explicitly selects its interpreter.
+walkthrough uses a timing annotation.
 [Logical print route](../../crates/vihaco-stdlib/examples/logical_routes/machine.rs) · [Warehouse walkthrough](framework-guide.md#warehouse-label-printing-walkthrough) · [Backend delivery policy](route-drivers.md#delivery-policy-at-the-backend)
 
 On the main path, `then` connects one node's output to the next
@@ -245,8 +243,9 @@ point starts every route with a borrowed instruction and program image.
 When a stage needs to wait, its adapter retains the values it needs across
 suspension. The `logical_routes` example uses `finish()` for both the
 print and scan routes and exercises that borrowed entry point with
-immediate simulation, timed simulation, and Tokio. The earlier program
-driver examples use `finish_inline()` and `finish_parkable()`.
+immediate simulation, timed simulation, and Tokio. The borrowed inline
+interpreter still uses `finish_inline()` for the shared recipe route and
+the synchronous CPU example.
 [Framework guide and Warehouse walkthrough](framework-guide.md)
 
 Inspection can look up an annotation by tag or by its value type. The

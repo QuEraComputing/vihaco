@@ -11,9 +11,9 @@ clamp does. In the sample program, all backends turn the completed sample
 into a typed `PushToStack` effect and the program field applies it before
 the next fetch. [Waveform handlers](../../crates/vihaco-runtime/examples/static_graph_routes/machines/waveform/mod.rs) · [Sample route](../../crates/vihaco-stdlib/examples/program_drivers/machine.rs)
 
-This walkthrough follows the checked-in Warehouse example. It uses a
-route timing annotation and an explicit choice of interpreter. For the
-RFC's host-configured design, see `logical_routes`. Its route names the
+This walkthrough follows the checked-in Warehouse example, which uses
+a route timing annotation. For the RFC's host-configured design, see
+`logical_routes`. Its route names the
 label handoff, and the host binds a release delay to that name when it
 configures the simulator. When delivery is deferred, the backend holds
 the owned label behind a typed ticket, and the program driver keeps the
@@ -54,7 +54,7 @@ step_graph::<ops::PrintLabel>()
     .begin(prepare_message_at::<PrinterField, NoMessage>())
     .then(execute_instruction_at::<PrinterField>().annotate::<MinExecution<12>>())
     .then(apply_effect_at::<ParcelField>())
-    .finish_parkable()
+    .finish()
 ```
 
 `PrinterField` and `ParcelField` identify fields of the same `Warehouse`
@@ -68,14 +68,15 @@ is a later instruction with its own route.
 
 | Print route node | Input | Output |
 | --- | --- | --- |
-| Prepare at `PrinterField` | `PrintLabel(42)` | `Prepared { instruction: PrintLabel(42), message: NoMessage }` |
+| Prepare at `PrinterField` | Borrowed `PrintLabel(42)` | The borrowed instruction paired with `NoMessage` |
 | Execute at `PrinterField` | The prepared instruction and message | `LabelPrinted { parcel: 42, barcode: "BX-0042" }` |
 | Apply at `ParcelField` | The owned `LabelPrinted` effect | `()` after storing the barcode |
 
 `begin` installs the preparation node. Each `then` connects the next
 stage. `execute_instruction_at` marks the printer node as the execution
-site and carries its timing annotation. `finish()` checks that the route
-contains exactly one execution site and produces a `Route<I, P>`.
+site. The annotation attaches timing metadata to that node.
+`finish()` checks that the route contains exactly one execution site
+and produces a `Route<I, P>`.
 `I` is `ops::PrintLabel`, and `P` is the nested sequence of node and edge
 types. The execution bounds check that each node accepts its predecessor's
 payload. [Builder](../../crates/vihaco-runtime/examples/static_graph_routes/framework/graph/builder.rs) · [Operations](../../crates/vihaco-runtime/examples/static_graph_routes/framework/operations.rs)
@@ -116,12 +117,13 @@ On the issue turn, the runtime lends the `Loadable` to the driver.
 Checked fetch reads the PC through `HasProgram` on Warehouse's
 `#[program]` field. It fetches the instruction and advances the PC to 1
 before calling generated dispatch. The selected `Step` passes its route
-and owned print instruction to `context.start`. The step context also
+and borrowed print instruction to `context.start`. The step context also
 carries the borrowed program module. Verification and `ExecutionState`
 instructions also use `context.start`. Their shared recipe route uses
 `finish_inline()` so it can prepare the message from the borrowed module
-and execute with the fetched instruction still borrowed. Printing uses
-`finish_parkable()` because its annotation lets the backend defer delivery.
+and execute with the fetched instruction still borrowed. The print
+route uses `finish()`, and the driver can defer delivery based on the
+execution node's annotation.
 [Warehouse step](../../crates/vihaco-stdlib/examples/program_drivers/warehouse/mod.rs) · [Program driver](../../crates/vihaco-stdlib/examples/program_drivers/scheduled/driver.rs)
 
 ### 4. Issue the print at tick 5

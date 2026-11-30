@@ -60,8 +60,7 @@ pub(in crate::framework) use builder::{
 pub(crate) use builder::{
     Fork, Node, NodePlan, Route, RouteDeclaration, edge, fork_join, split_with, step_graph,
 };
-#[cfg(feature = "program-image-execution")]
-pub(crate) use builder::{InlineRoute, ParkableRoute, Sequence};
+pub(crate) use builder::{InlineRoute, Sequence};
 pub(crate) use execution::{RouteDelivery, Run};
 pub(crate) use inspection::{Describe, EdgeId, Label, RegisteredTopology};
 

@@ -387,8 +387,7 @@ edges, sample values, capture counts, and halt PCs. They also drive
 multiple captures in one invocation.
 [Runtime loop](../../crates/vihaco-stdlib/examples/program_drivers/scheduled/runtime.rs) · [Simulation](../../crates/vihaco-stdlib/examples/program_drivers/scheduled/backends/sim.rs) · [Tokio workers](../../crates/vihaco-stdlib/examples/program_drivers/scheduled/backends/threaded.rs)
 
-Use `cargo run -p vihaco-stdlib --features program-image-execution
---example program_drivers -- 1` to put both digitizers on one Tokio
+Use `cargo run -p vihaco-stdlib --example program_drivers -- 1` to put both digitizers on one Tokio
 worker. The default uses two workers.
 
 ## Open integration work

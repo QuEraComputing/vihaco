@@ -4,7 +4,7 @@
 //! An async instruction keeps its component across a suspension.
 
 use crate::framework::{
-    AsyncBuildMessage, AsyncHandleEffect, AsyncSlot, Describe, Entry, FutureDriver, ParkableRoute,
+    AsyncBuildMessage, AsyncHandleEffect, AsyncSlot, Describe, Entry, FutureDriver, Route,
     RouteDelivery, Run, async_build_message_at, async_handle_effect_at,
     execute_async_instruction_at, step_graph, synchronous::recipe_instruction_route,
 };
@@ -104,19 +104,19 @@ where
 }
 
 impl<B: TimedSubmit> Step<DigitizerField, Capture, StepContext<'_, Self, B>> for Machine {
-    fn step(&mut self, _: &Capture, context: &StepContext<'_, Self, B>) -> Result<()> {
-        context.start(self, &route(), Capture)
+    fn step(&mut self, instruction: &Capture, context: &StepContext<'_, Self, B>) -> Result<()> {
+        context.start(self, &route(), instruction)
     }
 }
 
-impl AsyncBuildMessage<DigitizerField, Capture> for Machine {
+impl<C: ?Sized> AsyncBuildMessage<DigitizerField, Capture, C> for Machine {
     type Message = oneshot::Receiver<u16>;
     type Error = eyre::Report;
 
     fn build_message(
         &mut self,
         _: &Capture,
-        _: &(),
+        _: &C,
     ) -> impl Future<Output = Result<Self::Message>> + 'static {
         // This composite supplies the sample handles in capture order.
         let sample = self
@@ -140,16 +140,16 @@ impl AsyncHandleEffect<DigitizerField, DigitizerField, u16> for Machine {
     }
 }
 
-fn route<D: FutureDriver<Machine> + RouteDelivery<Machine>>() -> ParkableRoute<
+fn route<D: FutureDriver<Machine> + RouteDelivery<Machine>>() -> Route<
     Capture,
-    impl for<'a> Run<Machine, Entry<'a, Capture, ()>, D, Output = ()> + Describe,
+    impl for<'a> Run<Machine, Entry<'a, Capture, Module<Machine>>, D, Output = ()> + Describe,
 > {
     step_graph::<Capture>()
         .begin(async_build_message_at::<DigitizerField>())
         .then(execute_async_instruction_at::<DigitizerField>())
         // Execution restores the digitizer before the composite sees the sample.
         .then(async_handle_effect_at::<DigitizerField>())
-        .finish_parkable()
+        .finish()
 }
 
 pub(crate) fn fixture(count: usize) -> (Machine, Vec<oneshot::Sender<u16>>) {

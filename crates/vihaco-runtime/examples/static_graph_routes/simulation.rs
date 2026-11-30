@@ -58,7 +58,6 @@ impl<M> SimDriver<M> {
         self.now.get()
     }
 
-    #[cfg(feature = "program-image-execution")]
     pub(super) fn advance_next(&self, machine: &mut M) -> Result<u64> {
         let tick = self
             .events

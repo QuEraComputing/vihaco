@@ -585,6 +585,39 @@ mod tests {
     }
 
     #[test]
+    fn composite_handlers_use_the_previous_destination_as_their_source() {
+        use super::super::builder::{EmitsFrom, NodePlan, OneInstruction, node, step_graph};
+        use crate::framework::{async_handle_effect_at, handle_effect_at};
+        use std::any::type_name;
+
+        struct Producer;
+        struct First;
+        struct Second;
+        struct Third;
+
+        let start: NodePlan<StartDelivery, OneInstruction, EmitsFrom<Producer>> = node();
+        let route = step_graph::<()>()
+            .begin(start)
+            .then(handle_effect_at::<First>())
+            .then(async_handle_effect_at::<Second>())
+            .then(handle_effect_at::<Third>())
+            .finish();
+        let topology = route.topology();
+        let handoffs: Vec<_> = topology.nodes[1..]
+            .iter()
+            .map(|node| (node.source_field, node.field))
+            .collect();
+        assert_eq!(
+            handoffs,
+            [
+                (Some(type_name::<Producer>()), Some(type_name::<First>())),
+                (Some(type_name::<First>()), Some(type_name::<Second>())),
+                (Some(type_name::<Second>()), Some(type_name::<Third>())),
+            ]
+        );
+    }
+
+    #[test]
     fn a_join_keeps_tuple_order_when_branches_complete_out_of_order() {
         use super::super::{Unannotated, builder::NoInstruction};
         use crate::framework::{ChannelDriver, operations::AwaitWork};

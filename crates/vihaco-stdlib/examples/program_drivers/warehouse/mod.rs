@@ -7,9 +7,8 @@ mod program;
 
 use crate::{
     framework::{
-        Describe, Entry, ParkableRoute, RouteDelivery, Run, apply_effect_at,
-        execute_instruction_at, prepare_message_at, step_graph,
-        synchronous::recipe_instruction_route,
+        Describe, Entry, Route, RouteDelivery, Run, apply_effect_at, execute_instruction_at,
+        prepare_message_at, step_graph, synchronous::recipe_instruction_route,
     },
     scheduled::{
         backends::{
@@ -129,9 +128,10 @@ type ProgramField = field!(Warehouse::execution);
 type PrinterField = field!(Warehouse::printer);
 type ParcelField = field!(Warehouse::parcels);
 
-fn print_route<D>() -> ParkableRoute<
+fn print_route<D>() -> Route<
     ops::PrintLabel,
-    impl for<'a> Run<Warehouse, Entry<'a, ops::PrintLabel, ()>, D, Output = ()> + Describe,
+    impl for<'a> Run<Warehouse, Entry<'a, ops::PrintLabel, Module<Warehouse>>, D, Output = ()>
+    + Describe,
 >
 where
     D: RouteDelivery<Warehouse>,
@@ -141,7 +141,7 @@ where
         // Each backend delivers the label after its interpretation of 12 ticks.
         .then(execute_instruction_at::<PrinterField>().annotate::<MinExecution<12>>())
         .then(apply_effect_at::<ParcelField>())
-        .finish_parkable()
+        .finish()
 }
 
 impl<B: TimedSubmit> Step<PrinterField, ops::PrintLabel, StepContext<'_, Self, B>> for Warehouse {
@@ -150,7 +150,7 @@ impl<B: TimedSubmit> Step<PrinterField, ops::PrintLabel, StepContext<'_, Self, B
         instruction: &ops::PrintLabel,
         context: &StepContext<'_, Self, B>,
     ) -> Result<()> {
-        context.start(self, &print_route(), ops::PrintLabel(instruction.0))
+        context.start(self, &print_route(), instruction)
     }
 }
 

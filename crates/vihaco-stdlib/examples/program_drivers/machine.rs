@@ -6,7 +6,7 @@
 use crate::{
     checked::{CheckedDriver, Module, Pause, StepContext},
     framework::{
-        Await, Entry, HandleEffect, ParkableRoute, RouteDelivery, Run, Signal, await_work,
+        Await, Entry, HandleEffect, Route, RouteDelivery, Run, Signal, await_work,
         execute_instruction_at, handle_effect_at, prepare_message_at, step_graph,
         synchronous::recipe_instruction_route,
     },
@@ -96,16 +96,17 @@ impl HandleEffect<SensorField, ProgramField, SampleEffect> for Machine {
 
 fn sample_route<
     B: RouteDelivery<Machine> + Await<Machine, SampleRequest, Output = SampleEffect> + 'static,
->()
--> ParkableRoute<ops::Sample, impl for<'a> Run<Machine, Entry<'a, ops::Sample, ()>, B, Output = ()>>
-{
+>() -> Route<
+    ops::Sample,
+    impl for<'a> Run<Machine, Entry<'a, ops::Sample, Module<Instruction>>, B, Output = ()>,
+> {
     step_graph::<ops::Sample>()
         .begin(prepare_message_at::<SensorField, NoMessage>())
         // Simulation releases the request after three ticks, then waits for its reply.
         .then(execute_instruction_at::<SensorField>().annotate::<MinExecution<3>>())
         .then(await_work())
         .then(handle_effect_at::<ProgramField>())
-        .finish_parkable()
+        .finish()
 }
 
 impl<B> Step<SensorField, ops::Sample, StepContext<'_, Instruction, B>> for Machine
@@ -117,7 +118,7 @@ where
         instruction: &ops::Sample,
         context: &StepContext<'_, Instruction, B>,
     ) -> Result<()> {
-        context.start(self, &sample_route(), ops::Sample(instruction.0))
+        context.start(self, &sample_route(), instruction)
     }
 }
 

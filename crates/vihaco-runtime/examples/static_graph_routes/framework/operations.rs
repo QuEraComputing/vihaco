@@ -21,7 +21,7 @@
 
 use super::{
     graph::{
-        BindOrigin, EmitsFrom, FieldOrigin, Fork, Label, NoInstruction, NoOrigin, Node, NodePlan,
+        BindOrigin, EmitsFrom, FieldOrigin, Fork, Label, NoInstruction, Node, NodePlan,
         OneInstruction, ResolveOperation, Unannotated, node, split_with,
     },
     runtime::Await,
@@ -267,7 +267,7 @@ impl<Source, Destination> ResolveOperation<HandleEffectAt<Destination>, FieldOri
     for BindOrigin
 {
     type Operation = HandleEffectBetween<Source, Destination>;
-    type Origin = NoOrigin;
+    type Origin = FieldOrigin<Destination>;
 }
 
 impl<Source, Destination> Label for HandleEffectBetween<Source, Destination> {

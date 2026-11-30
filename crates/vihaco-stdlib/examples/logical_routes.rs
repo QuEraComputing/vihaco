@@ -3,7 +3,7 @@
 
 //! Run the same Warehouse routes under immediate, timed, and Tokio policies.
 //!
-//! cargo run -p vihaco-stdlib --features program-image-execution --example logical_routes
+//! cargo run -p vihaco-stdlib --example logical_routes
 
 #[allow(
     dead_code,

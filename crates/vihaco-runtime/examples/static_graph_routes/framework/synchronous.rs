@@ -15,9 +15,7 @@
 //! interpreter has no driver hooks, waits, or fork/join.
 
 use super::{
-    graph::{
-        Describe, InlineRoute, Node, ParkableRoute, Route, Run, Sequence, Unannotated, step_graph,
-    },
+    graph::{Describe, InlineRoute, Node, Route, Run, Sequence, Unannotated, step_graph},
     operations::{
         ApplyEffectAt, BuildAt, Entry, ExecuteAt, HandleEffect, HandleEffectBetween, Instruction,
         PrepareAt, Prepared, execute_instruction_at, prepare_message_at,
@@ -107,29 +105,6 @@ where
         _: &impl StartCallback<M, D>,
     ) -> Result<()> {
         P::run_sync(machine, (instruction, context))
-    }
-}
-
-impl<M, I, P, C: ?Sized, D> StartRoute<M, I, C, D> for ParkableRoute<I, P>
-where
-    I: 'static,
-    P: for<'a> Run<M, Entry<'a, I, ()>, D, Output = ()> + 'static,
-{
-    fn start(
-        &self,
-        machine: &mut M,
-        instruction: I,
-        _: &C,
-        driver: &impl StartCallback<M, D>,
-    ) -> Result<()> {
-        driver.start_callback(
-            machine,
-            self,
-            Entry {
-                instruction: &instruction,
-                context: &(),
-            },
-        )
     }
 }
 

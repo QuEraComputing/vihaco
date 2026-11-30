@@ -19,7 +19,6 @@ mod operations;
 mod runtime;
 
 // Inline interpretation for the stdlib example's borrowed program invocations.
-#[cfg(feature = "program-image-execution")]
 #[allow(dead_code)]
 pub(crate) mod synchronous;
 
@@ -30,10 +29,9 @@ pub(crate) use async_execution::{
 };
 
 // The graph builder and the bounds used in route signatures.
-pub(crate) use graph::{Annotation, Describe, Route, Run, edge, fork_join, split_with, step_graph};
-#[cfg(feature = "program-image-execution")]
 #[allow(unused_imports, reason = "used by the loaded program examples")]
-pub(crate) use graph::{InlineRoute, ParkableRoute};
+pub(crate) use graph::InlineRoute;
+pub(crate) use graph::{Annotation, Describe, Route, Run, edge, fork_join, split_with, step_graph};
 
 // Built-in constructors for each route operation.
 pub(crate) use operations::{

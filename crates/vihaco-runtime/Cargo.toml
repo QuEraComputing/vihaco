@@ -28,4 +28,4 @@ trybuild = "1.0"
 
 [[example]]
 name = "static_graph_routes"
-required-features = ["typed-declarations"]
+required-features = ["derive"]
