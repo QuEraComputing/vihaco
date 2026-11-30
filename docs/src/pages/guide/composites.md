@@ -34,15 +34,20 @@ To give a device another accepted source spelling, use an alias such as
 `#[device(1, alias = "alu")]`. Field routes still use the Rust field name.
 The device's code, name, and aliases each have their own job.
 
-## Route to direct or nested devices
+## Access direct or nested fields
 
-`field!(Machine::execution)` names a direct route as a type. You can keep going
-through a nested composite with a route such as
-`field!(Machine::controller::calculator)`. For a generic `Machine<B>`, use
-`field!(Machine::execution)` with the same declaration name for every `B`.
-Generated `Field<F>` implementations check the route against the machine type,
-describe the final child, and let you borrow it with `get` or `get_mut`.
-Each segment follows the original field’s Rust visibility.
+`field!(Machine::execution)` names a field as a type. You can keep going
+through a device field with a route such as
+`field!(Machine::controller::calculator)`. Generated `Field<F>` implementations
+give the final child type and let you borrow it with `get` or `get_mut`. Both
+ordinary state and devices can be destinations, and each segment follows
+the original field's Rust visibility. For a generic `Machine<B>`, use the same
+declaration name in `field!(Machine::execution)` for every `B`.
+
+Use `FieldPath<field!(Machine::state), field!(State::counter)>` to project
+`counter` through an ordinary field `state` of type `State`. An ordinary
+intermediate field only grants access to its state. It contributes no
+instructions to the parent.
 
 Two fields can hold the same component type. They are separate destinations,
 and you can give them different step behavior. Nested composites contribute

@@ -63,7 +63,11 @@ pub use vihaco_parser_derive::Parse;
 #[doc(hidden)]
 pub use runtime::__private;
 
-pub use runtime::{BuildMessage, Dispatch, Execute, Field, ReusableMessageRecipe, Step};
+pub use runtime::{
+    Apply, AsyncApply, AsyncBuildMessage, AsyncExecute, AsyncHandleEffect,
+    AsyncReusableMessageRecipe, BuildMessage, Dispatch, Execute, ExecutionCapability, Field,
+    FieldPath, HandleEffect, ReusableMessageRecipe, Step,
+};
 
 /// Name a composite field or nested route. See [`runtime::field`].
 pub use runtime::field;
@@ -88,7 +92,7 @@ pub use runtime::instruction_pat;
 pub use runtime::dialect;
 
 pub use runtime::{
-    Apply, HasOperandStack, InputCount, PopFromStack, PopStack, PushStack, PushToStack, StackBatch,
+    HasOperandStack, InputCount, PopFromStack, PopStack, PushStack, PushToStack, StackBatch,
     StackBatchIntoIter, StackInputCount, StackValue,
 };
 
