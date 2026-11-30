@@ -3,7 +3,7 @@
     // Required method
     fn <a href="#tymethod.build_message" class="fn">build_message</a>(&amp;mut self, instruction: <a class="primitive" href="https://doc.rust-lang.org/1.99.0/std/primitive.reference.html">&amp;I</a>, context: <a class="primitive" href="https://doc.rust-lang.org/1.99.0/std/primitive.reference.html">&amp;Context</a>) -&gt; <a class="type" href="https://docs.rs/eyre/0.6.12/eyre/type.Result.html" title="type eyre::Result">Result</a>&lt;M&gt;;
 }</code></pre><details class="toggle top-doc" open><summary class="hideme"><span>Expand description</span></summary><div class="docblock"><p>Build execution input for one composite field route and instruction type.</p>
-<p>Available with the experimental <code>typed-declarations</code> feature. The selected
+<p>The selected
 child’s <a href="trait.Execute.html" title="trait vihaco_runtime::Execute"><code>Execute&lt;I&gt;</code></a> implementation determines the message type. The <code>M</code>
 parameter defaults to that associated type. <code>Context</code> defaults to <code>()</code>;
 runners can instead supply immutable runtime data such as a borrowed module.

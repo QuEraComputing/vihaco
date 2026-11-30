@@ -8,7 +8,7 @@
         context: <a class="primitive" href="https://doc.rust-lang.org/1.99.0/std/primitive.reference.html">&amp;Context</a>,
     ) -&gt; <a class="enum" href="https://doc.rust-lang.org/1.99.0/core/result/enum.Result.html" title="enum core::result::Result">Result</a>&lt;M, <a class="struct" href="https://docs.rs/eyre/0.6.12/eyre/struct.Report.html" title="struct eyre::Report">Report</a>&gt;;
 }</code></pre><details class="toggle top-doc" open><summary class="hideme"><span>Expand description</span></summary><div class="docblock"><p>Build execution input for one composite field route and instruction type.</p>
-<p>Available with the experimental <code>typed-declarations</code> feature. The selected
+<p>The selected
 child’s <a href="trait.Execute.html" title="trait vihaco::Execute"><code>Execute&lt;I&gt;</code></a> implementation determines the message type. The <code>M</code>
 parameter defaults to that associated type. <code>Context</code> defaults to <code>()</code>;
 runners can instead supply immutable runtime data such as a borrowed module.

@@ -5,7 +5,7 @@
 <a href=#5 id=5 data-nosnippet>5</a>
 <a href=#6 id=6 data-nosnippet>6</a><span class="doccomment">/// Build execution input for one composite field route and instruction type.
 <a href=#7 id=7 data-nosnippet>7</a>///
-<a href=#8 id=8 data-nosnippet>8</a>/// Available with the experimental `typed-declarations` feature. The selected
+<a href=#8 id=8 data-nosnippet>8</a>/// The selected
 <a href=#9 id=9 data-nosnippet>9</a>/// child's [`Execute&lt;I&gt;`] implementation determines the message type. The `M`
 <a href=#10 id=10 data-nosnippet>10</a>/// parameter defaults to that associated type. `Context` defaults to `()`;
 <a href=#11 id=11 data-nosnippet>11</a>/// runners can instead supply immutable runtime data such as a borrowed module.
@@ -75,7 +75,7 @@
 <a href=#75 id=75 data-nosnippet>75</a>/// body of their own `BuildMessage::build_message` implementation, or construct
 <a href=#76 id=76 data-nosnippet>76</a>/// the message using machine-specific logic instead.
 <a href=#77 id=77 data-nosnippet>77</a>///
-<a href=#78 id=78 data-nosnippet>78</a>/// Available with the experimental `typed-declarations` feature. "Reusable"
+<a href=#78 id=78 data-nosnippet>78</a>/// "Reusable"
 <a href=#79 id=79 data-nosnippet>79</a>/// describes the intended use; implementations may also name a concrete parent.
 <a href=#80 id=80 data-nosnippet>80</a></span><span class="kw">pub trait </span>ReusableMessageRecipe&lt;Parent, Route, I, Context: <span class="question-mark">?</span>Sized&gt;: Sized {
 <a href=#81 id=81 data-nosnippet>81</a>    <span class="doccomment">/// Construct the message from the parent's capabilities and runtime inputs.

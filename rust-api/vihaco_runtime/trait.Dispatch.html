@@ -8,7 +8,7 @@
         context: <a class="primitive" href="https://doc.rust-lang.org/1.99.0/std/primitive.reference.html">&amp;Context</a>,
     ) -&gt; <a class="type" href="https://docs.rs/eyre/0.6.12/eyre/type.Result.html" title="type eyre::Result">Result</a>&lt;<a class="primitive" href="https://doc.rust-lang.org/1.99.0/std/primitive.unit.html">()</a>&gt;;
 }</code></pre><details class="toggle top-doc" open><summary class="hideme"><span>Expand description</span></summary><div class="docblock"><p>Dispatch a composite instruction to its destination’s <a href="trait.Step.html" title="trait vihaco_runtime::Step"><code>crate::Step</code></a>.</p>
-<p>Available with the experimental <code>typed-declarations</code> feature. Implementations
+<p>Implementations
 select a field route and leaf instruction type from the aggregate instruction
 and forward the shared context to its authored Step. <code>Context</code> defaults to <code>()</code>.</p>
 </div></details><h2 id="required-associated-types" class="section-header">Required Associated Types<a href="#required-associated-types" class="anchor">§</a></h2><div class="methods"><details class="toggle" open><summary><section id="associatedtype.Instruction" class="method"><a class="src rightside" href="../src/vihaco_runtime/dispatch.rs.html#13">Source</a><h4 class="code-header">type <a href="#associatedtype.Instruction" class="associatedtype">Instruction</a></h4></section></summary><div class="docblock"><p>The aggregate instruction type accepted by this composite.</p>

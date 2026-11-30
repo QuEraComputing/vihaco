@@ -15,7 +15,7 @@ shared read-only runtime data. Context may be unsized.</p>
 authors choose whether to call <code>Self::prepare</code> on the message type from the
 body of their own <code>BuildMessage::build_message</code> implementation, or construct
 the message using machine-specific logic instead.</p>
-<p>Available with the experimental <code>typed-declarations</code> feature. “Reusable”
+<p>“Reusable”
 describes the intended use; implementations may also name a concrete parent.</p>
 </div></details><h2 id="required-methods" class="section-header">Required Methods<a href="#required-methods" class="anchor">§</a></h2><div class="methods"><details class="toggle method-toggle" open><summary><section id="tymethod.prepare" class="method"><a class="src rightside" href="../src/vihaco_runtime/build_message.rs.html#87">Source</a><h4 class="code-header">fn <a href="#tymethod.prepare" class="fn">prepare</a>(
     parent: <a class="primitive" href="https://doc.rust-lang.org/1.99.0/std/primitive.reference.html">&amp;mut Parent</a>,
