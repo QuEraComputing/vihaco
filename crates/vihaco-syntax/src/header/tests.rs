@@ -70,3 +70,24 @@ fn collections_are_parsed_through_the_section_header_interface() -> eyre::Result
     assert_eq!(parsed.symbols[0].name, "main");
     Ok(())
 }
+
+#[test]
+fn types_nested_too_deep_are_named_in_the_parse_error() {
+    use vihaco_abi::Type;
+    use vihaco_module::module::ProgramDirective;
+
+    let deep = format!("{}i64", "array ".repeat(Type::MAX_ARRAY_DEPTH + 1));
+    for declaration in [
+        format!(".func @main(p: {deep}), locals 1"),
+        format!(".func @main() -> ({deep}), locals 0"),
+        format!(".func @main() -> (u64, {deep}), locals 0"),
+        format!(".struct @Point(x: {deep})"),
+    ] {
+        let err = HeaderDeclarations::<ProgramDirective>::from_text(&declaration).unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("array type nested 33 levels deep; at most 32 are allowed"),
+            "{err}"
+        );
+    }
+}

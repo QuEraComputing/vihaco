@@ -140,12 +140,16 @@ struct RoutedMachine {
 }
 
 const CPU_LEAVES: &[&str] = &[
-    "heap_alloc 8",
-    "get_item",
+    "array_new u64, 8",
+    "array_get u64",
     "heap_dealloc",
-    "heap_reserve",
-    "heap_push",
-    "heap_len",
+    "array_reserve u64",
+    "array_push u64",
+    "array_len",
+    "array_set u64",
+    "struct_new @Point",
+    "get_field @Point.x",
+    "set_field 0, 1",
     "add_i32",
     "add_f32",
     "add_i64",
@@ -289,7 +293,6 @@ const PROGRAM_LEAVES: &[&str] = &[
     r#"const_string "tab\there \"quoted\" back\\slash\n""#,
     "const_fn_ref @main",
     "const_fn_ref 1",
-    "const_heap_ref 0",
 ];
 
 #[test]

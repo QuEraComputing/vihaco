@@ -18,7 +18,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use crate::module::{
     ConstantDirective, ConstantValue, FunctionDirective, LocalModule, NoInfo, ProgramDirective,
-    Symbol,
+    StructDirective, Symbol,
 };
 
 /// Name the symbol at an instruction address, for branch targets.
@@ -62,6 +62,7 @@ pub trait StringTable {
 pub struct RaiseContext {
     strings: Vec<String>,
     functions: Vec<String>,
+    struct_sizes: Vec<usize>,
     function_starts: HashMap<u32, usize>,
     labels: HashMap<u32, String>,
     unlabeled: RefCell<BTreeSet<u32>>,
@@ -110,10 +111,24 @@ impl RaiseContext {
         Ok(Self {
             strings: module.strings.clone(),
             functions,
+            struct_sizes: module
+                .structs
+                .iter()
+                .map(|info| info.fields.len())
+                .collect(),
             function_starts,
             labels,
             unlabeled: RefCell::new(BTreeSet::new()),
         })
+    }
+
+    /// The field count of the struct at the given table index.
+    pub fn struct_field_count(&self, index: u32) -> eyre::Result<u32> {
+        let count = self
+            .struct_sizes
+            .get(index as usize)
+            .ok_or_else(|| eyre::eyre!("struct {index} is outside the struct table"))?;
+        Ok(u32::try_from(*count)?)
     }
 
     /// Every address a [`label_name`](LabelNames::label_name) lookup asked
@@ -286,6 +301,23 @@ where
         };
         directives.push(ProgramDirective::Const(directive));
     }
+    for (index, info) in module.structs.iter().enumerate() {
+        let name = string(info.name, &|| format!("structs[{index}].name"))?;
+        let fields = info
+            .fields
+            .iter()
+            .enumerate()
+            .map(|(slot, field)| {
+                Ok((
+                    string(field.name, &|| {
+                        format!("structs[{index}].fields[{slot}].name")
+                    })?,
+                    field.ty.clone(),
+                ))
+            })
+            .collect::<eyre::Result<_>>()?;
+        directives.push(ProgramDirective::Struct(StructDirective { name, fields }));
+    }
     directives.extend(
         module
             .source_symbols
@@ -321,6 +353,7 @@ mod tests {
 
     fn module() -> LocalModule<(), Value, Type> {
         LocalModule {
+            structs: vec![],
             code: vec![(); 4],
             functions: vec![function(0, 3, 2, 4), function(1, 3, 0, 2)],
             symbols: vec![

@@ -210,7 +210,7 @@ where
     M::Syntax: Print + Lower<MetadataLoweringContext> + 'static,
     for<'src> D: Parse<'src>,
     D: Print + StandardDirective + 'static,
-    D::Type: Print + Clone,
+    D::Type: Print + Clone + vihaco_module::module::StructTypeRef,
     D::Value: ConstantValue + Clone,
 {
     Formatter::with_checker(ProgramChecker::<M>::new().with_header::<Declarations<D>>())

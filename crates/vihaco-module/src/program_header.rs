@@ -9,6 +9,7 @@
 //!     .file "loadable.sst"
 //!     .func @helper() -> u64, locals 0
 //!     .func @main(x: u64) -> (u64, bool), locals 2
+//!     .struct @Point(x: u64, y: u64)
 //!     .entry @main
 //!     .const u64 42
 //!     .const str "hello"
@@ -27,7 +28,9 @@ use chumsky::prelude::*;
 use vihaco_abi::{Type, Value};
 use vihaco_parser::{Parse, Print, QuotedString, print_quoted, trivia};
 
-use crate::module::{FunctionDecl, Parameter, ProgramMetadata, Signature, SourceSymbolInfo};
+use crate::module::{
+    FieldInfo, FunctionDecl, Parameter, ProgramMetadata, Signature, SourceSymbolInfo, StructInfo,
+};
 
 type E<'src> = extra::Err<Simple<'src, char>>;
 
@@ -139,6 +142,13 @@ pub struct FunctionDirective<Ty = Type> {
     pub locals: u32,
 }
 
+/// `.struct @name(field: type, ...)` declares a heap layout.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StructDirective<Ty = Type> {
+    pub name: String,
+    pub fields: Vec<(String, Ty)>,
+}
+
 /// The value of a `.const` directive.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ConstantDirective<V = Value> {
@@ -158,6 +168,8 @@ pub enum ProgramDirective<V = Value, Ty = Type> {
     File(String),
     /// `.func @name(...) -> ..., locals N`: a function declaration.
     Function(FunctionDirective<Ty>),
+    /// `.struct @name(field: type, ...)`: a struct declaration.
+    Struct(StructDirective<Ty>),
     /// `.entry @name`: the entry function.
     Entry(String),
     /// `.const <value>`: the next constant-pool entry.
@@ -182,7 +194,7 @@ where
             .map(|path| ProgramDirective::File(path.into_inner()));
 
         let ty = || Ty::parser().padded_by(trivia());
-        let param = name().padded_by(trivia()).then_ignore(just(':')).then(ty());
+        let param = || name().padded_by(trivia()).then_ignore(just(':')).then(ty());
         let ret = gap
             .ignore_then(just("->"))
             .ignore_then(gap)
@@ -194,7 +206,7 @@ where
             .map(Option::unwrap_or_default);
         let function = keyword(".func")
             .ignore_then(symbol.clone())
-            .then(parenthesized(param))
+            .then(parenthesized(param()))
             .then(ret)
             .then_ignore(gap)
             .then_ignore(just(','))
@@ -209,6 +221,11 @@ where
                     locals,
                 })
             });
+
+        let structure = keyword(".struct")
+            .ignore_then(symbol.clone())
+            .then(parenthesized(param()))
+            .map(|(name, fields)| ProgramDirective::Struct(StructDirective { name, fields }));
 
         let entry = keyword(".entry")
             .ignore_then(symbol.clone())
@@ -237,7 +254,7 @@ where
                 })
             });
 
-        choice((file, function, entry, constant, source_symbol))
+        choice((file, function, structure, entry, constant, source_symbol))
     }
 }
 
@@ -279,6 +296,20 @@ impl<V: Print, Ty: Print> Print for ProgramDirective<V, Ty> {
                     }
                 }
                 write!(out, ", locals {}", function.locals)
+            }
+            ProgramDirective::Struct(info) => {
+                out.write_str(".struct @")?;
+                print_name(&info.name, out)?;
+                out.write_char('(')?;
+                for (index, (name, ty)) in info.fields.iter().enumerate() {
+                    if index > 0 {
+                        out.write_str(", ")?;
+                    }
+                    print_name(name, out)?;
+                    out.write_str(": ")?;
+                    ty.print(out)?;
+                }
+                out.write_char(')')
             }
             ProgramDirective::Entry(name) => {
                 out.write_str(".entry @")?;
@@ -403,6 +434,7 @@ impl std::error::Error for HeaderError {}
 /// - **functions**: one per `.func`, in `.func` order. A `.func` belongs to
 ///   the file named by the closest `.file` before it, or to the empty file
 ///   `""` if there is none.
+/// - **structs**: one per `.struct`, with fields in declaration order.
 /// - **entry**: `.entry @name` selects the function declared by
 ///   `.func @name`. It is optional and may appear at most once.
 /// - **constants**: one per `.const`, in `.const` order. `.const str "text"`
@@ -413,7 +445,8 @@ impl std::error::Error for HeaderError {}
 /// - **strings**: each distinct string once, at its first occurrence, in this
 ///   order: function names in `.func` order, then parameter names (by
 ///   function, then by position), then file names in `.func` order, then
-///   `.const str` literals in `.const` order. Lowering then appends the
+///   `.const str` literals in `.const` order, then struct and field names in
+///   declaration order. Lowering then appends the
 ///   string literals of `.text` in address order
 ///   (`MetadataLoweringContext` interns them), so the same file always
 ///   produces the same table.
@@ -525,6 +558,7 @@ impl<V, Ty> ProgramHeader<V, Ty> {
 
         let mut file = None::<String>;
         let mut functions = Vec::new();
+        let mut structs = Vec::new();
         let mut entries = Vec::new();
         let mut constants = Vec::new();
         let mut source_symbols = Vec::new();
@@ -534,6 +568,7 @@ impl<V, Ty> ProgramHeader<V, Ty> {
                 ProgramDirective::Function(function) => {
                     functions.push((position, function, file.clone().unwrap_or_default()))
                 }
+                ProgramDirective::Struct(info) => structs.push((position, info)),
                 ProgramDirective::Entry(name) => entries.push((position, name)),
                 ProgramDirective::Const(constant) => constants.push((position, constant)),
                 ProgramDirective::SourceSymbol(symbol) => source_symbols.push((position, symbol)),
@@ -594,8 +629,8 @@ impl<V, Ty> ProgramHeader<V, Ty> {
         }
         errors.extend(duplicates);
 
-        // The string table: names, then parameters, then files, then string
-        // constants; each string once, at its first occurrence.
+        // Intern function names, parameters, files, constants, and struct
+        // names and fields in order, keeping each distinct string once.
         let mut strings = Interner::default();
         let names: Vec<u32> = functions
             .iter()
@@ -682,6 +717,40 @@ impl<V, Ty> ProgramHeader<V, Ty> {
             symbols.push(symbol);
         }
 
+        let mut struct_names = std::collections::HashSet::new();
+        let structs = structs
+            .into_iter()
+            .map(|(position, info)| {
+                if !struct_names.insert(info.name.clone()) {
+                    errors.push(error(
+                        position,
+                        Focus::Symbol,
+                        format!("struct `@{}` is declared more than once", info.name),
+                        "duplicate struct",
+                    ));
+                }
+                let name = strings.intern(&info.name);
+                let mut field_names = std::collections::HashSet::new();
+                let fields = info
+                    .fields
+                    .into_iter()
+                    .map(|(field, ty)| {
+                        let field_id = strings.intern(&field);
+                        if !field_names.insert(field_id) {
+                            errors.push(error(
+                                position,
+                                Focus::Directive,
+                                format!("duplicate field `{field}` in struct `@{}`", info.name),
+                                "duplicate field",
+                            ));
+                        }
+                        FieldInfo { name: field_id, ty }
+                    })
+                    .collect();
+                StructInfo { name, fields }
+            })
+            .collect();
+
         if !errors.is_empty() {
             errors.sort_by_key(|error| error.directive);
             return Err(errors);
@@ -707,6 +776,7 @@ impl<V, Ty> ProgramHeader<V, Ty> {
         Ok(ProgramMetadata {
             strings: strings.strings,
             functions,
+            structs,
             constants: pool,
             main_function,
             source_symbols: symbols,

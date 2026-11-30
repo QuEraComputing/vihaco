@@ -53,4 +53,5 @@ chumsky   = "0.10"
 # Diagnostic rendering for `vihaco-sst`; already in the tree through `codespan`.
 codespan-reporting = { version = "0.13.1", default-features = false, features = ["std"] }
 eyre      = "0.6.12"
+slotmap   = "1.1"
 smallvec  = "1.15.1"

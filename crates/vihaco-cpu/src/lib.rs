@@ -16,7 +16,11 @@ mod execute;
 #[path = "program_cpu.rs"]
 mod data;
 
+pub mod field;
+mod layout;
 pub mod word;
+
+pub use layout::{FieldSlot, StructLayout};
 
 pub use data::CPU;
 #[doc(hidden)]

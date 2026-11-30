@@ -5,7 +5,7 @@ pub use crate::builder::ModuleBuilder;
 use crate::color::Themed;
 pub use crate::program_header::{
     ConstantDirective, ConstantValue, Focus, FunctionDirective, HeaderError, ProgramDirective,
-    ProgramHeader, StandardDirective,
+    ProgramHeader, StandardDirective, StructDirective,
 };
 pub use crate::program_metadata::ProgramMetadata;
 
@@ -14,6 +14,7 @@ pub use crate::program_metadata::ProgramMetadata;
 pub struct LocalModule<I, V, Ty, Info = NoInfo> {
     pub code: Vec<I>,
     pub functions: Vec<FunctionInfo<Ty>>,
+    pub structs: Vec<StructInfo<Ty>>,
     /// The section's symbol table: every `@name:` definition and its address.
     pub symbols: Vec<Symbol>,
     pub constants: Vec<V>,
@@ -31,6 +32,7 @@ where
         Self {
             code: Vec::new(),
             functions: Vec::new(),
+            structs: Vec::new(),
             symbols: Vec::new(),
             constants: Vec::new(),
             strings: Vec::new(),
@@ -87,6 +89,35 @@ pub struct Signature<Ty> {
 pub struct Parameter<Ty> {
     pub name: u32, // index into the string interner
     pub ty: Ty,
+}
+
+/// A struct type declaration. `Type::Struct(i)` refers to entry `i` of the
+/// struct table. At runtime a struct is a heap object tagged with its struct
+/// index, with one word slot per field in declaration order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StructInfo<Ty> {
+    pub name: u32, // index into the string interner
+    pub fields: Vec<FieldInfo<Ty>>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FieldInfo<Ty> {
+    pub name: u32, // index into the string interner
+    pub ty: Ty,
+}
+
+/// Exposes the struct-table reference carried by a type, if any, so module
+/// assembly can check `Type::Struct` indices against the struct table.
+pub trait StructTypeRef {
+    /// Visit every struct-table index this type refers to, including ones
+    /// nested inside compound types such as array element types.
+    fn visit_struct_refs(&self, visit: &mut dyn FnMut(u32));
+}
+
+impl StructTypeRef for vihaco_abi::Type {
+    fn visit_struct_refs(&self, visit: &mut dyn FnMut(u32)) {
+        vihaco_abi::Type::visit_struct_refs(self, visit)
+    }
 }
 
 /// One symbol table entry: a name bound to an instruction address.
@@ -148,6 +179,25 @@ where
         }
 
         writeln!(f)?;
+        if !self.structs.is_empty() {
+            writeln!(f)?;
+            ".struct".keyword().fmt(f)?;
+            writeln!(f)?;
+            let name = |index: u32| {
+                self.strings
+                    .get(index as usize)
+                    .map_or_else(|| format!("#{index}"), Clone::clone)
+            };
+            for (struct_idx, info) in self.structs.iter().enumerate() {
+                write!(f, "0x{:04X} {} {{", struct_idx, name(info.name))?;
+                for (field_idx, field) in info.fields.iter().enumerate() {
+                    let sep = if field_idx == 0 { " " } else { ", " };
+                    write!(f, "{sep}{}: {}", name(field.name), field.ty)?;
+                }
+                let close = if info.fields.is_empty() { "}" } else { " }" };
+                writeln!(f, "{close}")?;
+            }
+        }
         if !self.source_symbols.is_empty() {
             ".machine".keyword().fmt(f)?;
             writeln!(f, " symbols {{")?;
