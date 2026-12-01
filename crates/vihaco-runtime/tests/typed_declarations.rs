@@ -27,7 +27,6 @@ impl<C> Composite for Inner<C> {}
 
 #[allow(non_snake_case, non_camel_case_types)]
 pub mod __vihaco_fields_Inner {
-    pub use vihaco_runtime::__private::CheckedRoute as __CheckedRoute;
     pub mod __markers {
         pub struct cpu;
     }
@@ -46,7 +45,7 @@ impl<C> Field<__vihaco_fields_Inner::__markers::cpu> for Inner<C> {
 
 impl<C: Capabilities> Capabilities for Inner<C> {
     const DESCRIPTION: &'static Description = &Description::Composite(&[Device {
-        name: <Self as Field<field!(Inner<C>::cpu)>>::SOURCE[0],
+        name: <Self as Field<field!(Inner::cpu)>>::SOURCE[0],
         child: C::DESCRIPTION,
     }]);
 }
@@ -69,7 +68,6 @@ impl<T: Configuration> Composite for Outer<T> {}
 
 #[allow(non_snake_case, non_camel_case_types)]
 pub mod __vihaco_fields_Outer {
-    pub use vihaco_runtime::__private::CheckedRoute as __CheckedRoute;
     pub use vihaco_runtime::__private::FieldPath as __FieldPath;
     pub mod __markers {
         pub struct r#type;
@@ -108,7 +106,7 @@ where
 
 impl<T: Configuration> Capabilities for Outer<T> {
     const DESCRIPTION: &'static Description = &Description::Composite(&[Device {
-        name: <Self as Field<field!(Outer<T>::r#type)>>::SOURCE[0],
+        name: <Self as Field<field!(Outer::r#type)>>::SOURCE[0],
         child: Inner::<T::Device>::DESCRIPTION,
     }]);
 }
@@ -121,9 +119,9 @@ fn aliases_coverage_and_borrowed_associated_fields_keep_real_types() {
         r#type: Inner(Cpu(&state)),
     };
     // Marker routes retain associations under the original generic bounds.
-    type Child<'a> = <Outer<Config<'a>> as Field<field!(Outer<Config<'a>>::r#type::cpu)>>::Child;
+    type Child<'a> = <Outer<Config<'a>> as Field<field!(Outer::r#type::cpu)>>::Child;
     let cpu: &mut Child<'_> =
-        <Outer<Config> as Field<field!(Outer<Config>::r#type::cpu)>>::get_mut(&mut machine);
+        <Outer<Config> as Field<field!(Outer::r#type::cpu)>>::get_mut(&mut machine);
     assert_eq!(cpu.execute(&A, 3).unwrap(), 5);
     assert_eq!(cpu.execute(&B, ()).unwrap(), Effects::one(2));
     cpu.execute(&Extra, ()).unwrap(); // Execution is not dialect membership.
@@ -132,8 +130,8 @@ fn aliases_coverage_and_borrowed_associated_fields_keep_real_types() {
 #[test]
 fn marker_routes_resolve_nested_aliases_and_are_local_to_each_parent() {
     type MachineAlias = Outer<Config<'static>>;
-    type InnerAlias = <MachineAlias as Field<field!(Outer<Config<'static>>::r#type)>>::Child;
-    type CpuChild = <InnerAlias as Field<field!(Inner<Cpu<'static>>::cpu)>>::Child;
+    type InnerAlias = <MachineAlias as Field<field!(Outer::r#type)>>::Child;
+    type CpuChild = <InnerAlias as Field<field!(Inner::cpu)>>::Child;
     let _: Option<Cpu<'static>> = None::<CpuChild>;
 
     // Same-named fields in different parents have different nominal markers.
@@ -143,7 +141,6 @@ fn marker_routes_resolve_nested_aliases_and_are_local_to_each_parent() {
     }
     #[allow(non_snake_case, non_camel_case_types)]
     pub mod __vihaco_fields_Reordered {
-        pub use vihaco_runtime::__private::CheckedRoute as __CheckedRoute;
         #[allow(unused_imports)]
         pub use vihaco_runtime::__private::FieldPath as __FieldPath;
         pub mod __markers {
@@ -182,7 +179,7 @@ fn marker_routes_resolve_nested_aliases_and_are_local_to_each_parent() {
     let cpu: &mut <Reordered as Field<field!(Reordered::cpu)>>::Child = &mut machine.cpu;
     assert_eq!(*cpu, 7);
     type Nested = <Reordered as Field<field!(Reordered::inner)>>::Child;
-    type NestedCpu = <Nested as Field<field!(Inner<Cpu<'static>>::cpu)>>::Child;
+    type NestedCpu = <Nested as Field<field!(Inner::cpu)>>::Child;
     let cpu: &mut NestedCpu = &mut machine.inner.0;
     assert_eq!(cpu.execute(&A, 2).unwrap(), 4);
 }
@@ -195,7 +192,7 @@ fn reporting_preserves_full_order_and_canonical_destinations() {
     assert_eq!((rows[0].dialect, rows[0].instruction), ("cpu", "a"));
     assert_eq!(rows[1].instruction, "b");
     assert_eq!(
-        <Inner<Cpu> as Field<field!(Inner<Cpu<'static>>::cpu)>>::SOURCE,
+        <Inner<Cpu> as Field<field!(Inner::cpu)>>::SOURCE,
         ["cpu", "p", "p_long", "λ", "!"]
     );
     assert!(capabilities::<Cpu>().all(|row| row.target.is_empty()));

@@ -55,7 +55,7 @@ struct Inner<T> {
     image: Image,
 }
 
-impl<T, I> Step<field!(Inner<T>::cpu), I> for Inner<T> {
+impl<T, I> Step<field!(Inner::cpu), I> for Inner<T> {
     fn step(&mut self, instruction: &I, _: &()) -> vihaco_runtime::eyre::Result<()> {
         self.cpu.execute(instruction, ())?;
         Ok(())
@@ -74,28 +74,28 @@ struct Machine<T> {
     total: i64,
 }
 
-impl<T> Step<field!(Machine<T>::left::cpu), arithmetic::Add> for Machine<T> {
+impl<T> Step<field!(Machine::left::cpu), arithmetic::Add> for Machine<T> {
     fn step(&mut self, instruction: &arithmetic::Add, _: &()) -> vihaco_runtime::eyre::Result<()> {
         self.total += instruction.0;
         Ok(())
     }
 }
 
-impl<T> Step<field!(Machine<T>::right::cpu), arithmetic::Add> for Machine<T> {
+impl<T> Step<field!(Machine::right::cpu), arithmetic::Add> for Machine<T> {
     fn step(&mut self, instruction: &arithmetic::Add, _: &()) -> vihaco_runtime::eyre::Result<()> {
         self.total += 10 * instruction.0;
         Ok(())
     }
 }
 
-impl<T> Step<field!(Machine<T>::left::cpu), arithmetic::Halt> for Machine<T> {
+impl<T> Step<field!(Machine::left::cpu), arithmetic::Halt> for Machine<T> {
     fn step(&mut self, _: &arithmetic::Halt, _: &()) -> vihaco_runtime::eyre::Result<()> {
         self.total = -1;
         Ok(())
     }
 }
 
-impl<T> Step<field!(Machine<T>::right::cpu), arithmetic::Halt> for Machine<T> {
+impl<T> Step<field!(Machine::right::cpu), arithmetic::Halt> for Machine<T> {
     fn step(&mut self, _: &arithmetic::Halt, _: &()) -> vihaco_runtime::eyre::Result<()> {
         self.total = -2;
         Ok(())
@@ -119,8 +119,8 @@ fn flat_payloads_and_generated_dispatch_keep_distinct_destinations() {
         },
         total: 0,
     };
-    let left = Machine::<u8>::instruction_at::<field!(Machine<u8>::left::cpu)>();
-    let right = Machine::<u8>::instruction_at::<field!(Machine<u8>::right::cpu)>();
+    let left = Machine::<u8>::instruction_at::<field!(Machine::left::cpu)>();
+    let right = Machine::<u8>::instruction_at::<field!(Machine::right::cpu)>();
     machine
         .dispatch(&left.build(arithmetic::Add(2)), &())
         .unwrap();
@@ -146,11 +146,10 @@ fn flat_payloads_and_generated_dispatch_keep_distinct_destinations() {
     );
     assert_eq!(
         std::any::TypeId::of::<<__vihaco_inventory_Machine::Provider as RouteAt<0>>::Field>(),
-        std::any::TypeId::of::<field!(Machine<u8>::left::cpu)>()
+        std::any::TypeId::of::<field!(Machine::left::cpu)>()
     );
     fn left_add<T>(value: i64) -> <Machine<T> as HasInstructionSet>::Runtime {
-        Machine::<T>::instruction_at::<field!(Machine<T>::left::cpu)>()
-            .build(arithmetic::Add(value))
+        Machine::<T>::instruction_at::<field!(Machine::left::cpu)>().build(arithmetic::Add(value))
     }
     assert_eq!(
         left_add::<u16>(1),
@@ -177,8 +176,8 @@ fn routed_patterns_match_exhaustively_and_borrow_the_leaf() {
         }
     }
 
-    let left = Machine::<u8>::instruction_at::<field!(Machine<u8>::left::cpu)>();
-    let right = Machine::<u8>::instruction_at::<field!(Machine<u8>::right::cpu)>();
+    let left = Machine::<u8>::instruction_at::<field!(Machine::left::cpu)>();
+    let right = Machine::<u8>::instruction_at::<field!(Machine::right::cpu)>();
     assert_eq!(
         classify::<u8>(&left.build(arithmetic::Add(2))),
         (true, Some(2))

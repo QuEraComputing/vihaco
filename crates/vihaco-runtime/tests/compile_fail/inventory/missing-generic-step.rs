@@ -6,7 +6,7 @@ impl<T,I> vihaco_runtime::Execute<I> for Cpu<T> {
     fn execute(&mut self, _: &I, _:()) -> Result<(),Self::Error> { Ok(()) }
 }
 #[composite] struct Machine<T> { #[device(1)] cpu: Cpu<T> }
-impl vihaco_runtime::Step<vihaco_runtime::field!(Machine<u8>::cpu), arithmetic::Add> for Machine<u8> {
+impl vihaco_runtime::Step<vihaco_runtime::field!(Machine::cpu), arithmetic::Add> for Machine<u8> {
     fn step(&mut self, _: &arithmetic::Add, _: &()) -> vihaco_runtime::eyre::Result<()> { Ok(()) }
 }
 fn main() {

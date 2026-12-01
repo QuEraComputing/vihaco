@@ -14,7 +14,7 @@
 //! generic associated constant is insufficient. Internal capability reporting
 //! forces validation for its concrete monomorphization at code generation.
 
-use crate::{Component, Execute, Field};
+use crate::{Component, Execute};
 
 pub use crate::inspection::{
     InspectInstruction, InspectOperands, InstructionOperand, InstructionView,
@@ -77,19 +77,6 @@ where
     I: InstructionSpec,
     C: Supports<I::Dialect> + Execute<I>,
 {
-}
-
-/// Resolves a route to its unchanged marker after checking traversal from Self.
-/// An unused associated-type projection can defer this check until it is used.
-pub trait CheckedRoute<Route>: Field<Route> {
-    type Marker;
-}
-
-impl<Root, Route> CheckedRoute<Route> for Root
-where
-    Root: Field<Route>,
-{
-    type Marker = Route;
 }
 
 /// An outer field followed by a route through its child.

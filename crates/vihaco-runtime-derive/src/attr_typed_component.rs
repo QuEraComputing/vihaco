@@ -150,10 +150,6 @@ fn emit(component: Component) -> TokenStream {
             #[allow(unused_imports)]
             pub use #namespace_root::__private::FieldPath as __FieldPath;
 
-            #[doc(hidden)]
-            #[allow(unused_imports)]
-            pub use #namespace_root::__private::CheckedRoute as __CheckedRoute;
-
             pub mod __markers {}
 
             pub mod __children {}

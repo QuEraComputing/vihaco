@@ -1,8 +1,8 @@
 error[E0277]: the trait bound `Actual: vihaco_runtime::Field<leaf>` is not satisfied
-  --> tests/compile_fail/composites/checked-route-step.rs:13:11
+  --> tests/compile_fail/composites/checked-route-step.rs:12:6
    |
-13 | impl Step<field!(Machine::child::leaf)> for Machine {}
-   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+12 | impl Step<field!(Machine::child::leaf), ()> for Machine {
+   |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `vihaco_runtime::Field<leaf>` is not implemented for `Actual`
   --> tests/compile_fail/composites/checked-route-step.rs:7:14
@@ -24,9 +24,4 @@ note: required for `Machine` to implement `vihaco_runtime::Field<vihaco_runtime:
    | ^^^^^^^^^^^^        ^^^^^^^
    | |
    | unsatisfied trait bound introduced here
-note: required by a bound in `vihaco_runtime::__private::CheckedRoute`
-  --> src/declarations.rs
-   |
-   | pub trait CheckedRoute<Route>: Field<Route> {
-   |                                ^^^^^^^^^^^^ required by this bound in `CheckedRoute`
-   = note: this error originates in the macro `field` which comes from the expansion of the attribute macro `composite` (in Nightly builds, run with -Z macro-backtrace for more info)
+   = note: this error originates in the attribute macro `composite` (in Nightly builds, run with -Z macro-backtrace for more info)

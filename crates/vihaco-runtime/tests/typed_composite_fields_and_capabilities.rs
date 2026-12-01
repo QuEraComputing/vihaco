@@ -94,7 +94,7 @@ struct Outer<'a, const N: usize = 2> {
     image: Image,
 }
 
-impl<'a, const N: usize, I> framework::Step<field!(Inner<'a, N>::r#type), I> for Inner<'a, N>
+impl<'a, const N: usize, I> framework::Step<field!(Inner::r#type), I> for Inner<'a, N>
 where
     Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
 {
@@ -104,7 +104,7 @@ where
     }
 }
 
-impl<'a, const N: usize, I> framework::Step<field!(Inner<'a, N>::MiXeD), I> for Inner<'a, N>
+impl<'a, const N: usize, I> framework::Step<field!(Inner::MiXeD), I> for Inner<'a, N>
 where
     Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
 {
@@ -114,7 +114,7 @@ where
     }
 }
 
-impl<'a, const N: usize, I> framework::Step<field!(Inner<'a, N>::Δ), I> for Inner<'a, N>
+impl<'a, const N: usize, I> framework::Step<field!(Inner::Δ), I> for Inner<'a, N>
 where
     Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
 {
@@ -124,7 +124,7 @@ where
     }
 }
 
-impl<'a, const N: usize, I> framework::Step<field!(Outer<'a, N>::left::r#type), I> for Outer<'a, N>
+impl<'a, const N: usize, I> framework::Step<field!(Outer::left::r#type), I> for Outer<'a, N>
 where
     Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
 {
@@ -134,7 +134,7 @@ where
     }
 }
 
-impl<'a, const N: usize, I> framework::Step<field!(Outer<'a, N>::left::MiXeD), I> for Outer<'a, N>
+impl<'a, const N: usize, I> framework::Step<field!(Outer::left::MiXeD), I> for Outer<'a, N>
 where
     Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
 {
@@ -144,7 +144,7 @@ where
     }
 }
 
-impl<'a, const N: usize, I> framework::Step<field!(Outer<'a, N>::left::Δ), I> for Outer<'a, N>
+impl<'a, const N: usize, I> framework::Step<field!(Outer::left::Δ), I> for Outer<'a, N>
 where
     Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
 {
@@ -154,7 +154,7 @@ where
     }
 }
 
-impl<'a, const N: usize, I> framework::Step<field!(Outer<'a, N>::right), I> for Outer<'a, N>
+impl<'a, const N: usize, I> framework::Step<field!(Outer::right), I> for Outer<'a, N>
 where
     Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
 {
@@ -197,13 +197,13 @@ struct Image;
 fn exact_types<'a, const N: usize>(_: &'a [u8; N]) {
     fn same<T>(_: std::marker::PhantomData<T>, _: std::marker::PhantomData<T>) {}
     same(
-        std::marker::PhantomData::<<Inner<'a, N> as Field<field!(Inner<'a, N>::r#type)>>::Child>,
+        std::marker::PhantomData::<<Inner<'a, N> as Field<field!(Inner::r#type)>>::Child>,
         std::marker::PhantomData::<Cpu<'a, N>>,
     );
     same(
         std::marker::PhantomData::<
-            <<Outer<'a, N> as Field<field!(Outer<'a, N>::left)>>::Child as Field<
-                field!(Inner<'a, N>::MiXeD),
+            <<Outer<'a, N> as Field<field!(Outer::left)>>::Child as Field<
+                field!(Inner::MiXeD),
             >>::Child,
         >,
         std::marker::PhantomData::<Cpu<'a, N>>,
@@ -230,26 +230,26 @@ fn typed_composite_fields_and_capabilities() {
         image: Image,
     };
     assert!(std::ptr::eq(
-        <Outer<'_> as Field<field!(Outer<'_>::left)>>::get(&machine),
+        <Outer<'_> as Field<field!(Outer::left)>>::get(&machine),
         &machine.left
     ));
-    <Outer<'_> as Field<field!(Outer<'_>::right)>>::get_mut(&mut machine).0 = &replacement;
+    <Outer<'_> as Field<field!(Outer::right)>>::get_mut(&mut machine).0 = &replacement;
     assert_eq!(
-        <Outer<'_> as Field<field!(Outer<'_>::right)>>::get(&machine).0,
+        <Outer<'_> as Field<field!(Outer::right)>>::get(&machine).0,
         &replacement
     );
     assert_eq!(
-        <Outer<'_> as Field<field!(Outer<'_>::left::r#type)>>::get(&machine).0,
+        <Outer<'_> as Field<field!(Outer::left::r#type)>>::get(&machine).0,
         &initial
     );
-    <Outer<'_> as Field<field!(Outer<'_>::left::r#type)>>::get_mut(&mut machine).0 = &replacement;
+    <Outer<'_> as Field<field!(Outer::left::r#type)>>::get_mut(&mut machine).0 = &replacement;
     assert_eq!(machine.left.r#type.0, &replacement);
     assert_eq!(
-        <Inner<'static> as Field<field!(Inner<'static>::r#type)>>::SOURCE,
+        <Inner<'static> as Field<field!(Inner::r#type)>>::SOURCE,
         ["type", "core", "core-v2"]
     );
     assert_eq!(
-        <Inner<'static> as Field<field!(Inner<'static>::MiXeD)>>::SOURCE,
+        <Inner<'static> as Field<field!(Inner::MiXeD)>>::SOURCE,
         ["MiXeD", "other"]
     );
     assert!(capabilities::<Empty>().next().is_none());
@@ -309,14 +309,14 @@ fn typed_composites_reject_invalid_targets_and_capabilities() {
 #[test]
 fn markers_are_zero_sized_and_distinct_by_owner_and_field() {
     use std::any::TypeId;
-    assert_eq!(std::mem::size_of::<field!(Inner<'static>::r#type)>(), 0);
+    assert_eq!(std::mem::size_of::<field!(Inner::r#type)>(), 0);
     assert_ne!(
-        TypeId::of::<field!(Inner<'static>::r#type)>(),
-        TypeId::of::<field!(Inner<'static>::MiXeD)>()
+        TypeId::of::<field!(Inner::r#type)>(),
+        TypeId::of::<field!(Inner::MiXeD)>()
     );
     assert_ne!(
-        TypeId::of::<field!(Inner<'static>::MiXeD)>(),
-        TypeId::of::<field!(Inner<'static>::Δ)>()
+        TypeId::of::<field!(Inner::MiXeD)>(),
+        TypeId::of::<field!(Inner::Δ)>()
     );
 
     #[composite]
@@ -335,13 +335,13 @@ fn markers_are_zero_sized_and_distinct_by_owner_and_field() {
         }
     }
     assert_ne!(
-        TypeId::of::<field!(Inner<'static>::r#type)>(),
+        TypeId::of::<field!(Inner::r#type)>(),
         TypeId::of::<field!(Another::r#type)>()
     );
 
     fn same<T>(_: std::marker::PhantomData<T>, _: std::marker::PhantomData<T>) {}
     same(
-        std::marker::PhantomData::<<Inner<'static, 3> as Field<field!(Inner<'static, 3>::Δ)>>::Child>,
+        std::marker::PhantomData::<<Inner<'static, 3> as Field<field!(Inner::Δ)>>::Child>,
         std::marker::PhantomData::<Cpu<'static, 3>>,
     );
     assert_eq!(
@@ -425,7 +425,7 @@ mod nested {
         spare: Controller<'a, N>,
     }
 
-    impl<'a, const N: usize, I> framework::Step<field!(Last<'a, N>::etc), I> for Last<'a, N>
+    impl<'a, const N: usize, I> framework::Step<field!(Last::etc), I> for Last<'a, N>
     where
         Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
     {
@@ -435,7 +435,7 @@ mod nested {
         }
     }
 
-    impl<'a, const N: usize, I> framework::Step<field!(C<'a, N>::c::etc), I> for C<'a, N>
+    impl<'a, const N: usize, I> framework::Step<field!(C::c::etc), I> for C<'a, N>
     where
         Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
     {
@@ -445,7 +445,7 @@ mod nested {
         }
     }
 
-    impl<'a, const N: usize, I> framework::Step<field!(B<'a, N>::b::c::etc), I> for B<'a, N>
+    impl<'a, const N: usize, I> framework::Step<field!(B::b::c::etc), I> for B<'a, N>
     where
         Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
     {
@@ -455,7 +455,7 @@ mod nested {
         }
     }
 
-    impl<'a, const N: usize, I> framework::Step<field!(A<'a, N>::a::b::c::etc), I> for A<'a, N>
+    impl<'a, const N: usize, I> framework::Step<field!(A::a::b::c::etc), I> for A<'a, N>
     where
         Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
     {
@@ -465,7 +465,7 @@ mod nested {
         }
     }
 
-    impl<'a, const N: usize, I> framework::Step<field!(Controller<'a, N>::cpu::a::b::c::etc), I>
+    impl<'a, const N: usize, I> framework::Step<field!(Controller::cpu::a::b::c::etc), I>
         for Controller<'a, N>
     where
         Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
@@ -476,8 +476,8 @@ mod nested {
         }
     }
 
-    impl<'a, const N: usize, I>
-        framework::Step<field!(Machine<'a, N>::controller::cpu::a::b::c::etc), I> for Machine<'a, N>
+    impl<'a, const N: usize, I> framework::Step<field!(Machine::controller::cpu::a::b::c::etc), I>
+        for Machine<'a, N>
     where
         Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
     {
@@ -487,7 +487,7 @@ mod nested {
         }
     }
 
-    impl<'a, const N: usize, I> framework::Step<field!(Machine<'a, N>::spare::cpu::a::b::c::etc), I>
+    impl<'a, const N: usize, I> framework::Step<field!(Machine::spare::cpu::a::b::c::etc), I>
         for Machine<'a, N>
     where
         Cpu<'a, N>: Execute<I, Message = (), Error = std::convert::Infallible>,
@@ -498,19 +498,19 @@ mod nested {
         }
     }
 
-    type Main<'a, const N: usize = 2> = field!(Machine<'a, N>::controller::cpu::a::b::c::etc);
+    type Main = field!(Machine::controller::cpu::a::b::c::etc);
 
-    type Spare<'a, const N: usize = 2> = field!(Machine<'a, N>::spare::cpu::a::b::c::etc);
+    type Spare = field!(Machine::spare::cpu::a::b::c::etc);
 
     fn same<T>(_: PhantomData<T>, _: PhantomData<T>) {}
 
     fn check<'a, const N: usize>(_: &'a [u8; N]) {
         same(
-            PhantomData::<<Machine<'a, N> as Field<Main<'a, N>>>::Child>,
+            PhantomData::<<Machine<'a, N> as Field<Main>>::Child>,
             PhantomData::<Cpu<'a, N>>,
         );
         same(
-            PhantomData::<<Machine<'a, N> as Field<Spare<'a, N>>>::Child>,
+            PhantomData::<<Machine<'a, N> as Field<Spare>>::Child>,
             PhantomData::<Cpu<'a, N>>,
         );
     }
@@ -519,11 +519,11 @@ mod nested {
         const DESTINATION: &'static str;
     }
 
-    impl<'a, const N: usize> Step<Main<'a, N>> for Machine<'a, N> {
+    impl<'a, const N: usize> Step<Main> for Machine<'a, N> {
         const DESTINATION: &'static str = "main";
     }
 
-    impl<'a, const N: usize> Step<Spare<'a, N>> for Machine<'a, N> {
+    impl<'a, const N: usize> Step<Spare> for Machine<'a, N> {
         const DESTINATION: &'static str = "spare";
     }
 
@@ -547,27 +547,14 @@ mod nested {
                 >,
             >,
         >;
-        assert_eq!(TypeId::of::<Main<'static>>(), TypeId::of::<Raw>());
-        assert_eq!(TypeId::of::<Main<'static, 3>>(), TypeId::of::<Raw>());
-        assert_eq!(
-            <Machine<'static> as Step<Main<'static>>>::DESTINATION,
-            "main"
-        );
-        assert_eq!(
-            <Machine<'static> as Step<Spare<'static>>>::DESTINATION,
-            "spare"
-        );
-        assert_eq!(std::mem::size_of::<Main<'static>>(), 0);
-        assert_ne!(
-            TypeId::of::<Main<'static>>(),
-            TypeId::of::<Spare<'static>>()
-        );
-        assert_eq!(
-            <Machine<'static> as Field<Main<'static>>>::SOURCE,
-            ["etc", "leaf"]
-        );
+        assert_eq!(TypeId::of::<Main>(), TypeId::of::<Raw>());
+        assert_eq!(<Machine<'static> as Step<Main>>::DESTINATION, "main");
+        assert_eq!(<Machine<'static> as Step<Spare>>::DESTINATION, "spare");
+        assert_eq!(std::mem::size_of::<Main>(), 0);
+        assert_ne!(TypeId::of::<Main>(), TypeId::of::<Spare>());
+        assert_eq!(<Machine<'static> as Field<Main>>::SOURCE, ["etc", "leaf"]);
 
-        type Short = field!(Machine<'static>::controller::cpu);
+        type Short = field!(Machine::controller::cpu);
         same(
             PhantomData::<<Machine<'static> as Field<Short>>::Child>,
             PhantomData::<A<'static>>,
