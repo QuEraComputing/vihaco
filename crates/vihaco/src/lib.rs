@@ -46,8 +46,9 @@ pub use instruction_syntax::{
 pub use macros::{Instruction, Message, component, composite, observe};
 pub use program::{Type, Value};
 pub use runtime::{
-    Component, Composite, CompositeMetadata, EffectSink, HasInstructionSet, MemberOf,
-    Message as MessageMarker, NoMessage, Observe, expect_exactly_one_effect,
+    Component, Composite, CompositeMetadata, EffectSink, HasInstructionSet, InstructionBuilder,
+    IntoInstruction, MemberOf, Message as MessageMarker, NoMessage, Observe,
+    expect_exactly_one_effect,
 };
 
 pub use traits::{FromBytes, FromText, Reset};

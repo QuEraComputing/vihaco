@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 The vihaco Authors
 // SPDX-License-Identifier: MIT
 
+use std::marker::PhantomData;
+
 use eyre::Result;
 
 use crate::Effects;
@@ -12,6 +14,38 @@ pub trait HasInstructionSet {
 
     /// The instruction parsed from source syntax.
     type Syntax;
+
+    /// Select the device route for constructing runtime instructions.
+    ///
+    /// Select the route with `field!`, for example
+    /// `Machine::instruction_at::<field!(Machine::cpu)>().build(control::Halt)`.
+    fn instruction_at<Route>() -> InstructionBuilder<Self::Runtime, Route>
+    where
+        Self: Sized,
+    {
+        InstructionBuilder(PhantomData)
+    }
+}
+
+/// Constructs runtime instructions for one device route.
+pub struct InstructionBuilder<Runtime, Route>(PhantomData<fn() -> (Runtime, Route)>);
+
+impl<Runtime, Route> InstructionBuilder<Runtime, Route> {
+    /// Build a runtime instruction from a leaf declared at this route.
+    pub fn build<Slot>(&self, leaf: impl IntoInstruction<Runtime, Route, Slot>) -> Runtime {
+        leaf.into_instruction()
+    }
+}
+
+/// Convert a leaf into a composite runtime instruction for a specific device route.
+///
+/// `#[composite]` implements this trait for each declared route and leaf pair.
+/// Call [`HasInstructionSet::instruction_at`] to construct an instruction for a
+/// concrete machine, or use this trait as a bound in generic code. The slot
+/// is inferred from the declared route and leaf.
+pub trait IntoInstruction<Runtime, Route, Slot> {
+    /// Wrap the leaf in the runtime instruction for `Route`.
+    fn into_instruction(self) -> Runtime;
 }
 
 /// An execution-capable device, independent of its executable instruction set.

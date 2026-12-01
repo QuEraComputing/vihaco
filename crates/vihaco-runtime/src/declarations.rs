@@ -31,6 +31,9 @@ pub trait LeafAt<const SLOT: usize> {
     const DEVICE_CODES: &'static [u8] = &[];
 }
 
+/// Distinguishes generated leaf constructors during trait resolution.
+pub struct InstructionSlot<const SLOT: usize>;
+
 /// The nominal inventory producer associated with a declaration.
 pub trait HasInventory {
     type Provider;
