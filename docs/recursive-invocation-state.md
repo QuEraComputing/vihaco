@@ -60,12 +60,19 @@ first poll and keep it there until it is dropped. A `Pin<Box<_>>` can itself
 move while the value it points to stays in place. Local pinned storage works
 too. [Rust pinning documentation](https://doc.rust-lang.org/std/pin/)
 
-The compiler already handles this layout for each async stage. The
-acquisition future, for example, owns the device lease and a copy of the
-instruction. Its inner `AsyncExecute` future can borrow both across its wait.
-The owner supplies the machine and image borrows separately on each poll.
-Those borrows expire when the turn ends, leaving the owner free to access the
-machine between turns.
+Vihaco needs this guarantee when an instruction parks in `AsyncExecute`.
+The acquisition stage owns the device lease and a copy of the fetched
+instruction. Its inner `AsyncExecute` future can borrow the device from the
+lease and the instruction from the same stage state across an `.await`.
+Moving the parked stage could invalidate those references.
+
+The compiler builds each stage future's internal state. Vihaco's route owner
+chooses where that future lives between polls and must give it a stable
+address before the first poll. The current interpreter pins each stage future
+in its own box. The proposed interpreter stores the stage future inside the
+pinned route invocation, which keeps it in place across turns. The owner can
+then borrow the machine and image afresh on each poll and release those
+borrows when the turn ends.
 
 The current [lease](../crates/vihaco-runtime/src/route/lease.rs) holds an
 owned reference to the storage shared with `AsyncSlot`. This lets it return
