@@ -15,6 +15,11 @@ help: the trait `vihaco_runtime::__private::HasInventory` is not implemented for
    |
  7 | struct Bad;
    | ^^^^^^^^^^
+help: the trait `vihaco_runtime::__private::HasInventory` is implemented for `AsyncSlot<D>`
+  --> src/route/lease.rs
+   |
+   | impl<D: HasInventory> HasInventory for AsyncSlot<D> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: required by a bound in `vihaco_runtime::__private::require_inventory`
   --> src/declarations.rs
    |

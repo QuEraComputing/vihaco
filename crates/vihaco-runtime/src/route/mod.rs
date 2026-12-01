@@ -7,7 +7,8 @@
 //! [StepBuilder::finish] checks the path against the machine and context types
 //! and returns a zero-sized route. [StepBuilder::registered_topology] projects
 //! the same path with its authored names for host configuration. Call
-//! [Route::start] on a finished synchronous route to run it inline.
+//! [Route::start] on a finished synchronous route to run it inline, or issue
+//! it through a [RouteOwner] when it may suspend.
 
 // Keep tuple arities consistent across construction, inspection, and execution.
 macro_rules! for_each_branch_tuple {
@@ -56,8 +57,11 @@ mod annotations;
 mod builder;
 mod inline;
 mod inspection;
+mod lease;
 mod operations;
+mod owner;
 mod payload;
+mod resumable;
 
 pub use annotations::{Annotation, Metadata};
 pub use builder::{
@@ -66,9 +70,12 @@ pub use builder::{
 };
 pub use inline::InlinePath;
 pub use inspection::{EdgeId, Link, NodeId, Topology, Vertex};
+pub use lease::AsyncSlot;
 pub use operations::{
     WorkHandle, apply_effect_at, async_apply_effect_at, async_build_message_at,
     async_handle_effect_at, async_prepare_message_at, attribute_to, await_work, build_message_at,
     duplicate, execute_async_instruction_at, execute_instruction_at, handle_effect_at,
     prepare_message_at,
 };
+pub use owner::{RouteOwner, RoutePoll, RouteTicket};
+pub use resumable::ResumablePath;
