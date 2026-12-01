@@ -101,6 +101,10 @@ impl AsyncReusableMessageRecipe<Machine, CpuField, Issue, str> for Message {
 pub struct Pending;
 impl WorkHandle for Pending {
     type Output = u32;
+
+    fn wait(self) -> impl Future<Output = Result<u32>> + 'static {
+        std::future::ready(Ok(0))
+    }
 }
 
 impl Apply<u32> for Relay {
