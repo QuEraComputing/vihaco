@@ -32,7 +32,7 @@
 //! resolved instruction projection and optional field route. Slots select
 //! `LeafAt`/`RouteAt` associations; producers never transport leaf type spellings.
 
-use proc_macro2::TokenStream;
+use proc_macro2::{Span, TokenStream};
 use quote::{ToTokens, format_ident, quote};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use syn::{
@@ -462,17 +462,30 @@ pub(crate) fn producer(module: &Ident, records: TokenStream, provider: bool) -> 
 }
 
 /// Encode the field, dialect, and leaf names into a readable, unambiguous flat variant name.
+pub(crate) fn variant_ident<'a>(names: impl IntoIterator<Item = &'a Ident>, span: Span) -> Ident {
+    let name = names
+        .into_iter()
+        .map(|name| name.unraw().to_string().replace('_', "_u"))
+        .collect::<Vec<_>>()
+        .join("__");
+    format_ident!("V_{name}", span = span)
+}
+
 fn variant(record: &Record) -> Ident {
     let names = record
         .segments
         .iter()
         .map(|segment| &segment.name)
         .chain([&record.dialect, &record.leaf]);
-    let name = names
-        .map(|name| name.unraw().to_string().replace('_', "_u"))
-        .collect::<Vec<_>>()
-        .join("__");
-    format_ident!("V_{name}", span = record.leaf.span())
+    variant_ident(names, record.leaf.span())
+}
+
+pub(crate) fn runtime_ident(composite: &Ident) -> Ident {
+    format_ident!(
+        "__vihaco_{}Instruction",
+        composite.unraw(),
+        span = composite.span()
+    )
 }
 
 /// Publish collected leaf and route associations and generate composite instruction machinery.
@@ -536,7 +549,7 @@ fn emit(collection: Collection) -> Result<TokenStream> {
 /// Generate a phase-aware flat enum, lowering, qualified parsing, and runtime Step dispatch.
 fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenStream> {
     let name = &item.ident;
-    let runtime = format_ident!("__vihaco_{}Instruction", name.unraw());
+    let runtime = runtime_ident(name);
     let phase = format_ident!("__vihaco_{}InstructionPhase", name.unraw());
     let provider = module_ident(name);
     let (impl_generics, type_generics, where_clause) = item.generics.split_for_impl();

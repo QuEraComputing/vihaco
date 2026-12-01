@@ -68,6 +68,9 @@ pub use runtime::{BuildMessage, Dispatch, Execute, Field, ReusableMessageRecipe,
 /// Name a composite field or nested route. See [`runtime::field`].
 pub use runtime::field;
 
+/// Match a routed composite instruction. See [`runtime::instruction_pat`].
+pub use runtime::instruction_pat;
+
 /// Declare instruction leaves with phase-aware parsers.
 /// See [`runtime::dialect`] for the `#[vihaco(crate = path)]` framework-root override.
 ///

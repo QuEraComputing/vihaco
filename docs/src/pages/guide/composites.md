@@ -58,7 +58,7 @@ instruction type, where `Machine` is your composite type, and
 `<Machine as HasInstructionSet>::Syntax` for its source form:
 
 ```rust
-use vihaco::{HasInstructionSet, composite, field};
+use vihaco::{HasInstructionSet, composite, field, instruction_pat};
 use vihaco_stdlib::program::program::Halt;
 
 #[composite]
@@ -71,11 +71,19 @@ type Instruction = <Machine as HasInstructionSet>::Runtime;
 type SourceInstruction = <Machine as HasInstructionSet>::Syntax;
 
 let halt: Instruction = Machine::instruction_at::<field!(Machine::execution)>().build(Halt);
+assert!(matches!(&halt, instruction_pat!(Machine::execution::program::Halt(_))));
 ```
 
 `Machine::instruction_at` selects a direct or nested device. Pass a leaf value
 to `build` to construct the runtime instruction. The compiler checks that the
 device declares the leaf.
+
+Use `instruction_pat!` in a `match` arm to name a routed instruction. Start with
+the composite declaration name, then use the Rust field, dialect, and leaf
+names. The inner pattern can bind the leaf or destructure its operands. Rust
+checks that a `match` without a wildcard covers every routed variant.
+To name a composite from another module, use
+`instruction_pat!(crate::machines::Machine, execution::program::Halt(_))`.
 
 In source, routes look like `field::nested_field::dialect::mnemonic`. Aliases
 add accepted spellings for a device without creating new instruction identities.
