@@ -1,0 +1,22 @@
+error[E0599]: the method `finish` exists for struct `StepBuilder<Issue, route::builder::Node<route::operations::PrepareAt<CpuField, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction>, ()>`, but its trait bounds were not satisfied
+  --> tests/compile_fail/routes/no-execution.rs:10:10
+   |
+ 8 | /     step_graph::<Issue>()
+ 9 | |         .begin(prepare_message_at::<CpuField, NoMessage>())
+10 | |         .finish::<Machine, str>();
+   | |         -^^^^^^ method cannot be called due to unsatisfied trait bounds
+   | |_________|
+   |
+   |
+  ::: src/route/builder.rs
+   |
+   |   pub struct Node<N, A, Execution, Origin = PreserveOrigin>(TypeMarker<(N, A, Execution, Origin)>);
+   |   --------------------------------------------------------- doesn't satisfy `<_ as InstructionCount>::Count = OneInstruction`
+...
+   |   pub struct StepBuilder<I, P, Names>(TypeMarker<(I, P)>, Names);
+   |   ----------------------------------- doesn't satisfy `_: RouteDeclaration<Issue, _, _>`
+   |
+   = note: the following trait bounds were not satisfied:
+           `<route::builder::Node<route::operations::PrepareAt<CpuField, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction> as route::builder::InstructionCount>::Count = route::builder::OneInstruction`
+           `<route::builder::Node<route::operations::PrepareAt<CpuField, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction> as route::builder::InstructionCount>::Count = route::builder::OneInstruction`
+           which is required by `StepBuilder<Issue, route::builder::Node<route::operations::PrepareAt<CpuField, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction>, ()>: vihaco_runtime::route::RouteDeclaration<Issue, _, _>`

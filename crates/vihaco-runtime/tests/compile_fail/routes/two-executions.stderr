@@ -1,0 +1,30 @@
+error[E0599]: the method `finish` exists for struct `StepBuilder<Issue, route::builder::Sequence<route::builder::Sequence<route::builder::Node<route::operations::PrepareAt<CpuField, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction>, route::annotations::Unannotated, route::builder::Node<route::operations::ExecuteAt<CpuField>, route::annotations::Unannotated, route::builder::OneInstruction, route::builder::EmitsFrom<CpuField>>>, route::annotations::Unannotated, route::builder::Node<route::operations::ExecuteAt<CpuField>, route::annotations::Unannotated, route::builder::OneInstruction, route::builder::EmitsFrom<CpuField>>>, (((), (), ()), (), ())>`, but its trait bounds were not satisfied
+  --> tests/compile_fail/routes/two-executions.rs:12:10
+   |
+ 8 | /     step_graph::<Issue>()
+ 9 | |         .begin(prepare_message_at::<CpuField, NoMessage>())
+10 | |         .then(execute_instruction_at::<CpuField>())
+11 | |         .then(execute_instruction_at::<CpuField>())
+12 | |         .finish::<Machine, str>();
+   | |         -^^^^^^ method cannot be called due to unsatisfied trait bounds
+   | |_________|
+   |
+   |
+  ::: src/route/builder.rs
+   |
+   |   pub struct Sequence<L, E, R>(TypeMarker<(L, E, R)>);
+   |   ---------------------------- doesn't satisfy `<_ as InstructionCount>::Count = OneInstruction` or `_: InstructionCount`
+...
+   |   pub struct OneInstruction;
+   |   ------------------------- doesn't satisfy `_: CombineCount<OneInstruction>`
+...
+   |   pub struct StepBuilder<I, P, Names>(TypeMarker<(I, P)>, Names);
+   |   ----------------------------------- doesn't satisfy `_: RouteDeclaration<Issue, _, _>`
+   |
+   = note: the following trait bounds were not satisfied:
+           `route::builder::OneInstruction: route::builder::CombineCount<route::builder::OneInstruction>`
+           which is required by `<route::builder::Sequence<route::builder::Sequence<route::builder::Node<route::operations::PrepareAt<CpuField, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction>, route::annotations::Unannotated, route::builder::Node<route::operations::ExecuteAt<CpuField>, route::annotations::Unannotated, route::builder::OneInstruction, route::builder::EmitsFrom<CpuField>>>, route::annotations::Unannotated, route::builder::Node<route::operations::ExecuteAt<CpuField>, route::annotations::Unannotated, route::builder::OneInstruction, route::builder::EmitsFrom<CpuField>>> as route::builder::InstructionCount>::Count = route::builder::OneInstruction`
+           `<route::builder::Sequence<route::builder::Sequence<route::builder::Node<route::operations::PrepareAt<CpuField, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction>, route::annotations::Unannotated, route::builder::Node<route::operations::ExecuteAt<CpuField>, route::annotations::Unannotated, route::builder::OneInstruction, route::builder::EmitsFrom<CpuField>>>, route::annotations::Unannotated, route::builder::Node<route::operations::ExecuteAt<CpuField>, route::annotations::Unannotated, route::builder::OneInstruction, route::builder::EmitsFrom<CpuField>>> as route::builder::InstructionCount>::Count = route::builder::OneInstruction`
+           which is required by `StepBuilder<Issue, route::builder::Sequence<route::builder::Sequence<route::builder::Node<route::operations::PrepareAt<CpuField, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction>, route::annotations::Unannotated, route::builder::Node<route::operations::ExecuteAt<CpuField>, route::annotations::Unannotated, route::builder::OneInstruction, route::builder::EmitsFrom<CpuField>>>, route::annotations::Unannotated, route::builder::Node<route::operations::ExecuteAt<CpuField>, route::annotations::Unannotated, route::builder::OneInstruction, route::builder::EmitsFrom<CpuField>>>, (((), (), ()), (), ())>: vihaco_runtime::route::RouteDeclaration<Issue, _, _>`
+           `route::builder::Sequence<route::builder::Sequence<route::builder::Node<route::operations::PrepareAt<CpuField, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction>, route::annotations::Unannotated, route::builder::Node<route::operations::ExecuteAt<CpuField>, route::annotations::Unannotated, route::builder::OneInstruction, route::builder::EmitsFrom<CpuField>>>, route::annotations::Unannotated, route::builder::Node<route::operations::ExecuteAt<CpuField>, route::annotations::Unannotated, route::builder::OneInstruction, route::builder::EmitsFrom<CpuField>>>: route::builder::InstructionCount`
+           which is required by `StepBuilder<Issue, route::builder::Sequence<route::builder::Sequence<route::builder::Node<route::operations::PrepareAt<CpuField, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction>, route::annotations::Unannotated, route::builder::Node<route::operations::ExecuteAt<CpuField>, route::annotations::Unannotated, route::builder::OneInstruction, route::builder::EmitsFrom<CpuField>>>, route::annotations::Unannotated, route::builder::Node<route::operations::ExecuteAt<CpuField>, route::annotations::Unannotated, route::builder::OneInstruction, route::builder::EmitsFrom<CpuField>>>, (((), (), ()), (), ())>: vihaco_runtime::route::RouteDeclaration<Issue, _, _>`
