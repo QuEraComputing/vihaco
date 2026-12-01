@@ -3,15 +3,13 @@
 
 //! Type checking for the values flowing through a declared path.
 
-use std::marker::PhantomData;
-
 use super::builder::{Branch, DeliverFork, ForkJoin, Node, Sequence};
 
 /// Input available to message preparation at the start of a route.
 pub struct Entry;
 
 /// Prepared message associated with the route's instruction.
-pub struct Prepared<Message>(PhantomData<fn() -> Message>);
+pub struct Prepared<Message>(pub(super) Message);
 
 /// Computes a node's or path's output for a given input type.
 pub trait Payload<M, I, C: ?Sized, Input> {
