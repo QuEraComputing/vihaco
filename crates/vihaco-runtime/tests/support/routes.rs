@@ -7,47 +7,45 @@ use std::convert::Infallible;
 
 use vihaco_runtime::{
     Apply, AsyncApply, AsyncBuildMessage, AsyncExecute, AsyncHandleEffect,
-    AsyncReusableMessageRecipe, BuildMessage, Component, Execute, Field, HandleEffect, NoMessage,
-    eyre::Result, route::WorkHandle,
+    AsyncReusableMessageRecipe, BuildMessage, Execute, HandleEffect, NoMessage, Step, component,
+    composite, dialect, eyre::Result, field, route::WorkHandle,
 };
 
-pub struct Issue;
+#[dialect]
+mod control {
+    #[instruction]
+    pub struct Issue;
+}
+
+pub use control::Issue;
+
+#[component]
+#[instructions { control }]
 pub struct Cpu;
-pub struct CpuField;
+
 pub struct Relay;
-pub struct RelayField;
 pub struct Sink;
-pub struct SinkField;
 pub struct Message;
 
+#[composite]
 pub struct Machine {
-    cpu: Cpu,
-    relay: Relay,
-    sink: Sink,
+    #[device(1)]
+    pub(super) cpu: Cpu,
+    pub(super) relay: Relay,
+    pub(super) sink: Sink,
 }
 
-macro_rules! project {
-    ($marker:ty, $child:ty, $field:ident) => {
-        impl Field<$marker> for Machine {
-            type Child = $child;
-            const SOURCE: &'static [&'static str] = &[stringify!($field)];
+pub(super) type CpuField = field!(Machine::cpu);
+pub(super) type RelayField = field!(Machine::relay);
+pub(super) type SinkField = field!(Machine::sink);
 
-            fn get(&self) -> &Self::Child {
-                &self.$field
-            }
-
-            fn get_mut(&mut self) -> &mut Self::Child {
-                &mut self.$field
-            }
-        }
-    };
+impl Step<CpuField, Issue> for Machine {
+    fn step(&mut self, instruction: &Issue, _: &()) -> Result<()> {
+        let effect = Execute::execute(&mut self.cpu, instruction, NoMessage::new())?;
+        Apply::apply(&mut self.sink, effect)?;
+        Ok(())
+    }
 }
-
-project!(CpuField, Cpu, cpu);
-project!(RelayField, Relay, relay);
-project!(SinkField, Sink, sink);
-
-impl Component for Cpu {}
 
 impl Execute<Issue> for Cpu {
     type Message = NoMessage;
