@@ -6,7 +6,8 @@
 //! Use [step_graph] to declare preparation, one execution, and effect delivery.
 //! [StepBuilder::finish] checks the path against the machine and context types
 //! and returns a zero-sized route. [StepBuilder::registered_topology] projects
-//! the same path with its authored names for host configuration.
+//! the same path with its authored names for host configuration. Call
+//! [Route::start] on a finished synchronous route to run it inline.
 
 // Keep tuple arities consistent across construction, inspection, and execution.
 macro_rules! for_each_branch_tuple {
@@ -53,6 +54,7 @@ macro_rules! for_each_branch_tuple {
 
 mod annotations;
 mod builder;
+mod inline;
 mod inspection;
 mod operations;
 mod payload;
@@ -62,6 +64,7 @@ pub use builder::{
     Edge, Fork, Plan, Route, RouteDeclaration, Start, StepBuilder, edge, fork_join, split_with,
     step_graph,
 };
+pub use inline::InlinePath;
 pub use inspection::{EdgeId, Link, NodeId, Topology, Vertex};
 pub use operations::{
     WorkHandle, apply_effect_at, async_apply_effect_at, async_build_message_at,
