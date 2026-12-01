@@ -1,0 +1,71 @@
+// SPDX-FileCopyrightText: 2026 The vihaco Authors
+// SPDX-License-Identifier: MIT
+
+//! Typed declarations and topology inspection for instruction steps.
+//!
+//! Use [step_graph] to declare preparation, one execution, and effect delivery.
+//! [StepBuilder::finish] checks the path against the machine and context types
+//! and returns a zero-sized route. [StepBuilder::registered_topology] projects
+//! the same path with its authored names for host configuration.
+
+// Keep tuple arities consistent across construction, inspection, and execution.
+macro_rules! for_each_branch_tuple {
+    ($implement:ident) => {
+        $implement!((A, IA, a, 0), (B, IB, b, 1));
+        $implement!((A, IA, a, 0), (B, IB, b, 1), (C, IC, c, 2));
+        $implement!((A, IA, a, 0), (B, IB, b, 1), (C, IC, c, 2), (D, ID, d, 3));
+        $implement!(
+            (A, IA, a, 0),
+            (B, IB, b, 1),
+            (C, IC, c, 2),
+            (D, ID, d, 3),
+            (E, IE, e, 4)
+        );
+        $implement!(
+            (A, IA, a, 0),
+            (B, IB, b, 1),
+            (C, IC, c, 2),
+            (D, ID, d, 3),
+            (E, IE, e, 4),
+            (F, IF, f, 5)
+        );
+        $implement!(
+            (A, IA, a, 0),
+            (B, IB, b, 1),
+            (C, IC, c, 2),
+            (D, ID, d, 3),
+            (E, IE, e, 4),
+            (F, IF, f, 5),
+            (G, IG, g, 6)
+        );
+        $implement!(
+            (A, IA, a, 0),
+            (B, IB, b, 1),
+            (C, IC, c, 2),
+            (D, ID, d, 3),
+            (E, IE, e, 4),
+            (F, IF, f, 5),
+            (G, IG, g, 6),
+            (H, IH, h, 7)
+        );
+    };
+}
+
+mod annotations;
+mod builder;
+mod inspection;
+mod operations;
+mod payload;
+
+pub use annotations::{Annotation, Metadata};
+pub use builder::{
+    Edge, Fork, Plan, Route, RouteDeclaration, Start, StepBuilder, edge, fork_join, split_with,
+    step_graph,
+};
+pub use inspection::{EdgeId, Link, NodeId, Topology, Vertex};
+pub use operations::{
+    WorkHandle, apply_effect_at, async_apply_effect_at, async_build_message_at,
+    async_handle_effect_at, async_prepare_message_at, attribute_to, await_work, build_message_at,
+    duplicate, execute_async_instruction_at, execute_instruction_at, handle_effect_at,
+    prepare_message_at,
+};
