@@ -16,7 +16,7 @@ use super::{
 /// A resolved route path that can execute synchronously.
 ///
 /// Use this bound when returning an opaque [`super::RouteDeclaration`] whose
-/// finished route will be started inline.
+/// finished route will be run with [`Route::run_inline`].
 pub trait InlinePath<M, I, C: ?Sized> {
     /// Result of the last operation, or unit for a terminal fork.
     type Output;
@@ -38,16 +38,20 @@ impl<I, P, M, C: ?Sized> Route<I, P, M, C>
 where
     P: InlinePath<M, I, C>,
 {
-    /// Executes the route under the current machine borrow.
+    /// Selects the inline interpreter and runs a synchronous route.
     ///
-    /// Preparation and execution receive the original instruction. Effect
-    /// handlers finish before this call returns. Fork branches run in
-    /// declaration order, and joined results follow that order.
+    /// The interpreter uses the current machine borrow from preparation
+    /// through effect delivery. Preparation and execution receive the
+    /// original instruction. The call returns when the route completes or
+    /// faults.
+    ///
+    /// This interpreter executes sibling branches in declaration order.
+    /// Joined results are returned in declaration order.
     ///
     /// # Inlining the step
     ///
     /// Put `#[inline]` on the [`Step::step`](crate::Step::step) method that calls
-    /// `start` when it runs in a hot dispatch loop. In the `static_graph_routes`
+    /// `run_inline` when it runs in a hot dispatch loop. In the `static_graph_routes`
     /// example's ARM64 release build, this hint let the compiler inline the
     /// waveform step into the checked dispatch loop and eliminated the extra
     /// call per instruction found in the comparison with a handwritten step.
@@ -58,7 +62,7 @@ where
     /// Returns the first error from a route operation. Effects already
     /// applied are retained.
     #[inline]
-    pub fn start(&self, machine: &mut M, instruction: &I, context: &C) -> Result<P::Output> {
+    pub fn run_inline(&self, machine: &mut M, instruction: &I, context: &C) -> Result<P::Output> {
         P::run(machine, instruction, context)
     }
 }

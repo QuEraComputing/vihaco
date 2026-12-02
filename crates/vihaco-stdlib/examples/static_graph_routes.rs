@@ -164,7 +164,9 @@ impl Step<SourceField, ops::Fire, Program> for Machine {
     // Inline the waveform route into the checked dispatch loop.
     #[inline]
     fn step(&mut self, instruction: &ops::Fire, program: &Program) -> Result<()> {
-        waveform_route().finish().start(self, instruction, program)
+        waveform_route()
+            .finish()
+            .run_inline(self, instruction, program)
     }
 }
 
@@ -182,7 +184,7 @@ where
             >())
             .then(execute_instruction_at::<ExecutionField>())
             .finish::<Self, Program>()
-            .start(self, instruction, program)
+            .run_inline(self, instruction, program)
     }
 }
 

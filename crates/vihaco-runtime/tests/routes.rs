@@ -329,7 +329,7 @@ fn inline_route_passes_the_original_instruction_and_context_to_hooks() -> Result
         .then(handle_effect_at::<RelayField>())
         .finish::<Machine, str>();
 
-    assert_eq!(route.start(&mut machine, &instruction, &context)?, 7);
+    assert_eq!(route.run_inline(&mut machine, &instruction, &context)?, 7);
     Ok(())
 }
 
@@ -369,7 +369,7 @@ fn inline_terminal_fork_runs_without_a_join() -> Result<()> {
         .finish::<Machine, Cell<u8>>();
 
     let deliveries = Cell::new(0);
-    route.start(&mut machine, &Issue, &deliveries)?;
+    route.run_inline(&mut machine, &Issue, &deliveries)?;
     assert_eq!(deliveries.get(), 2);
     Ok(())
 }
