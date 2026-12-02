@@ -24,9 +24,9 @@ result.</p>
 emits another effect, the step decides where to apply it next.</p>
 <p>Implement <code>HandleEffect&#x3C;Source, Destination, E></code> on a composite for policy
 specific to that handoff. An implementation can apply the effect to a field
-or emit another effect. <code>AsyncApply</code> and <code>AsyncHandleEffect</code> return futures
-that own the data they need, allowing the caller to release its field or
-composite borrow while the work is pending.</p>
+or emit another effect. <code>AsyncApply</code> can borrow the destination field across
+suspension. <code>AsyncHandleEffect</code> can borrow the composite and context across
+suspension.</p>
 <h2 id="handle-several-effects">Handle several effects</h2>
 <p><code>Effects&#x3C;E></code> holds zero, one, or many outputs. You can build up a collection and
 iterate over its values in order:</p>

@@ -53,9 +53,9 @@
 <a href=#53 id=53 data-nosnippet>53</a>
 <a href=#54 id=54 data-nosnippet>54</a><span class="doccomment">/// Execute one instruction asynchronously with runtime-supplied input.
 <a href=#55 id=55 data-nosnippet>55</a>///
-<a href=#56 id=56 data-nosnippet>56</a>/// The returned future may borrow the component and instruction. A driver
-<a href=#57 id=57 data-nosnippet>57</a>/// that stores the future must arrange for it to own its inputs, for example
-<a href=#58 id=58 data-nosnippet>58</a>/// by moving the component, instruction, and message into an outer future.
+<a href=#56 id=56 data-nosnippet>56</a>/// The returned future may borrow the component and instruction across
+<a href=#57 id=57 data-nosnippet>57</a>/// suspension. A backend must keep those borrows valid until the future
+<a href=#58 id=58 data-nosnippet>58</a>/// completes or is dropped.
 <a href=#59 id=59 data-nosnippet>59</a></span><span class="kw">pub trait </span>AsyncExecute&lt;I&gt;: Component {
 <a href=#60 id=60 data-nosnippet>60</a>    <span class="doccomment">/// Input supplied by the runtime.
 <a href=#61 id=61 data-nosnippet>61</a>    </span><span class="kw">type </span>Message;

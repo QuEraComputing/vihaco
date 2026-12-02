@@ -99,7 +99,7 @@
 <a href=#99 id=99 data-nosnippet>99</a><span class="kw">impl</span>&lt;M, I, C: <span class="question-mark">?</span>Sized, F, Message&gt; Payload&lt;M, I, C, Entry&gt; <span class="kw">for </span>AsyncPrepareAt&lt;F, Message&gt;
 <a href=#100 id=100 data-nosnippet>100</a><span class="kw">where
 <a href=#101 id=101 data-nosnippet>101</a>    </span>M: Field&lt;F&gt;,
-<a href=#102 id=102 data-nosnippet>102</a>    Message: AsyncReusableMessageRecipe&lt;M, F, I, C&gt; + <span class="lifetime">'static</span>,
+<a href=#102 id=102 data-nosnippet>102</a>    Message: AsyncReusableMessageRecipe&lt;M, F, I, C&gt;,
 <a href=#103 id=103 data-nosnippet>103</a>{
 <a href=#104 id=104 data-nosnippet>104</a>    <span class="kw">type </span>Output = Prepared&lt;Message&gt;;
 <a href=#105 id=105 data-nosnippet>105</a>}

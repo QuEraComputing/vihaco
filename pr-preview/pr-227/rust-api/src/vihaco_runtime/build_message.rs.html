@@ -87,13 +87,13 @@
 <a href=#87 id=87 data-nosnippet>87</a>    }
 <a href=#88 id=88 data-nosnippet>88</a>}
 <a href=#89 id=89 data-nosnippet>89</a>
-<a href=#90 id=90 data-nosnippet>90</a><span class="doccomment">/// Build an owned execution message using policy specific to a composite.
+<a href=#90 id=90 data-nosnippet>90</a><span class="doccomment">/// Prepare an execution message asynchronously using composite policy.
 <a href=#91 id=91 data-nosnippet>91</a>///
-<a href=#92 id=92 data-nosnippet>92</a>/// The future may suspend independently of instruction execution. Extract the
-<a href=#93 id=93 data-nosnippet>93</a>/// data it needs before returning it so the caller can release its borrows.
+<a href=#92 id=92 data-nosnippet>92</a>/// The returned future may borrow the composite, instruction, and context
+<a href=#93 id=93 data-nosnippet>93</a>/// across suspension.
 <a href=#94 id=94 data-nosnippet>94</a></span><span class="kw">pub trait </span>AsyncBuildMessage&lt;F, I, Context: <span class="question-mark">?</span>Sized = ()&gt;: Field&lt;F&gt; {
 <a href=#95 id=95 data-nosnippet>95</a>    <span class="doccomment">/// The message supplied to execution after preparation completes.
-<a href=#96 id=96 data-nosnippet>96</a>    </span><span class="kw">type </span>Message: <span class="lifetime">'static</span>;
+<a href=#96 id=96 data-nosnippet>96</a>    </span><span class="kw">type </span>Message;
 <a href=#97 id=97 data-nosnippet>97</a>    <span class="doccomment">/// The failure reported during preparation.
 <a href=#98 id=98 data-nosnippet>98</a>    </span><span class="kw">type </span>Error;
 <a href=#99 id=99 data-nosnippet>99</a>
@@ -106,13 +106,13 @@
 <a href=#106 id=106 data-nosnippet>106</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
 <a href=#107 id=107 data-nosnippet>107</a>        instruction: <span class="kw-2">&amp;</span>I,
 <a href=#108 id=108 data-nosnippet>108</a>        context: <span class="kw-2">&amp;</span>Context,
-<a href=#109 id=109 data-nosnippet>109</a>    ) -&gt; <span class="kw">impl </span>Future&lt;Output = <span class="prelude-ty">Result</span>&lt;<span class="self">Self</span>::Message, <span class="self">Self</span>::Error&gt;&gt; + <span class="lifetime">'static</span>;
+<a href=#109 id=109 data-nosnippet>109</a>    ) -&gt; <span class="kw">impl </span>Future&lt;Output = <span class="prelude-ty">Result</span>&lt;<span class="self">Self</span>::Message, <span class="self">Self</span>::Error&gt;&gt;;
 <a href=#110 id=110 data-nosnippet>110</a>}
 <a href=#111 id=111 data-nosnippet>111</a>
 <a href=#112 id=112 data-nosnippet>112</a><span class="doccomment">/// Reusable asynchronous message preparation over a parent's capabilities.
 <a href=#113 id=113 data-nosnippet>113</a>///
-<a href=#114 id=114 data-nosnippet>114</a>/// A recipe can borrow the parent, instruction, and context while preparing
-<a href=#115 id=115 data-nosnippet>115</a>/// the future. The future owns any data it needs across suspension.
+<a href=#114 id=114 data-nosnippet>114</a>/// The returned future may borrow the parent, instruction, and context
+<a href=#115 id=115 data-nosnippet>115</a>/// across suspension.
 <a href=#116 id=116 data-nosnippet>116</a></span><span class="kw">pub trait </span>AsyncReusableMessageRecipe&lt;Parent, F, I, Context: <span class="question-mark">?</span>Sized = ()&gt;: Sized {
 <a href=#117 id=117 data-nosnippet>117</a>    <span class="doccomment">/// The failure reported during preparation.
 <a href=#118 id=118 data-nosnippet>118</a>    </span><span class="kw">type </span>Error;
@@ -127,6 +127,6 @@
 <a href=#127 id=127 data-nosnippet>127</a>        parent: <span class="kw-2">&amp;mut </span>Parent,
 <a href=#128 id=128 data-nosnippet>128</a>        instruction: <span class="kw-2">&amp;</span>I,
 <a href=#129 id=129 data-nosnippet>129</a>        context: <span class="kw-2">&amp;</span>Context,
-<a href=#130 id=130 data-nosnippet>130</a>    ) -&gt; <span class="kw">impl </span>Future&lt;Output = <span class="prelude-ty">Result</span>&lt;<span class="self">Self</span>, <span class="self">Self</span>::Error&gt;&gt; + <span class="lifetime">'static</span>;
+<a href=#130 id=130 data-nosnippet>130</a>    ) -&gt; <span class="kw">impl </span>Future&lt;Output = <span class="prelude-ty">Result</span>&lt;<span class="self">Self</span>, <span class="self">Self</span>::Error&gt;&gt;;
 <a href=#131 id=131 data-nosnippet>131</a>}
 </code></pre></div></section></main></body></html>

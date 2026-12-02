@@ -30,9 +30,9 @@ device. The builder takes <code>&#x26;mut self</code> because it may consume ope
 ends when the message is ready: your step still needs to execute the operation
 and handle the result. Implementing a builder doesn’t create that step.</p>
 <p>For message preparation that can suspend, use <code>AsyncReusableMessageRecipe</code>
-for reusable behavior or <code>AsyncBuildMessage</code> for composite policy. Both
-hooks return owned futures, so the caller can release the machine and
-instruction borrows while the message is pending.</p>
+for reusable behavior or <code>AsyncBuildMessage</code> for composite policy. The
+returned future can borrow the machine, instruction, or context until it
+completes or is dropped.</p>
 <h2 id="custom-messages">Custom messages</h2>
 <p>When preparation needs something specific to your application, give it a distinct
 message type. Here the builder reads a prefix from the composite:</p>

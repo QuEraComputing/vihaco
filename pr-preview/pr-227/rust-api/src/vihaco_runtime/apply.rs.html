@@ -20,25 +20,21 @@
 <a href=#20 id=20 data-nosnippet>20</a>    </span><span class="kw">fn </span>apply(<span class="kw-2">&amp;mut </span><span class="self">self</span>, effect: E) -&gt; <span class="prelude-ty">Result</span>&lt;<span class="self">Self</span>::Effect, <span class="self">Self</span>::Error&gt;;
 <a href=#21 id=21 data-nosnippet>21</a>}
 <a href=#22 id=22 data-nosnippet>22</a>
-<a href=#23 id=23 data-nosnippet>23</a><span class="doccomment">/// Start effect handling with a short borrow of the receiving field.
+<a href=#23 id=23 data-nosnippet>23</a><span class="doccomment">/// Apply an effect asynchronously at its destination.
 <a href=#24 id=24 data-nosnippet>24</a>///
-<a href=#25 id=25 data-nosnippet>25</a>/// The returned future owns the data it needs. It can finish after the
-<a href=#26 id=26 data-nosnippet>26</a>/// caller releases the field borrow.
-<a href=#27 id=27 data-nosnippet>27</a></span><span class="kw">pub trait </span>AsyncApply&lt;E&gt; {
-<a href=#28 id=28 data-nosnippet>28</a>    <span class="doccomment">/// The effect emitted after successful application.
-<a href=#29 id=29 data-nosnippet>29</a>    </span><span class="kw">type </span>Effect: <span class="lifetime">'static</span>;
-<a href=#30 id=30 data-nosnippet>30</a>    <span class="doccomment">/// The failure reported by this destination.
-<a href=#31 id=31 data-nosnippet>31</a>    </span><span class="kw">type </span>Error;
-<a href=#32 id=32 data-nosnippet>32</a>
-<a href=#33 id=33 data-nosnippet>33</a>    <span class="doccomment">/// Apply an effect and return the next value in the chain.
-<a href=#34 id=34 data-nosnippet>34</a>    ///
-<a href=#35 id=35 data-nosnippet>35</a>    /// # Errors
-<a href=#36 id=36 data-nosnippet>36</a>    ///
-<a href=#37 id=37 data-nosnippet>37</a>    /// The future reports validation or application errors. Mutations
-<a href=#38 id=38 data-nosnippet>38</a>    /// made before an error are retained.
-<a href=#39 id=39 data-nosnippet>39</a>    </span><span class="kw">fn </span>apply(
-<a href=#40 id=40 data-nosnippet>40</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
-<a href=#41 id=41 data-nosnippet>41</a>        effect: E,
-<a href=#42 id=42 data-nosnippet>42</a>    ) -&gt; <span class="kw">impl </span>Future&lt;Output = <span class="prelude-ty">Result</span>&lt;<span class="self">Self</span>::Effect, <span class="self">Self</span>::Error&gt;&gt; + <span class="lifetime">'static</span>;
-<a href=#43 id=43 data-nosnippet>43</a>}
+<a href=#25 id=25 data-nosnippet>25</a>/// The returned future may borrow the destination across suspension.
+<a href=#26 id=26 data-nosnippet>26</a></span><span class="kw">pub trait </span>AsyncApply&lt;E&gt; {
+<a href=#27 id=27 data-nosnippet>27</a>    <span class="doccomment">/// The effect emitted after successful application.
+<a href=#28 id=28 data-nosnippet>28</a>    </span><span class="kw">type </span>Effect;
+<a href=#29 id=29 data-nosnippet>29</a>    <span class="doccomment">/// The failure reported by this destination.
+<a href=#30 id=30 data-nosnippet>30</a>    </span><span class="kw">type </span>Error;
+<a href=#31 id=31 data-nosnippet>31</a>
+<a href=#32 id=32 data-nosnippet>32</a>    <span class="doccomment">/// Apply an effect and return the next value in the chain.
+<a href=#33 id=33 data-nosnippet>33</a>    ///
+<a href=#34 id=34 data-nosnippet>34</a>    /// # Errors
+<a href=#35 id=35 data-nosnippet>35</a>    ///
+<a href=#36 id=36 data-nosnippet>36</a>    /// The future reports validation or application errors. Mutations
+<a href=#37 id=37 data-nosnippet>37</a>    /// made before an error are retained.
+<a href=#38 id=38 data-nosnippet>38</a>    </span><span class="kw">fn </span>apply(<span class="kw-2">&amp;mut </span><span class="self">self</span>, effect: E) -&gt; <span class="kw">impl </span>Future&lt;Output = <span class="prelude-ty">Result</span>&lt;<span class="self">Self</span>::Effect, <span class="self">Self</span>::Error&gt;&gt;;
+<a href=#39 id=39 data-nosnippet>39</a>}
 </code></pre></div></section></main></body></html>
