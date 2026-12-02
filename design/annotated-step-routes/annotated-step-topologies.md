@@ -2,7 +2,7 @@
 
 An instruction step can prepare a message, execute one instruction, and
 deliver its result through a sequence or a fork/join. A **route** declares
-these operations and their payload dependencies. A route can be inspected
+these operations, their payload flow, and their control dependencies. A route can be inspected
 before a machine exists, then reused across invocations with fresh inputs
 and completion handles.
 
@@ -64,10 +64,10 @@ Topology inspection displays the resolved source and selected destination.
 An API for explicit attribution after a join remains open.
 
 In a loaded program, an initial or resumed stage can borrow the current
-run's image and the runtime services its hook requires. Pending work owns
-the inputs it needs across suspension. The callback prototype supplies
-unit context today, and the borrowed prototype supplies program context
-to synchronous preparation.
+run's image and the runtime services its hook requires. The backend keeps
+any borrows held by a suspended operation valid until that operation
+completes or is dropped. The callback prototype supplies unit context, and
+the borrowed prototype supplies program context to synchronous preparation.
 [Borrowing across suspension](foundational-work.md#borrowing-across-suspension)
 
 `duplicate()` builds a fork that clones the incoming payload once.
@@ -102,14 +102,15 @@ immediate runner, a virtual-time simulation, and a wall-clock runner.
 Those hosts can give the handoff different release policies while using
 the same machine, route, and instruction image.
 
-Use `.named("print")` to identify a node and
-`edge().named("label_to_records")` to identify an individual handoff.
+Use `.named("print")` to label a node and
+`edge().named("label_to_records")` to label an individual handoff.
 Names describe roles in the route and give host configuration and
-inspection a shared vocabulary. Typed annotations can describe logical
+inspection a shared vocabulary. Control dependencies use typed stage
+keys. Typed annotations can describe logical
 properties such as the bus a transfer uses. The host supplies that bus's
 timing model and any release delays. A delay on `label_to_records` applies
 to that dependency even if the printer has other outgoing handoffs.
-[Backend delivery policy](route-drivers.md#delivery-policy-at-the-backend)
+[Backend delivery policy](route-drivers.md#delivery-policy-at-the-backend) · [Route control dependencies](#route-control-dependencies)
 
 ### Using Sim as a machine author
 
@@ -243,9 +244,8 @@ point starts every route with a borrowed instruction and program image.
 When a stage needs to wait, its adapter retains the values it needs across
 suspension. The `logical_routes` example uses `finish()` for both the
 print and scan routes and exercises that borrowed entry point with
-immediate simulation, timed simulation, and Tokio. The borrowed inline
-interpreter still uses `finish_inline()` for the shared recipe route and
-the synchronous CPU example.
+immediate simulation, timed simulation, and Tokio. The borrowed inline interpreter uses
+`finish().run_inline(...)` for synchronous routes.
 [Framework guide and Warehouse walkthrough](framework-guide.md)
 
 Inspection can look up an annotation by tag or by its value type. The
@@ -254,10 +254,80 @@ delivery hook is prototyped in `logical_routes`. Node-specific timing,
 resource occupancy, and occurrence IDs stable across route edits remain
 open.
 
+## Route control dependencies
+
+A stage is one operation occurrence within a route. A stage key is a Rust
+type that identifies one occurrence within that route. An author uses
+`.stage::<Key>()` to identify an operation and `.after::<Key>()` to
+require that operation's successful completion before another operation
+can start. Any operation with multiple `.after` prerequisites needs all
+of them. Keep names for inspection and host configuration. Renaming a
+label has no effect on a typed dependency.
+
+Consider a waveform route that requires the monitor to record the raw
+waveform before the DAC writes the clamped waveform. The clamp and
+monitor can start independently. The DAC uses the clamp's output and
+waits for the monitor's completion.
+
+```rust,ignore
+struct MonitorRecorded;
+
+step_graph::<ops::Fire>()
+    .begin(prepare_message_at::<SourceField, NoMessage>())
+    .then(execute_instruction_at::<SourceField>().named("fire"))
+    .then(fork_join(
+        duplicate()
+            .then(
+                apply_effect_at::<ClampField>()
+                    .then(apply_effect_at::<DacField>().after::<MonitorRecorded>()),
+            )
+            .then(
+                apply_effect_at::<MonitorField>()
+                    .stage::<MonitorRecorded>()
+                    .named("record raw waveform"),
+            ),
+    ))
+    .then(apply_effect_at::<DeliveryField>())
+```
+
+```text
+payload     Fire → clamp → DAC ────────────┐
+              └─→ monitor ────────────────┴→ join → delivery
+
+control           monitor ─→ DAC
+```
+
+The control edge carries an ordering requirement. The DAC's input type
+and field origin still come from the clamp. The backend may run any
+eligible sibling stage, and the join still returns the results in
+branch declaration order. A stage that suspends satisfies a prerequisite
+only when it completes successfully. If it faults, the dependent stays
+ineligible and the invocation follows the existing fault and cancellation
+rules.
+
+Forward references across branches are allowed. Each key can identify one
+occurrence in the route. A reusable fragment can parameterize its keys
+by a marker type, such as `CalibrationInstalled<SensorA>` and
+`CalibrationInstalled<SensorB>`, when the caller uses the fragment
+twice. Keys can be reused in other routes and across invocations.
+
+Keep the key and prerequisite types in the route declaration. The
+topology exposes payload and control edges separately and resolves each
+key to a route-local occurrence ID before execution. Reject unknown or
+duplicate keys and cycles in the combined graph. For example, `A.then(B)`
+combined with a control dependency that requires `B` to finish before
+`A` starts forms a cycle. The exact validation entry point remains open.
+
+Each dependency stays inside one instruction invocation. A waveform
+drain barrier uses an instruction effect to gate the stream's next fetch
+through the backend's device-work lifecycle.
+[Scheduling ready stages](route-drivers.md#scheduling-ready-route-stages) · [Drain gates](implementation-plan.md#6-implement-scheduled-device-work-and-drain-gates)
+
 ## From route to invocation
 
-`Route::start_with` supplies the machine, driver, instruction, and a
-one-shot terminal callback. A wait owns the values needed to resume.
+The callback prototype's `Route::start_with` supplies the machine, driver,
+instruction, and a one-shot terminal callback. Its waits own the values
+needed to resume.
 The driver delivers readiness with a fresh machine borrow. A join releases
 its result after all arms succeed. If one arm fails, the terminal callback
 reports the error once and prior mutations and effects are retained.

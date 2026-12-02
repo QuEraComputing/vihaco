@@ -318,6 +318,36 @@ holding thread-local leases stay on their owner thread, including
 when those leases are released during cleanup.
 [Borrowing across suspension](foundational-work.md#borrowing-across-suspension)
 
+## Scheduling ready route stages
+
+The checked session projects the route at setup and resolves typed stage
+keys to route-local occurrence IDs. It keeps the typed payloads and
+completion state scoped to the invocation. A stage becomes eligible when
+its payload is available and all of its control prerequisites have
+completed successfully. The backend can choose among eligible stages
+within the same invocation as well as work from other streams and
+devices. [Route control dependencies](annotated-step-topologies.md#route-control-dependencies)
+
+A ready-stage item can carry the invocation identity and a stage
+occurrence ID. The checked session uses those identities to dispatch
+the appropriate typed operation. When a stage succeeds, the session
+routes its payload and reports any newly eligible stages. A wake for a
+pending future makes that stage eligible for another poll. Its
+dependents still wait for successful completion. The scheduler applies
+its timing and placement policy to the eligible work.
+
+For the waveform route, clamp and monitor can both start after the
+fork. If the clamp finishes first, the session retains its output for
+the DAC. The DAC becomes eligible when the monitor finishes. If the
+route has other sibling work, that work can remain pending when the DAC
+starts. The join releases its tuple once every branch succeeds, with results in
+declaration order. Fault and reset close the relevant invocation or
+run so late notifications cannot release its dependents.
+
+The public shape of the ready-stage item and the initial inline
+support for cross-branch dependencies remain open. Any interpreter that
+accepts such a route must honor its prerequisites.
+
 ## Checked issue, resumption, and retirement
 
 1. **Issue.** Checked fetch remembers the originating PC and advances
