@@ -99,7 +99,7 @@ where
 impl<M, I, C: ?Sized, F, Message> Payload<M, I, C, Entry> for AsyncPrepareAt<F, Message>
 where
     M: Field<F>,
-    Message: AsyncReusableMessageRecipe<M, F, I, C> + 'static,
+    Message: AsyncReusableMessageRecipe<M, F, I, C>,
 {
     type Output = Prepared<Message>;
 }

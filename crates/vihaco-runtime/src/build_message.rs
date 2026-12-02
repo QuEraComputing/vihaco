@@ -87,13 +87,13 @@ where
     }
 }
 
-/// Build an owned execution message using policy specific to a composite.
+/// Prepare an execution message asynchronously using composite policy.
 ///
-/// The future may suspend independently of instruction execution. Extract the
-/// data it needs before returning it so the caller can release its borrows.
+/// The returned future may borrow the composite, instruction, and context
+/// across suspension.
 pub trait AsyncBuildMessage<F, I, Context: ?Sized = ()>: Field<F> {
     /// The message supplied to execution after preparation completes.
-    type Message: 'static;
+    type Message;
     /// The failure reported during preparation.
     type Error;
 
@@ -106,13 +106,13 @@ pub trait AsyncBuildMessage<F, I, Context: ?Sized = ()>: Field<F> {
         &mut self,
         instruction: &I,
         context: &Context,
-    ) -> impl Future<Output = Result<Self::Message, Self::Error>> + 'static;
+    ) -> impl Future<Output = Result<Self::Message, Self::Error>>;
 }
 
 /// Reusable asynchronous message preparation over a parent's capabilities.
 ///
-/// A recipe can borrow the parent, instruction, and context while preparing
-/// the future. The future owns any data it needs across suspension.
+/// The returned future may borrow the parent, instruction, and context
+/// across suspension.
 pub trait AsyncReusableMessageRecipe<Parent, F, I, Context: ?Sized = ()>: Sized {
     /// The failure reported during preparation.
     type Error;
@@ -127,5 +127,5 @@ pub trait AsyncReusableMessageRecipe<Parent, F, I, Context: ?Sized = ()>: Sized 
         parent: &mut Parent,
         instruction: &I,
         context: &Context,
-    ) -> impl Future<Output = Result<Self, Self::Error>> + 'static;
+    ) -> impl Future<Output = Result<Self, Self::Error>>;
 }
