@@ -172,6 +172,111 @@ fn split_payloads_join_in_order_and_attribute_the_join_result() {
     assert_eq!(consumer.source_field, Some(type_name::<RelayField>()));
 }
 
+struct Issued;
+struct MonitorRecorded;
+
+#[test]
+fn typed_prerequisites_resolve_a_later_branch_without_changing_payload_flow() -> Result<()> {
+    let declaration = step_graph::<Issue>()
+        .begin(prepare_message_at::<CpuField, NoMessage>())
+        .then(execute_instruction_at::<CpuField>().stage::<Issued>())
+        .then(fork_join(
+            duplicate()
+                .then(
+                    handle_effect_at::<RelayField>()
+                        .after::<MonitorRecorded>()
+                        .after::<Issued>()
+                        .after::<MonitorRecorded>()
+                        .named("deliver"),
+                )
+                .then(
+                    apply_effect_at::<SinkField>()
+                        .named("monitor")
+                        .stage::<MonitorRecorded>()
+                        .annotate::<First>(),
+                ),
+        ));
+
+    let topology = declaration.registered_topology::<Machine, str>();
+    let deliver = topology.named_node("deliver")?;
+    let monitor = topology.stage_node::<MonitorRecorded>()?;
+    let issued = topology.stage_node::<Issued>()?;
+    assert_eq!(topology.named_node("monitor")?, monitor);
+    assert_eq!(topology.nodes[monitor.0].metadata.get::<First>(), Some(&1));
+    assert_eq!(
+        topology.nodes[deliver.0].source_field,
+        Some(type_name::<CpuField>())
+    );
+    assert!(
+        topology
+            .edges
+            .iter()
+            .any(|edge| edge.to == deliver.0
+                && topology.nodes[edge.from].name == "duplicate payload")
+    );
+
+    let control = topology.control_edges()?;
+    assert_eq!(
+        control,
+        [
+            ControlEdge {
+                prerequisite: monitor,
+                dependent: deliver
+            },
+            ControlEdge {
+                prerequisite: issued,
+                dependent: deliver
+            },
+        ],
+    );
+    assert!(monitor.0 > deliver.0);
+
+    let route = declaration.finish::<Machine, str>();
+    assert_eq!(size_of_val(&route), 0);
+    assert_eq!(route.topology().control_edges()?, control);
+    Ok(())
+}
+
+#[test]
+fn control_edges_reject_an_unknown_stage_key() {
+    let topology = step_graph::<Issue>()
+        .begin(prepare_message_at::<CpuField, NoMessage>())
+        .then(execute_instruction_at::<CpuField>().after::<MonitorRecorded>())
+        .registered_topology::<Machine, str>();
+    let error = topology.control_edges().unwrap_err().to_string();
+    assert!(error.contains("unknown route stage key"));
+    assert!(error.contains("MonitorRecorded"));
+}
+
+#[test]
+fn control_edges_reject_duplicate_keys_even_without_a_reference() {
+    let topology = step_graph::<Issue>()
+        .begin(prepare_message_at::<CpuField, NoMessage>().stage::<Issued>())
+        .then(execute_instruction_at::<CpuField>().stage::<Issued>())
+        .registered_topology::<Machine, str>();
+    for error in [
+        topology.stage_node::<Issued>().unwrap_err(),
+        topology.control_edges().unwrap_err(),
+    ] {
+        assert!(error.to_string().contains("duplicate route stage key"));
+    }
+}
+
+#[test]
+fn control_edges_reject_a_cycle_through_a_payload_edge() {
+    let topology = step_graph::<Issue>()
+        .begin(prepare_message_at::<CpuField, NoMessage>().after::<Issued>())
+        .then(execute_instruction_at::<CpuField>().stage::<Issued>())
+        .registered_topology::<Machine, str>();
+    assert!(
+        topology
+            .control_edges()
+            .unwrap_err()
+            .to_string()
+            .contains("cycle in route payload and control dependencies")
+    );
+}
+
 fn asynchronous_route() -> impl RouteDeclaration<Issue, Machine, str> {
     step_graph::<Issue>()
         .begin(async_prepare_message_at::<CpuField, Message>())

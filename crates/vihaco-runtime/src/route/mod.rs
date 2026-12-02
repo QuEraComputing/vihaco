@@ -14,6 +14,10 @@
 //! declaration checks the payloads across those stages. A runtime backend
 //! provides storage and drives suspended work.
 
+//! Give an operation a typed identity with `stage::<Key>()` and add a
+//! prerequisite with `after::<Key>()`. At setup, [Topology::control_edges]
+//! resolves these prerequisites independently of payload edges.
+
 // Keep tuple arities consistent across construction, inspection, and execution.
 macro_rules! for_each_branch_tuple {
     ($implement:ident) => {
@@ -59,6 +63,7 @@ macro_rules! for_each_branch_tuple {
 
 mod annotations;
 mod builder;
+mod control;
 mod inline;
 mod inspection;
 mod operations;
@@ -69,6 +74,7 @@ pub use builder::{
     Edge, Fork, Plan, Route, RouteDeclaration, Start, StepBuilder, edge, fork_join, split_with,
     step_graph,
 };
+pub use control::ControlEdge;
 pub use inline::InlinePath;
 pub use inspection::{EdgeId, Link, NodeId, Topology, Vertex};
 pub use operations::{
