@@ -6,8 +6,10 @@
 //! Use [step_graph] to declare preparation, one execution, and effect delivery.
 //! [StepBuilder::finish] checks the path against the machine and context types
 //! and returns a zero-sized route. [StepBuilder::registered_topology] projects
-//! the same path with its authored names for host configuration. Call
-//! [Route::start] on a finished synchronous route to run it inline.
+//! the same path with its authored names for host configuration.
+//!
+//! Calling [Route::run_inline] selects the inline interpreter for a finished
+//! synchronous route and runs it under the current machine borrow.
 //! Async operations and [await_work] mark where a route may park. The route
 //! declaration checks the payloads across those stages. A runtime backend
 //! provides storage and drives suspended work.
