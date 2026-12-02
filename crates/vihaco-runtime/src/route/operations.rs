@@ -67,8 +67,6 @@ field_operation!(
 );
 field_operation!(
     /// Executes the prepared instruction asynchronously at the selected field.
-    ///
-    /// A resumable route leases the device from an [`AsyncSlot`](super::AsyncSlot).
     execute_async_instruction_at => AsyncExecuteAt<F>,
     OneInstruction, EmitsFrom<F>, "execute async instruction"
 );
@@ -217,21 +215,24 @@ impl<M, I, C: ?Sized, E: Clone> Payload<M, I, C, E> for Duplicate {
     type Output = (E, E);
 }
 
-/// Declares the payload a pending-work handle supplies when it completes.
+/// A handle that supplies a result when pending work completes.
 ///
-/// The owner polls the returned future and drops it if the instruction is
-/// cancelled. A handle can use the future's drop to cancel pending device work.
+/// [`await_work`] uses the result type as the outgoing route payload.
 pub trait WorkHandle {
     /// Value delivered on successful completion.
     type Output;
 
-    /// Converts the handle into owned work that can outlive the current turn.
-    fn wait(self) -> impl Future<Output = eyre::Result<Self::Output>> + 'static;
+    /// Returns a future that resolves when the work completes.
+    ///
+    /// A handle can use the future's drop to request cancellation.
+    fn wait(self) -> impl Future<Output = eyre::Result<Self::Output>>;
 }
 
 pub struct AwaitWork;
 
-/// Declares a wait for a [WorkHandle], carrying the input's field origin forward.
+/// Marks where a route may park until a [WorkHandle] completes.
+///
+/// The handle's output continues along the route and retains the input's field origin.
 pub fn await_work() -> NodePlan<AwaitWork> {
     node()
 }

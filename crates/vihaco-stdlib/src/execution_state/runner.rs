@@ -89,7 +89,13 @@ pub fn run<M, S, State>(
 where
     M: HasProgram<Program = ExecutionState<S>>,
 {
-    with_execution_guard(machine, |machine| {
+    let program = machine.program_mut();
+    eyre::ensure!(
+        !program.executing,
+        "program execution is already in progress"
+    );
+    program.executing = true;
+    let result = (|| {
         let mut state = initialize(machine)?;
         while matches!(machine.program().run_state, RunState::Runnable) {
             if step(machine, &mut state)?.is_break() {
@@ -97,23 +103,7 @@ where
             }
         }
         Ok(())
-    })
-}
-
-pub(super) fn with_execution_guard<M, S, T>(
-    machine: &mut M,
-    run: impl FnOnce(&mut M) -> eyre::Result<T>,
-) -> eyre::Result<T>
-where
-    M: HasProgram<Program = ExecutionState<S>>,
-{
-    let program = machine.program_mut();
-    eyre::ensure!(
-        !program.executing,
-        "program execution is already in progress"
-    );
-    program.executing = true;
-    let result = run(machine);
+    })();
     machine.program_mut().executing = false;
     result
 }
@@ -145,18 +135,6 @@ where
     M: HasProgram<Program = ExecutionState<S>>
         + Dispatch<LocalModule<I, V, Ty, Info>, Instruction = I>,
 {
-    execute_instruction_with_context(module, machine, instruction_override, M::dispatch)
-}
-
-pub(super) fn execute_instruction_with_context<M, I, V, Ty, Info, S>(
-    module: &LocalModule<I, V, Ty, Info>,
-    machine: &mut M,
-    instruction_override: Option<&I>,
-    dispatch: impl FnOnce(&mut M, &I, &LocalModule<I, V, Ty, Info>) -> eyre::Result<()>,
-) -> eyre::Result<()>
-where
-    M: HasProgram<Program = ExecutionState<S>>,
-{
     let program = machine.program_mut();
     program.ensure_running()?;
     let position = program.pc;
@@ -168,7 +146,7 @@ where
     program.pc = position
         .checked_add(1)
         .ok_or_else(|| eyre::eyre!("program counter overflow"))?;
-    let result = dispatch(machine, instruction, module);
+    let result = machine.dispatch(instruction, module);
     let program = machine.program_mut();
     if result.is_err() || !matches!(program.run_state, RunState::Runnable) {
         program.pc = position;

@@ -112,11 +112,9 @@ use vihaco_module::module::LocalModule;
 
 mod execution;
 mod messages;
-mod routed;
 pub(crate) mod runner;
 mod storage;
 
-pub use routed::{RouteIssue, RoutedProgram};
 pub use runner::{execute, execute_instruction, resume, run};
 
 /// No custom execution state is available. By using this for the

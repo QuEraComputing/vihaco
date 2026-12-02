@@ -176,6 +176,7 @@ fn asynchronous_route() -> impl RouteDeclaration<Issue, Machine, str> {
     step_graph::<Issue>()
         .begin(async_prepare_message_at::<CpuField, Message>())
         .then(execute_async_instruction_at::<CpuField>().named("issue"))
+        .then(await_work().named("completion"))
 }
 
 #[test]
@@ -188,7 +189,40 @@ fn reusable_route_declarations_can_hide_their_path_type() {
             .unwrap(),
         NodeId(1)
     );
+    assert_eq!(
+        declaration
+            .registered_topology()
+            .named_node("completion")
+            .unwrap(),
+        NodeId(2)
+    );
     assert_eq!(size_of_val(&declaration.finish()), 0);
+}
+
+#[test]
+fn work_handle_can_borrow_its_input() -> Result<()> {
+    struct BorrowedWork<'a>(&'a str);
+
+    impl<'a> WorkHandle for BorrowedWork<'a> {
+        type Output = &'a str;
+
+        async fn wait(self) -> Result<Self::Output> {
+            Ok(self.0)
+        }
+    }
+
+    fn completing_future<H: WorkHandle>(work: H) -> impl Future<Output = Result<H::Output>> {
+        work.wait()
+    }
+
+    let input = String::from("completed");
+    let mut work = std::pin::pin!(completing_future(BorrowedWork(&input)));
+    let mut task = std::task::Context::from_waker(std::task::Waker::noop());
+    let std::task::Poll::Ready(result) = work.as_mut().poll(&mut task) else {
+        panic!("the borrowed result is ready");
+    };
+    assert_eq!(result?, "completed");
+    Ok(())
 }
 
 #[test]
