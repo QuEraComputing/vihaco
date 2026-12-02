@@ -16,7 +16,8 @@ use super::{
 /// A resolved route path that can execute synchronously.
 ///
 /// Use this bound when returning an opaque [`super::RouteDeclaration`] whose
-/// finished route will be run with [`Route::run_inline`].
+/// finished route will be run with [`Route::run_inline`]. Routes with typed
+/// stage keys or control dependencies are prepared for a backend instead.
 pub trait InlinePath<M, I, C: ?Sized> {
     /// Result of the last operation, or unit for a terminal fork.
     type Output;
