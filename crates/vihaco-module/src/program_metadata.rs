@@ -17,7 +17,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::module::{FunctionDecl, FunctionInfo, LocalModule, NoInfo, SourceSymbolInfo, Symbol};
+use crate::module::{
+    ConstantValue, FunctionDecl, FunctionInfo, LocalModule, NoInfo, SourceSymbolInfo, Symbol,
+};
 use vihaco_abi::{Type, Value};
 
 /// All non-code fields of a `LocalModule` that a section header supplies, with
@@ -196,28 +198,43 @@ impl<V, Ty, Info> ProgramMetadata<V, Ty, Info> {
 }
 
 impl<Ty: Clone, Info> ProgramMetadata<Value, Ty, Info> {
-    /// Assemble the standard value model, checking the supplied tables once.
-    /// Custom value models can assemble `LocalModule` directly after
-    /// [`resolve_functions`](Self::resolve_functions).
+    /// Assemble the standard value model, checking the supplied tables and
+    /// constant references.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for invalid function declarations, symbols, or
+    /// references to missing functions or strings.
     pub fn into_module<I>(
         self,
         code: Vec<I>,
         symbols: Vec<Symbol>,
     ) -> eyre::Result<LocalModule<I, Value, Ty, Info>> {
+        self.assemble_module(code, symbols)
+    }
+}
+
+impl<V: ConstantValue, Ty: Clone, Info> ProgramMetadata<V, Ty, Info> {
+    pub(crate) fn assemble_module<I>(
+        self,
+        code: Vec<I>,
+        symbols: Vec<Symbol>,
+    ) -> eyre::Result<LocalModule<I, V, Ty, Info>> {
         let functions = self.resolve_functions(&symbols, code.len())?;
         for (index, constant) in self.constants.iter().enumerate() {
-            match constant {
-                Value::String(id) => check_index(
-                    *id,
+            if let Some(id) = constant.string_index() {
+                check_index(
+                    id,
                     self.strings.len(),
                     &format!("metadata.constants[{index}] string"),
-                )?,
-                Value::FunctionRef(id) => check_index(
-                    *id,
+                )?;
+            }
+            if let Some(id) = constant.function_index() {
+                check_index(
+                    id,
                     self.functions.len(),
                     &format!("metadata.constants[{index}] function"),
-                )?,
-                _ => {}
+                )?;
             }
         }
         Ok(LocalModule {

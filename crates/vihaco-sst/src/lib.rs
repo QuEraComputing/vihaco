@@ -57,6 +57,10 @@ pub use check::{
 };
 pub use diagnostic::{Diagnostic, Diagnostics, Label, Report, Severity};
 pub use disassemble::Disassembler;
+/// Writes compiled modules as an SST file. See [`Disassembler`] for section and
+/// formatting options.
+#[doc(inline)]
+pub use disassemble::Disassembler as Emitter;
 pub use format::{
     Annotate, FileFormatter, FormatOptions, Formatter, InstructionContext, format_machine,
     format_program,
