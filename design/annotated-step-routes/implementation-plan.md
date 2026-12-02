@@ -1,12 +1,12 @@
 # Annotated step routes implementation plan
 
-**Current scope is Phase 1 only.** Phases 2–8 are planned follow-up work.
+Phases 1–3 establish route authoring, topology inspection, and borrowed inline execution. Phase 4 defines the suspension contract for authors. Phase 5 integrates that contract with loaded programs and runtime backends.
 
-Keep the existing `ProgramDriver`, `RunCommand`, and `ProgramStop` interfaces as they are. Implement the route engine, scheduling behavior, and device-work lifecycle behind internal interfaces. The public surface for this work is what machine authors use to declare, inspect, and compose routes. Simulation and Tokio exercise the scheduling behavior through concrete adapters.
+A logical machine declares instruction behavior, dependencies between route stages, and where work may suspend. Its configured backend controls execution policy. The same machine definition and program image should work with a simulator, a blocking driver, or an async scheduler. Keep the existing `ProgramDriver`, `RunCommand`, and `ProgramStop` interfaces while prototyping that boundary.
 
 Build on the prototype’s borrowed route startup and reuse the library’s `Apply`, `Execute`, `AsyncExecute`, component coverage checks, and checked fetch. [Foundational work](foundational-work.md) · [Checked fetch](../../crates/vihaco-stdlib/src/execution_state/runner.rs)
 
-## 1. Finish field projections and authoring hooks (current scope)
+## 1. Finish field projections and authoring hooks
 
 - Generate `Field` projections for every named field in a typed composite. Keep instruction inventory, device codes, aliases, and bytecode lifting tied to `#[device]`. Support ordinary generic, associated-type, and conditionally present fields without requiring an inventory or companion module for their types.
 - Enforce the authored field’s Rust visibility at every segment of a nested projection. The current cross-crate fixture reaches a private device in a child composite, and generated dispatch uses the same marker paths as `field!`. Make fields explicitly visible where the parent authors a leaf-level `Step`, and prototype delegation through the child’s authored dispatch for private descendants. Verify that the selected approach preserves the lifted instruction encoding and prevents callers from obtaining a borrow through generated names.
@@ -31,22 +31,22 @@ Build on the prototype’s borrowed route startup and reuse the library’s `App
 
 [Inline prototype](../../crates/vihaco-runtime/examples/static_graph_routes/framework/synchronous.rs) · [CPU example](../../crates/vihaco-stdlib/examples/static_execution_state/machine.rs)
 
-## 4. Implement suspension and route resumption
+## 4. Define the route suspension contract
 
-- Add `await_work()` and the async stages. Snapshot only values that must cross a wait, and use a fresh borrow of the machine and current run’s image on resumption. For borrowed `AsyncExecute`, move the component into an owner-local lease and return it before the next stage, including on failure or future drop.
-- Keep the continuation and its ticket with the owner. Give each in-flight instruction an identity scoped to its run. On a fork fault, close that invocation before a late sibling can run another effect handler, preserve prior effects, and request cancellation where supported. Reset and image replacement invalidate the run before stale results can resume it.
-- Keep route execution and continuation ownership together in `vihaco-runtime`. Prototype the `vihaco-stdlib` bridge early using a narrow, concrete integration path around existing checked fetch. Prove resumed context and owner-local cancellation at that boundary before migrating the examples.
-- Prove the lifecycle with the two-wait acquisition and validation example, lease return on failure and drop, out-of-order branch completion, a late sibling after fault, and an old result arriving while a restarted program is parked. Include a post-wait handler that resolves an operand against the run’s image.
+- Expose async stages and `await_work()` through the same typed route builder used for inline execution and topology inspection. The declaration identifies where work may park, which payload continues on readiness, and the field that supplies or handles it.
+- Define the observable behavior across backends. A join delivers results in declaration order once all branches complete. A failed invocation preserves prior effects and prevents unfinished siblings from applying later effects. Dropping pending work lets a hook request cancellation when its device supports it.
+- Use `AsyncExecute` and the async message and effect hooks as the author-facing device contracts. A work handle supplies a Rust future for its completion. Keep the route's type checks independent of a particular device wrapper, instruction copy, allocation strategy, and branch polling order. Cover these contracts with route declaration, payload, and topology tests.
 
-[Borrowing and leases](foundational-work.md#borrowing-across-suspension) · [Program resumption design](route-drivers.md#checked-issue-resumption-and-retirement)
+## 5. Integrate loaded programs with runtime backends and host timing
 
-## 5. Integrate loaded programs and host timing
-
-- Reuse `Loadable`, `ExecutionState`, and `execute_instruction_with_context`. Internally track entry, issue, and resumption as separate turns. Keep the originating PC visible while parked or faulted. Restore the continuation PC on resumption and authorize another fetch only after the instruction completes and the stream is runnable.
+- Have the loaded machine's `execute()` entry point hand control to its configured backend. The backend decides when to issue or resume, how to use its scheduler or drivers, and how to represent the run to callers. Vihaco supplies a reusable checked execution session so each backend can share fetch, parking, resumption, and cancellation logic.
+- Reuse `Loadable`, `ExecutionState`, and checked fetch. Keep the originating PC visible while parked or faulted. Resume under fresh borrows of the machine and the current run's image, and allow the next fetch only when the instruction completes and the stream is runnable. Scope pending instruction identities to a run so results from before reset or image replacement cannot resume the new invocation.
+- Keep future storage, pinning, task wakers, branch polling order, and device access across suspension at the backend boundary. Compare boxed, reusable heap, and caller-pinned typed storage behind the same session. For a backend that leases a device to service borrowed `AsyncExecute`, verify that the lease returns on completion, fault, and cancellation.
+- Exercise the boundary with the two-wait acquisition and validation fixture. Resolve an operand against the active image after a wait. Cover out-of-order branch completion, sibling cancellation on fault, and a stale wake while a restarted program is parked. Run the same fixture under two runtime policies with one logical machine definition.
 - Use `logical_routes` as the canonical timing example. Register topology once, bind host policy to named edges or nodes, and validate that a selected handoff can carry its payload across a wait. In Warehouse, issue once at tick 5, deliver at tick 17, then allow the next instruction to fetch. Compare immediate simulation, delayed simulation, and Tokio with the same route and SST image.
 - Migrate the portable digitizers to the same integration. Check multiple machines on one simulation clock and on both shared and separate Tokio owner workers. Reuse the lifecycle for the checked debugger adapter and exercise the image-patching debugger’s breakpoint, single-step, and image replacement paths.
 
-[Logical Warehouse](../../crates/vihaco-stdlib/examples/logical_routes.rs) · [Portable digitizers](../../crates/vihaco-stdlib/examples/program_drivers/portable/mod.rs)
+[Program resumption design](route-drivers.md#checked-issue-resumption-and-retirement) · [Borrowing and leases](foundational-work.md#borrowing-across-suspension) · [Logical Warehouse](../../crates/vihaco-stdlib/examples/logical_routes.rs) · [Portable digitizers](../../crates/vihaco-stdlib/examples/program_drivers/portable/mod.rs)
 
 ## 6. Implement scheduled device work and drain gates
 
@@ -67,4 +67,4 @@ Run format, Clippy, nextest, doctests, and SPDX checks. Run the workspace with a
 
 ## Implementation dependencies
 
-Settle private nested device dispatch and the cross-crate resumption boundary with small compile and execution fixtures before promoting the example framework. The route builder and inline execution can then land independently of the scheduled-device work.
+Settle private nested device dispatch with compile fixtures. Review the route builder, inline interpreter, and suspension contract independently of the runtime backend. Prove the checked session across runtime policies before migrating the loaded program examples or implementing scheduled device work.
