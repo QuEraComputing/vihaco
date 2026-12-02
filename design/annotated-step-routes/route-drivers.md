@@ -7,6 +7,11 @@ instruction in flight. The scheduling backend advances the pending
 work and reports when a result can be delivered.
 [Annotated step topologies](annotated-step-topologies.md)
 
+Part 5's backend contract describes the shared checked session, stage
+eligibility, and suspension rules. The task APIs and startup calls on this
+page also describe the earlier runnable prototypes.
+[Backend author contract](route-backend-contract.md)
+
 ## Canonical runtime structure
 
 The **program driver** advances a loaded instruction stream. It borrows
@@ -14,11 +19,11 @@ the selected machine and image, fetches at the machine's PC, and runs
 the instruction's route. If the route waits, the driver remembers where
 to resume and decides when the instruction has retired.
 
-The **scheduling backend** decides when a turn or result is ready and
-where eligible work runs. It operates on owned work, results, and task
-IDs. Its ready notification means a result is available to the driver.
-Retirement happens after the driver delivers that result and the route
-finishes successfully.
+The **scheduling backend** decides when and where eligible work runs.
+The examples submit owned work and identify results with task IDs.
+A result notification can carry a value to deliver. A future's wake
+requests another poll. Retirement happens after the route finishes
+successfully.
 
 | Layer | What it owns | What it decides |
 | --- | --- | --- |
@@ -294,10 +299,11 @@ While a field is leased, the owner can still inspect the PC and access
 other available fields. The invocation stays parked until its route
 can proceed.
 
-The backend drives work that owns its inputs and any lease. When a
-result is ready, the program driver validates the ticket and resumes
+The prototypes drive work that owns its inputs and any lease. When a
+result is ready, their program driver validates the ticket and resumes
 the continuation with fresh borrows of the machine, the same run's
-program image, and the services required by the next stage. A pending
+program image, and the services required by the next stage. A backend
+can also retain valid borrows in a pinned invocation. A pending
 task can carry a resolved value or an identifier to resolve against
 that image on resumption. One task can advance part of a route.
 Retirement happens when the route completes successfully.
@@ -316,7 +322,7 @@ are consumed for cleanup without resuming a route or applying effects.
 The backend handles cancellation of issued external work. Futures
 holding thread-local leases stay on their owner thread, including
 when those leases are released during cleanup.
-[Borrowing across suspension](foundational-work.md#borrowing-across-suspension)
+[Suspension contract](route-backend-contract.md#borrow-store-and-poll-pending-work) · [Borrowing across suspension](foundational-work.md#borrowing-across-suspension)
 
 ## Scheduling ready route stages
 
@@ -349,6 +355,11 @@ support for cross-branch dependencies remain open. Any interpreter that
 accepts such a route must honor its prerequisites.
 
 ## Checked issue, resumption, and retirement
+
+The following steps describe the checked driver prototype. Part 5 retains the
+checked fetch and retirement rules and gives the configured backend
+control of scheduling individual stages.
+[Backend author contract](route-backend-contract.md#finish-fault-and-reset-the-invocation)
 
 1. **Issue.** Checked fetch remembers the originating PC and advances
    to the sequential continuation before dispatch. The fetch helper

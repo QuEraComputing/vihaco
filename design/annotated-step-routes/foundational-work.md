@@ -120,17 +120,17 @@ hook delegates to `Apply`, the delegation stays inside the impl.
 
 ## Async preparation, execution, and effect handling
 
-The RFC proposes public traits for suspending during message preparation,
-instruction execution, and effect handling. Each stage is independently
-selectable. A synchronous instruction can hand its result to an async effect
-handler. This branch implements `AsyncExecute` in the runtime and
-prototypes the other async hooks in the route examples.
+The runtime authoring API provides traits for suspending during message
+preparation, instruction execution, and effect handling. Each stage is
+independently selectable. A synchronous instruction can hand its result to
+an async effect handler. The RFC branch also carries earlier prototypes
+of these hooks in the route examples.
 `async_prepare_message_at` calls the message type's reusable recipe.
 `async_build_message_at` calls the composite's builder.
 `async_apply_effect_at` calls `AsyncApply` at the receiving field.
 `async_handle_effect_at` calls `AsyncHandleEffect` on the composite
-using the inferred source and the named destination. The async hooks follow the same authoring boundary and submit owned
-work through the driver.
+using the inferred source and the named destination. The async hooks
+return futures that may borrow from their inputs across suspension.
 [Async effect node](../../crates/vihaco-runtime/examples/static_graph_routes/framework/async_execution.rs) · [Validation example](../../crates/vihaco-runtime/examples/static_graph_routes/machines/device_completion.rs)
 
 ### Component coverage
@@ -204,14 +204,14 @@ constructs a composite or a route. Generated dispatch requires the chosen
 
 ### Driver boundary
 
-At the driver boundary, all three stages submit an owned
-`Future<Output = eyre::Result<T>> + 'static`. The first poll can report
-a setup failure. A later poll can report completion or a deferred
-failure through the same result. The driver can borrow the machine
-between polls and deliver the result to the next stage with a fresh
-borrow. Owner-local and transferable `Send` work use distinct submission
-capabilities. The backend chooses where eligible work runs.
-[Task submission and completion](route-drivers.md#task-submission-and-completion)
+An async hook returns a future whose result carries its typed value or error.
+The future may borrow the component, composite, instruction, or context
+as allowed by its signature. The backend chooses whether to retain those
+borrows in a pinned invocation or arrange a submission with owned inputs.
+A transfer to another thread requires suitable bounds on the submitted
+work. The authoring traits leave those capabilities to the execution
+adapter.
+[Backend suspension contract](route-backend-contract.md#borrow-store-and-poll-pending-work)
 
 ```rust,ignore
 use std::future::Future;
@@ -220,18 +220,18 @@ pub trait AsyncReusableMessageRecipe<Parent, F, I, Context: ?Sized = ()>: Sized 
     type Error;
 
     fn prepare(parent: &mut Parent, instruction: &I, context: &Context)
-        -> impl Future<Output = Result<Self, Self::Error>> + 'static;
+        -> impl Future<Output = Result<Self, Self::Error>>;
 }
 
 pub trait AsyncBuildMessage<F, I, Context: ?Sized = ()>: Field<F> {
-    type Message: 'static;
+    type Message;
     type Error;
 
     fn build_message(
         &mut self,
         instruction: &I,
         context: &Context,
-    ) -> impl Future<Output = Result<Self::Message, Self::Error>> + 'static;
+    ) -> impl Future<Output = Result<Self::Message, Self::Error>>;
 }
 
 pub trait AsyncExecute<I>: Component {
@@ -247,52 +247,48 @@ pub trait AsyncExecute<I>: Component {
 }
 
 pub trait AsyncApply<E> {
-    type Effect: 'static;
+    type Effect;
     type Error;
 
     fn apply(&mut self, effect: E)
-        -> impl Future<Output = Result<Self::Effect, Self::Error>> + 'static;
+        -> impl Future<Output = Result<Self::Effect, Self::Error>>;
 }
 
 pub trait AsyncHandleEffect<Source, Destination, E, Context: ?Sized = ()>:
     Field<Source> + Field<Destination>
 {
-    type Effect: 'static;
+    type Effect;
 
     fn handle_effect(
         &mut self,
         effect: E,
         context: &Context,
-    ) -> impl Future<Output = eyre::Result<Self::Effect>> + 'static;
+    ) -> impl Future<Output = eyre::Result<Self::Effect>>;
 }
 ```
 
 ### Borrowing across suspension
 
-Submitted work owns what it needs while pending. Take a short borrow
-of the machine, instruction, and context to prepare that work. The
-submitted future captures owned values, owned handles to shared
-data, or an exclusive component lease.
+An inline step borrows the fetched instruction and program image for its
+entire execution. A backend can also keep the required inputs borrowed
+while a stage is pending, provided their lifetime and exclusive access
+are preserved. A pending hook that borrows the whole composite holds that
+borrow until completion or drop.
 
-An inline step can borrow the fetched instruction and the program image
-for its entire execution. A stage that can suspend copies or moves
-only the data it needs past dispatch. For example, it can resolve a
-module reference to an owned value before submitting work, or carry a
-stable identifier and resolve it with a fresh borrow on resumption.
-The resumed stage borrows the same run's program image and any runtime
-services it needs. Image replacement invalidates the old run before a
-continuation can use the replacement image. This keeps ordinary checked
-dispatch on the borrowed path and lets the owner inspect the machine
-between polls.
+The callback prototype uses another ownership model. It takes short
+borrows during a turn and submits work that owns its inputs, so the
+driver can borrow the machine again between turns. A stage can carry
+an owned value or an identifier resolved against the same run's image
+on resumption. Image replacement invalidates the old run and releases
+its borrows before installing the new image. For adapters that submit
+owned work, the prototype uses the following storage choices.
 
-Use the narrowest ownership that the operation needs.
-
-| Operation | What the pending work owns |
+| Operation | What the prototype keeps in pending work |
 | --- | --- |
-| Issue a device request, then wait for its result | The work handle or an owned future. The component remains in its field. |
-| Prepare a message or handle a composite-level effect asynchronously | Owned inputs extracted during a short borrow of the composite. |
-| Handle an effect asynchronously at a receiving field | The effect and any inputs or handles extracted during a short field borrow. The next stage can borrow the machine afresh. |
-| Run a component method that borrows `&mut self` across suspension | The owned instruction and an exclusive lease of the component. |
+| Issue a device request, then wait for its result | The work handle or a future owning a receiver. |
+| Prepare a message or handle a composite effect | Inputs extracted during the turn's borrow of the composite. |
+| Handle an effect at a receiving field | The effect and any inputs or handles extracted during the turn's field borrow. |
+| Run a component method that borrows `&mut self` across suspension | An owned instruction and an exclusive lease of the component. |
 
 `AsyncSlot` is the prototype's way to implement the exclusive lease case. The
 adapter removes the component from the slot and places it in a lease
@@ -313,8 +309,8 @@ An operation that can wait using owned data or a work handle needs
 no slot. For example, a digitizer can increment its issue counter
 and return a sample handle synchronously. The route waits on the
 handle and uses `AsyncApply` to wait for validation. The owned handler
-future stores the accepted sample through a field-owned handle. A slot is useful when the component's own async
-method must retain its exclusive borrow.
+future stores the accepted sample through a field-owned handle. The lease lets this adapter retain the
+component's exclusive borrow while releasing its outer machine borrow.
 [Device completion example](../../crates/vihaco-runtime/examples/static_graph_routes/machines/device_completion.rs) · [Component lease prototype](../../crates/vihaco-runtime/examples/static_graph_routes/framework/async_execution.rs)
 
 For example, preparation can wait for a sample handle, execution can wait
@@ -334,5 +330,5 @@ composite author implements a builder for machine-specific preparation. Both can
 or `AsyncExecute`. `BuildMessage` still defaults to the synchronous
 execution message. An explicit message type lets it also feed the async
 execution node. The execution node checks message compatibility.
-The route adapters submit futures that report failures as `eyre::Report`.
+The prototype adapters normalize stage failures to `eyre::Report`.
 [BuildMessage contract](../../crates/vihaco-runtime/src/build_message.rs)

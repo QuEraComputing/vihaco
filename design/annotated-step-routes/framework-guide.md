@@ -1,5 +1,9 @@
 # Static route framework
 
+This guide walks through the runnable RFC prototypes. For the Part 4 authoring
+API and the Part 5 backend interface, start with the backend contract.
+[Backend author contract](route-backend-contract.md)
+
 A route declares the operations and payload dependencies of one instruction
 step. Its zero-sized Rust type can be inspected before the machine exists.
 Each invocation supplies the instruction and machine state. The execution

@@ -61,7 +61,7 @@ branch inherits the source of the tuple being distributed. A join
 combines several producers and requires explicit
 source attribution before its result can enter a source-sensitive hook.
 Topology inspection displays the resolved source and selected destination.
-An API for explicit attribution after a join remains open.
+Use `attribute_to::<Field>()` to select that source after a join.
 
 In a loaded program, an initial or resumed stage can borrow the current
 run's image and the runtime services its hook requires. The backend keeps
@@ -234,18 +234,17 @@ the execution node. The same `then` connects preparation, execution,
 and effect handling. At compile time, `finish()` requires exactly one
 execution node in the route, outside any fork/join path.
 
-The zero-sized `Route<I, P>` supports inspection and execution.
+The zero-sized `Route<I, P, M, C>` supports inspection and execution.
 `Describe` projects the nodes, field markers, directed edges, and
 metadata. Repeated uses of the same operation get distinct occurrence
 indices within the projection.
-Execution checks that each operation accepts its predecessor's output and
-that the driver supplies the capabilities it needs. The proposed entry
-point starts every route with a borrowed instruction and program image.
-When a stage needs to wait, its adapter retains the values it needs across
-suspension. The `logical_routes` example uses `finish()` for both the
-print and scan routes and exercises that borrowed entry point with
-immediate simulation, timed simulation, and Tokio. The borrowed inline interpreter uses
-`finish().run_inline(...)` for synchronous routes.
+The path's types check that each operation accepts its predecessor's
+output. At execution, the adapter supplies the borrowed instruction and
+hook context and keeps any suspended stage's inputs valid across the
+wait. The `logical_routes` prototype uses `finish()` for both the
+print and scan routes and exercises borrowed startup with immediate
+simulation, timed simulation, and Tokio. The synchronous API uses
+`finish().run_inline(...)` to select the inline interpreter.
 [Framework guide and Warehouse walkthrough](framework-guide.md)
 
 Inspection can look up an annotation by tag or by its value type. The
@@ -312,16 +311,17 @@ by a marker type, such as `CalibrationInstalled<SensorA>` and
 twice. Keys can be reused in other routes and across invocations.
 
 Keep the key and prerequisite types in the route declaration. The
-topology exposes payload and control edges separately and resolves each
-key to a route-local occurrence ID before execution. Reject unknown or
-duplicate keys and cycles in the combined graph. For example, `A.then(B)`
+topology exposes payload edges separately. At setup, `control_edges()`
+resolves keys to route-local `NodeId`s and validates the combined graph.
+It rejects unknown or duplicate keys and cycles. For example, `A.then(B)`
 combined with a control dependency that requires `B` to finish before
-`A` starts forms a cycle. The exact validation entry point remains open.
+`A` starts forms a cycle. Use `stage_node::<Key>()` to look up one
+occurrence in the projected topology.
 
 Each dependency stays inside one instruction invocation. A waveform
 drain barrier uses an instruction effect to gate the stream's next fetch
 through the backend's device-work lifecycle.
-[Scheduling ready stages](route-drivers.md#scheduling-ready-route-stages) · [Drain gates](implementation-plan.md#6-implement-scheduled-device-work-and-drain-gates)
+[Backend author contract](route-backend-contract.md#register-the-graph-and-schedule-occurrences) · [Drain gates](implementation-plan.md#6-implement-scheduled-device-work-and-drain-gates)
 
 ## From route to invocation
 
