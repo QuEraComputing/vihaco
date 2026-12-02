@@ -77,6 +77,8 @@ mod handle_effect;
 
 mod step;
 
+pub mod route;
+
 /// Generated declaration contracts. Manual implementations are unsupported.
 #[doc(hidden)]
 #[path = "declarations.rs"]
