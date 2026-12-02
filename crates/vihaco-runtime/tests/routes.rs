@@ -6,10 +6,10 @@
 #[path = "support/routes.rs"]
 mod support;
 
-use std::{any::type_name, mem::size_of_val};
+use std::{any::type_name, cell::Cell, mem::size_of_val};
 
 use support::{CpuField, Issue, Machine, Message, RelayField, SinkField};
-use vihaco_runtime::{NoMessage, route::*};
+use vihaco_runtime::{BuildMessage, Execute, HandleEffect, NoMessage, eyre::Result, route::*};
 
 struct First;
 struct Last;
@@ -194,4 +194,103 @@ fn reusable_route_declarations_can_hide_their_path_type() {
 #[test]
 fn invalid_routes_do_not_finish() {
     trybuild::TestCases::new().compile_fail("tests/compile_fail/routes/*.rs");
+}
+
+struct BorrowedInstruction(u32);
+struct InstructionMessage(*const BorrowedInstruction);
+struct BorrowedEffect(u32);
+
+impl BuildMessage<CpuField, BorrowedInstruction, str, InstructionMessage> for Machine {
+    fn build_message(
+        &mut self,
+        instruction: &BorrowedInstruction,
+        context: &str,
+    ) -> Result<InstructionMessage> {
+        assert_eq!(context, "borrowed context");
+        Ok(InstructionMessage(std::ptr::from_ref(instruction)))
+    }
+}
+
+impl Execute<BorrowedInstruction> for support::Cpu {
+    type Message = InstructionMessage;
+    type Effect = BorrowedEffect;
+    type Error = std::convert::Infallible;
+
+    fn execute(
+        &mut self,
+        instruction: &BorrowedInstruction,
+        message: InstructionMessage,
+    ) -> Result<BorrowedEffect, Self::Error> {
+        assert_eq!(message.0, std::ptr::from_ref(instruction));
+        Ok(BorrowedEffect(instruction.0))
+    }
+}
+
+impl HandleEffect<CpuField, RelayField, BorrowedEffect, str> for Machine {
+    type Effect = u32;
+
+    fn handle_effect(&mut self, effect: BorrowedEffect, context: &str) -> Result<u32> {
+        assert_eq!(context, "borrowed context");
+        Ok(effect.0)
+    }
+}
+
+#[test]
+fn inline_route_passes_the_original_instruction_and_context_to_hooks() -> Result<()> {
+    let mut machine = Machine {
+        cpu: support::Cpu,
+        relay: support::Relay,
+        sink: support::Sink,
+    };
+    let instruction = BorrowedInstruction(7);
+    let context = String::from("borrowed context");
+    let route = step_graph::<BorrowedInstruction>()
+        .begin(build_message_at::<CpuField, InstructionMessage>())
+        .then(execute_instruction_at::<CpuField>())
+        .then(handle_effect_at::<RelayField>())
+        .finish::<Machine, str>();
+
+    assert_eq!(route.start(&mut machine, &instruction, &context)?, 7);
+    Ok(())
+}
+
+impl HandleEffect<RelayField, SinkField, u16, Cell<u8>> for Machine {
+    type Effect = ();
+
+    fn handle_effect(&mut self, _: u16, deliveries: &Cell<u8>) -> Result<()> {
+        deliveries.set(deliveries.get() + 1);
+        Ok(())
+    }
+}
+
+impl HandleEffect<RelayField, SinkField, u8, Cell<u8>> for Machine {
+    type Effect = ();
+
+    fn handle_effect(&mut self, _: u8, deliveries: &Cell<u8>) -> Result<()> {
+        deliveries.set(deliveries.get() + 1);
+        Ok(())
+    }
+}
+
+#[test]
+fn inline_terminal_fork_runs_without_a_join() -> Result<()> {
+    let mut machine = Machine {
+        cpu: support::Cpu,
+        relay: support::Relay,
+        sink: support::Sink,
+    };
+    let route = step_graph::<Issue>()
+        .begin(prepare_message_at::<CpuField, NoMessage>())
+        .then(execute_instruction_at::<CpuField>())
+        .then(
+            split_with(apply_effect_at::<RelayField>())
+                .then(handle_effect_at::<SinkField>())
+                .then(handle_effect_at::<SinkField>()),
+        )
+        .finish::<Machine, Cell<u8>>();
+
+    let deliveries = Cell::new(0);
+    route.start(&mut machine, &Issue, &deliveries)?;
+    assert_eq!(deliveries.get(), 2);
+    Ok(())
 }
