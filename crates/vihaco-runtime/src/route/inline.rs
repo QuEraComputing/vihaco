@@ -63,7 +63,7 @@ where
     }
 }
 
-pub(super) trait RunInline<M, I, C: ?Sized, Input>: Payload<M, I, C, Input> {
+trait RunInline<M, I, C: ?Sized, Input>: Payload<M, I, C, Input> {
     fn run_inline(
         machine: &mut M,
         instruction: &I,

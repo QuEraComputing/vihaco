@@ -102,8 +102,8 @@ pub struct Pending;
 impl WorkHandle for Pending {
     type Output = u32;
 
-    fn wait(self) -> impl Future<Output = Result<u32>> + 'static {
-        std::future::ready(Ok(0))
+    async fn wait(self) -> Result<u32> {
+        Ok(0)
     }
 }
 
