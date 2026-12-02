@@ -226,6 +226,51 @@ fn work_handle_can_borrow_its_input() -> Result<()> {
 }
 
 #[test]
+fn async_route_preparation_accepts_a_borrowed_message() {
+    struct Capture<'a>(&'a str);
+    struct Input<'a>(&'a str);
+
+    impl<'a> vihaco_runtime::AsyncReusableMessageRecipe<Machine, CpuField, Capture<'a>, str>
+        for Input<'a>
+    {
+        type Error = std::convert::Infallible;
+
+        async fn prepare(
+            _: &mut Machine,
+            instruction: &Capture<'a>,
+            _: &str,
+        ) -> Result<Self, Self::Error> {
+            Ok(Self(instruction.0))
+        }
+    }
+
+    impl<'a> vihaco_runtime::AsyncExecute<Capture<'a>> for support::Cpu {
+        type Message = Input<'a>;
+        type Effect = &'a str;
+        type Error = std::convert::Infallible;
+
+        async fn execute(
+            &mut self,
+            _: &Capture<'a>,
+            message: Self::Message,
+        ) -> Result<Self::Effect, Self::Error> {
+            Ok(message.0)
+        }
+    }
+
+    fn assert_route<'a>(_: &Capture<'a>) {
+        let route = step_graph::<Capture<'a>>()
+            .begin(async_prepare_message_at::<CpuField, Input<'a>>())
+            .then(execute_async_instruction_at::<CpuField>())
+            .finish::<Machine, str>();
+        assert_eq!(size_of_val(&route), 0);
+    }
+
+    let input = String::from("capture");
+    assert_route(&Capture(&input));
+}
+
+#[test]
 fn invalid_routes_do_not_finish() {
     trybuild::TestCases::new().compile_fail("tests/compile_fail/routes/*.rs");
 }
