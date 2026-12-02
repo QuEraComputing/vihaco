@@ -131,8 +131,10 @@ where
 {
     /// Start at the program entrypoint with the supplied arguments.
     ///
-    /// Instructions and metadata borrow the image while dispatch mutates the
-    /// separate machine. No instruction cloning is required.
+    /// The synchronous runner calls [Dispatch::dispatch] for each fetched
+    /// instruction, borrowing the instruction and metadata from the image.
+    /// For execution with a backend that can schedule staged routes, use
+    /// [`RoutedProgram::execute`](crate::execution_state::routed::RoutedProgram::execute).
     ///
     /// # Errors
     ///

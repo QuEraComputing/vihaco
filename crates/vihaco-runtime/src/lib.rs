@@ -76,6 +76,7 @@ mod field;
 mod handle_effect;
 
 mod step;
+mod step_context;
 
 pub mod route;
 
@@ -88,7 +89,7 @@ pub use build_message::{
     AsyncBuildMessage, AsyncReusableMessageRecipe, BuildMessage, ReusableMessageRecipe,
 };
 
-pub use dispatch::Dispatch;
+pub use dispatch::{Dispatch, RoutedDispatch};
 
 pub use execute::{AsyncExecute, Execute, ExecutionCapability};
 
@@ -97,6 +98,9 @@ pub use field::{Field, FieldPath};
 pub use handle_effect::{AsyncHandleEffect, HandleEffect};
 
 pub use step::Step;
+pub use step_context::StepContext;
+#[doc(hidden)]
+pub use step_context::StepIssue;
 
 // Re-export the sub-paths the runtime derive (`vihaco-runtime-derive`) emits so
 // that `vihaco-runtime` is a valid derive root on its own, mirroring the facade

@@ -112,6 +112,7 @@ use vihaco_module::module::LocalModule;
 
 mod execution;
 mod messages;
+pub mod routed;
 pub(crate) mod runner;
 mod storage;
 

@@ -53,16 +53,21 @@ pub trait Label {
     }
 }
 
-/// A diagnostic graph projected from a route's static path.
+/// A route's operation occurrences and connections, projected for inspection
+/// and backend policy.
 ///
 /// Node indices belong to this projection. Each occurrence has its own index,
-/// even when multiple nodes use the same operation or field.
+/// even when multiple nodes use the same operation or field. [Self::edges]
+/// describes payload flow. [Self::control_edges] resolves the typed
+/// prerequisites declared by the author. A stage with both kinds of
+/// dependency needs its input payloads and successful prerequisites before
+/// it can start.
 #[derive(Default)]
 pub struct Topology {
     /// Nodes in traversal order, indexed by their occurrence IDs.
     pub nodes: Vec<Vertex>,
 
-    /// Connections between occurrences in this projection.
+    /// Payload connections between occurrences in this projection.
     pub edges: Vec<Link>,
 
     stages: Stages,

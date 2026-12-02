@@ -553,7 +553,16 @@ impl<I, P, Names> StepBuilder<I, P, Names> {
     }
 }
 
-/// A checked, zero-sized declaration for one instruction step.
+/// A zero-sized description of how to execute one leaf instruction.
 ///
-/// The type records the instruction, resolved path, machine, and context.
+/// `I` is the instruction, `P` encodes the resolved operations, payload types
+/// and declared control dependencies, `M` is the machine, and `C` is the
+/// context passed to operation hooks. [StepBuilder::finish] checks the path
+/// against those types. Live payloads and pending work belong to an execution
+/// of the route.
+///
+/// Inline-compatible paths can run directly with [Self::run_inline]. For
+/// staged execution, [super::bind_route] takes the declaration before
+/// finishing it so the binding retains author-supplied names and resolves
+/// the typed control dependencies.
 pub struct Route<I, P, M, C: ?Sized>(TypeMarker<(I, P, M)>, PhantomData<fn(&C)>);

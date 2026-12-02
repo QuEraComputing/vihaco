@@ -65,7 +65,7 @@ pub use runtime::__private;
 pub use runtime::{
     Apply, AsyncApply, AsyncBuildMessage, AsyncExecute, AsyncHandleEffect,
     AsyncReusableMessageRecipe, BuildMessage, Dispatch, Execute, ExecutionCapability, Field,
-    FieldPath, HandleEffect, ReusableMessageRecipe, Step,
+    FieldPath, HandleEffect, ReusableMessageRecipe, RoutedDispatch, Step, StepContext, StepIssue,
 };
 
 /// Name a composite field or nested route. See [`runtime::field`].

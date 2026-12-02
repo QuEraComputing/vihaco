@@ -135,21 +135,30 @@ where
     M: HasProgram<Program = ExecutionState<S>>
         + Dispatch<LocalModule<I, V, Ty, Info>, Instruction = I>,
 {
-    let program = machine.program_mut();
-    program.ensure_running()?;
-    let position = program.pc;
-    let fetched = module
-        .code
-        .get(position as usize)
-        .ok_or_else(|| instruction_out_of_bounds(position, module.code.len()))?;
+    let (position, next, fetched) = checked_fetch(module, machine.program())?;
     let instruction = instruction_override.unwrap_or(fetched);
-    program.pc = position
-        .checked_add(1)
-        .ok_or_else(|| eyre::eyre!("program counter overflow"))?;
+    machine.program_mut().pc = next;
     let result = machine.dispatch(instruction, module);
     let program = machine.program_mut();
     if result.is_err() || !matches!(program.run_state, RunState::Runnable) {
         program.pc = position;
     }
     result
+}
+
+// Keep the synchronous and staged drivers on the same fetch and PC validation.
+pub(super) fn checked_fetch<'image, I, V, Ty, Info, S>(
+    module: &'image LocalModule<I, V, Ty, Info>,
+    program: &ExecutionState<S>,
+) -> eyre::Result<(u32, u32, &'image I)> {
+    program.ensure_running()?;
+    let position = program.pc;
+    let instruction = module
+        .code
+        .get(position as usize)
+        .ok_or_else(|| instruction_out_of_bounds(position, module.code.len()))?;
+    let next = position
+        .checked_add(1)
+        .ok_or_else(|| eyre::eyre!("program counter overflow"))?;
+    Ok((position, next, instruction))
 }

@@ -531,22 +531,33 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
     let phase_parameter = fresh_aggregate_ident("__VihacoPhase", authored.clone());
     let context_parameter = fresh_aggregate_ident("__VihacoLoader", authored);
     let execution_context = fresh_aggregate_ident("__VihacoExecutionContext", quote!(#root #item));
+    let run = fresh_aggregate_ident("__vihaco_run", quote!(#item));
+    let run = syn::Lifetime::new(&format!("'{run}"), run.span());
     let mut leaf_generics = item.generics.clone();
     leaf_generics
         .params
         .push(syn::parse_quote!(#execution_context: ?Sized));
     let field_module = crate::field::module_ident(name);
     let mut dispatch_generics = leaf_generics.clone();
+    let mut routed_generics = leaf_generics.clone();
     let mut arms = Vec::new();
+    let mut routed_arms = Vec::new();
     let mut leaf_dispatch_impls = Vec::new();
     for (slot, ((entry, variant), ty)) in entries.iter().zip(&variants).zip(&types).enumerate() {
         let field = &entry.record.segments[0].name;
         let field = quote!(#field_module::__markers::#field);
-        let (bound, body) = if entry.record.segments.len() > 1 {
+        let (bound, body, routed_bound, routed_body): (
+            syn::WherePredicate,
+            _,
+            syn::WherePredicate,
+            _,
+        ) = if entry.record.segments.len() > 1 {
             let child_slot = LitInt::new(&entry.record.slot.to_string(), entry.record.leaf.span());
             let child = quote!(<Self as #root::Field<#field>>::Child);
             let dispatch_leaf =
                 quote!(#root::__private::DispatchLeaf<#child_slot, #ty, #execution_context>);
+            let routed_leaf =
+                quote!(#root::__private::RoutedDispatchLeaf<#child_slot, #ty, #execution_context>);
             (
                 syn::parse_quote!(#child: #dispatch_leaf),
                 quote! {
@@ -554,25 +565,48 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
                         <Self as #root::Field<#field>>::get_mut(self), instruction, context
                     )
                 },
+                syn::parse_quote!(#child: #routed_leaf),
+                quote! {
+                    <#child as #routed_leaf>::dispatch_routed_leaf(
+                        <Self as #root::Field<#field>>::get_mut(self), instruction, context
+                    )
+                },
             )
         } else {
+            let step_context = quote!(#root::StepContext<#run, Self, #ty, #execution_context>);
             (
                 syn::parse_quote!(Self: #root::Step<#field, #ty, #execution_context>),
                 quote!(<Self as #root::Step<#field, #ty, #execution_context>>::step(self, instruction, context)),
+                syn::parse_quote!(Self: for<#run> #root::Step<#field, #ty, #step_context>),
+                quote! {
+                    #root::StepContext::dispatch(
+                        self, instruction, context,
+                        <Self as #root::Step<#field, #ty, #step_context>>::step,
+                    )
+                },
             )
         };
-        let bound: syn::WherePredicate = bound;
         dispatch_generics
             .make_where_clause()
             .predicates
             .push(bound.clone());
+        routed_generics
+            .make_where_clause()
+            .predicates
+            .push(routed_bound.clone());
         arms.push(quote!(#runtime::#variant(instruction) => #body));
+        routed_arms.push(quote!(#runtime::#variant(instruction) => #routed_body));
 
-        // A parent delegating this field passes the borrowed leaf directly.
-        // The private route type stays within this composition's module.
+        // A parent delegates the borrowed leaf without exposing a private field.
         let mut generics = leaf_generics.clone();
         generics.make_where_clause().predicates.push(bound);
         let (impl_generics, _, where_clause) = generics.split_for_impl();
+        let mut routed_leaf_generics = leaf_generics.clone();
+        routed_leaf_generics
+            .make_where_clause()
+            .predicates
+            .push(routed_bound);
+        let (routed_impl_generics, _, routed_where_clause) = routed_leaf_generics.split_for_impl();
         leaf_dispatch_impls.push(quote! {
             impl #impl_generics #root::__private::DispatchLeaf<#slot, #ty, #execution_context>
                 for #name #type_generics #where_clause
@@ -584,9 +618,21 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
                     #body
                 }
             }
+
+            impl #routed_impl_generics #root::__private::RoutedDispatchLeaf<#slot, #ty, #execution_context>
+                for #name #type_generics #routed_where_clause
+            {
+                #[inline]
+                fn dispatch_routed_leaf<#run>(
+                    &#run mut self, instruction: &#run #ty, context: &#run #execution_context,
+                ) -> #root::eyre::Result<#root::StepIssue<#run>> {
+                    #routed_body
+                }
+            }
         });
     }
     let (dispatch_impl_generics, _, dispatch_where_clause) = dispatch_generics.split_for_impl();
+    let (routed_impl_generics, _, routed_where_clause) = routed_generics.split_for_impl();
     let members: Vec<_> = (0..entries.len())
         .map(|i| format_ident!("Instruction{i}"))
         .collect();
@@ -723,6 +769,11 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
     } else {
         quote!(match instruction { #(#arms),* })
     };
+    let routed_body = if entries.is_empty() {
+        quote!(match *instruction {})
+    } else {
+        quote!(match instruction { #(#routed_arms),* })
+    };
     Ok(quote! {
         #[doc(hidden)] #[allow(non_camel_case_types, clippy::enum_variant_names)] #[derive(Clone, Debug, PartialEq)]
         #declaration
@@ -744,6 +795,20 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
             #[inline(always)]
             fn dispatch(&mut self, instruction: &#runtime, context: &#execution_context) -> #root::eyre::Result<()> {
                 #dispatch_body
+            }
+
+        }
+
+        impl #routed_impl_generics #root::RoutedDispatch<#execution_context>
+            for #name #type_generics #routed_where_clause
+        {
+            type Instruction = #runtime;
+
+            #[inline]
+            fn dispatch_routed<#run>(
+                &#run mut self, instruction: &#run #runtime, context: &#run #execution_context,
+            ) -> #root::eyre::Result<#root::StepIssue<#run>> {
+                #routed_body
             }
         }
     })

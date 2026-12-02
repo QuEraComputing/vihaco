@@ -14,6 +14,11 @@ use crate::{Composite, Field};
 /// A composite with a `#[program]` execution-state device
 /// supplies operand storage. Steps remain authored; program execution handles
 /// running checks and PC progression outside this trait.
+///
+/// When `Context` is [`crate::StepContext`], the same `step` method can
+/// complete the instruction inline or use the context to request a staged
+/// route. Returning `Ok(())` after a route request hands the remaining work
+/// to the backend.
 pub trait Step<F, I, Context: ?Sized = ()>
 where
     Self: Composite + Field<F>,

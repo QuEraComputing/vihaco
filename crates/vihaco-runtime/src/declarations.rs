@@ -47,6 +47,15 @@ pub trait DispatchLeaf<const SLOT: usize, I, Context: ?Sized> {
     fn dispatch_leaf(&mut self, instruction: &I, context: &Context) -> eyre::Result<()>;
 }
 
+/// Forward a staged dispatch through a nested composite's own authored step.
+pub trait RoutedDispatchLeaf<const SLOT: usize, I, C: ?Sized> {
+    fn dispatch_routed_leaf<'run>(
+        &'run mut self,
+        instruction: &'run I,
+        context: &'run C,
+    ) -> eyre::Result<crate::StepIssue<'run>>;
+}
+
 pub use crate::capability::{InstructionCapability, capabilities};
 
 /// One actual runtime instruction and its dialect identity.

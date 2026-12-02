@@ -10,10 +10,12 @@
 //!
 //! Calling [Route::run_inline] selects the inline interpreter for a finished
 //! synchronous route and runs it under the current machine borrow.
-//! Async operations and [await_work] mark where a route may park. The route
-//! declaration checks the payloads across those stages. A runtime backend
-//! provides storage and drives suspended work.
-
+//! To hand work to a backend, an authored Step can request the declaration
+//! through [`crate::StepContext::start`]. [BoundRoute] holds the validated
+//! graph, and [Invocation] holds the live state for one instruction. Async
+//! operations and [await_work] mark where a stage may suspend while the
+//! backend drives it through [RouteInvocation].
+//!
 //! Give an operation a typed identity with `stage::<Key>()` and add a
 //! prerequisite with `after::<Key>()`. At setup, [Topology::control_edges]
 //! resolves these prerequisites independently of payload edges.
@@ -68,6 +70,7 @@ mod inline;
 mod inspection;
 mod operations;
 mod payload;
+mod staged;
 
 pub use annotations::{Annotation, Metadata};
 pub use builder::{
@@ -82,4 +85,8 @@ pub use operations::{
     async_handle_effect_at, async_prepare_message_at, attribute_to, await_work, build_message_at,
     duplicate, execute_async_instruction_at, execute_instruction_at, handle_effect_at,
     prepare_message_at,
+};
+pub use staged::{
+    BoundRoute, DeliveryTicket, Invocation, InvocationId, RouteInvocation, StageTicket, StageTurn,
+    StagedPath, bind_route,
 };

@@ -14,7 +14,7 @@ use vihaco_module::{
 };
 use vihaco_runtime::{
     Apply, BuildMessage, Composite, Dispatch, Execute, HasInstructionSet, HasProgram, Lower,
-    NoMessage, Parse, ReusableMessageRecipe, Step, composite, field,
+    NoMessage, Parse, ReusableMessageRecipe, Step, StepContext, composite, field,
 };
 use vihaco_stdlib::{ExecutionState, Image, Loadable, execution_state, program::program};
 
@@ -96,6 +96,30 @@ where
             Module<Self>,
         >>::build_message(self, instruction, module)?;
         self.execution.execute(instruction, message)
+    }
+}
+impl<I> Step<field!(ControllerMachine::execution), I, StepContext<'_, Self, I, Module<Self>>>
+    for ControllerMachine
+where
+    ExecutionState: Execute<I, Effect = (), Error = eyre::Report>,
+    Self: BuildMessage<field!(ControllerMachine::execution), I, Module<Self>>,
+    <ExecutionState as Execute<I>>::Message: 'static,
+{
+    fn step(
+        &mut self,
+        _: &I,
+        context: &StepContext<'_, Self, I, Module<Self>>,
+    ) -> eyre::Result<()> {
+        use vihaco_runtime::route::{build_message_at, execute_instruction_at, step_graph};
+
+        context.start(
+            step_graph::<I>()
+                .begin(build_message_at::<
+                    field!(ControllerMachine::execution),
+                    <ExecutionState as Execute<I>>::Message,
+                >())
+                .then(execute_instruction_at::<field!(ControllerMachine::execution)>()),
+        )
     }
 }
 
@@ -431,4 +455,93 @@ fn execution_borrows_non_clone_instructions_from_the_paired_image() {
     );
     loaded.execute(&[]).unwrap();
     assert_eq!(loaded.machine().observed, 42);
+}
+
+#[test]
+fn routed_issue_restores_the_pc_when_dropped_and_allows_a_reset_run() -> eyre::Result<()> {
+    use std::{
+        future::{Future, pending},
+        pin::Pin,
+        task::{Context, Poll, Waker},
+    };
+    use vihaco_abi::word::Word;
+    use vihaco_runtime::route::{RouteInvocation, StageTurn};
+    use vihaco_stdlib::execution_state::routed::{
+        DriveRoute, RoutedBackend, RoutedProgram, RoutedSession,
+    };
+
+    type Instruction = <ControllerMachine as HasInstructionSet>::Runtime;
+    struct Driver {
+        park_once: bool,
+    }
+
+    impl DriveRoute for Driver {
+        async fn drive(
+            &mut self,
+            mut invocation: Pin<&mut impl RouteInvocation<Output = ()>>,
+        ) -> eyre::Result<()> {
+            loop {
+                let mut ready = Vec::new();
+                invocation
+                    .as_mut()
+                    .take_ready(&mut |ticket| ready.push(ticket));
+                assert_eq!(ready.len(), 1);
+                let outcome = invocation
+                    .as_mut()
+                    .start_stage(ready[0], &mut Context::from_waker(Waker::noop()))?;
+                if std::mem::take(&mut self.park_once) {
+                    assert_eq!(outcome, StageTurn::Advanced);
+                    pending::<()>().await;
+                }
+                if outcome == StageTurn::Complete(()) {
+                    return Ok(());
+                }
+                assert_eq!(outcome, StageTurn::Advanced);
+            }
+        }
+    }
+
+    impl RoutedBackend<ControllerMachine, Instruction> for Driver {
+        async fn execute(
+            &mut self,
+            mut session: RoutedSession<'_, ControllerMachine, Instruction>,
+            arguments: &[Word],
+        ) -> eyre::Result<()> {
+            session.start(arguments)?;
+            while session.is_runnable() {
+                session.issue(self).await?;
+            }
+            Ok(())
+        }
+    }
+
+    let loaded = controller();
+    let module = &loaded.image().module;
+    let origin = module.functions[module.main_function.unwrap() as usize].start_address;
+    let mut program = RoutedProgram::new(loaded, Driver { park_once: true });
+    let mut task = Context::from_waker(Waker::noop());
+    {
+        let mut run = std::pin::pin!(program.execute(&[]));
+        assert!(run.as_mut().poll(&mut task).is_pending());
+    }
+    assert_eq!(program.machine().execution.pc(), origin);
+    {
+        let run = std::pin::pin!(program.execute(&[]));
+        let Poll::Ready(Err(error)) = run.poll(&mut task) else {
+            panic!("run must require reset")
+        };
+        assert!(error.to_string().contains("reset required"));
+    }
+
+    program.reset();
+    {
+        let run = std::pin::pin!(program.execute(&[]));
+        let Poll::Ready(result) = run.poll(&mut task) else {
+            panic!("reset run should complete")
+        };
+        result?;
+    }
+    assert_eq!(program.machine().execution.stack(), &[11]);
+    assert!(program.machine().execution.is_halted());
+    Ok(())
 }
