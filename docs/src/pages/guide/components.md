@@ -65,6 +65,10 @@ Execution borrows the instruction and takes the message by value. This counter
 uses `NoMessage` because the instruction already contains everything it needs.
 Construct it with `NoMessage::new()`; it is a different type from `()`.
 
+A component can provide `Execute`, `AsyncExecute`, or both for each declared
+instruction. `AsyncExecute` returns a future that can borrow the component
+and the instruction. The caller selects the execution mode.
+
 ## Choose the component boundary
 
 Keep the device's state and operation behavior in the component. Let the

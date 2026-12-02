@@ -15,9 +15,9 @@ help: `Actual` implements trait `vihaco_runtime::Field<F>`
  7 | #[composite] struct Actual { #[device(101)] other: Leaf }
    | ^^^^^^^^^^^^
    | |
+   | `vihaco_runtime::Field<FieldPath<other, __VihacoTail>>`
    | `vihaco_runtime::Field<other>`
-   | `vihaco_runtime::Field<vihaco_runtime::__private::FieldPath<other, __VihacoTail>>`
-note: required for `Machine` to implement `vihaco_runtime::Field<vihaco_runtime::__private::FieldPath<child, leaf>>`
+note: required for `Machine` to implement `vihaco_runtime::Field<FieldPath<child, leaf>>`
   --> tests/compile_fail/composites/checked-route-used.rs:11:1
    |
 11 | #[composite] struct Machine { #[device(102)] child: AliasChild }
