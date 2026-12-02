@@ -172,10 +172,116 @@ fn split_payloads_join_in_order_and_attribute_the_join_result() {
     assert_eq!(consumer.source_field, Some(type_name::<RelayField>()));
 }
 
+struct Issued;
+struct MonitorRecorded;
+
+#[test]
+fn typed_prerequisites_resolve_a_later_branch_without_changing_payload_flow() -> Result<()> {
+    let declaration = step_graph::<Issue>()
+        .begin(prepare_message_at::<CpuField, NoMessage>())
+        .then(execute_instruction_at::<CpuField>().stage::<Issued>())
+        .then(fork_join(
+            duplicate()
+                .then(
+                    handle_effect_at::<RelayField>()
+                        .after::<MonitorRecorded>()
+                        .after::<Issued>()
+                        .after::<MonitorRecorded>()
+                        .named("deliver"),
+                )
+                .then(
+                    apply_effect_at::<SinkField>()
+                        .named("monitor")
+                        .stage::<MonitorRecorded>()
+                        .annotate::<First>(),
+                ),
+        ));
+
+    let topology = declaration.registered_topology::<Machine, str>();
+    let deliver = topology.named_node("deliver")?;
+    let monitor = topology.stage_node::<MonitorRecorded>()?;
+    let issued = topology.stage_node::<Issued>()?;
+    assert_eq!(topology.named_node("monitor")?, monitor);
+    assert_eq!(topology.nodes[monitor.0].metadata.get::<First>(), Some(&1));
+    assert_eq!(
+        topology.nodes[deliver.0].source_field,
+        Some(type_name::<CpuField>())
+    );
+    assert!(
+        topology
+            .edges
+            .iter()
+            .any(|edge| edge.to == deliver.0
+                && topology.nodes[edge.from].name == "duplicate payload")
+    );
+
+    let control = topology.control_edges()?;
+    assert_eq!(
+        control,
+        [
+            ControlEdge {
+                prerequisite: monitor,
+                dependent: deliver
+            },
+            ControlEdge {
+                prerequisite: issued,
+                dependent: deliver
+            },
+        ],
+    );
+    assert!(monitor.0 > deliver.0);
+
+    let route = declaration.finish::<Machine, str>();
+    assert_eq!(size_of_val(&route), 0);
+    assert_eq!(route.topology().control_edges()?, control);
+    Ok(())
+}
+
+#[test]
+fn control_edges_reject_an_unknown_stage_key() {
+    let topology = step_graph::<Issue>()
+        .begin(prepare_message_at::<CpuField, NoMessage>())
+        .then(execute_instruction_at::<CpuField>().after::<MonitorRecorded>())
+        .registered_topology::<Machine, str>();
+    let error = topology.control_edges().unwrap_err().to_string();
+    assert!(error.contains("unknown route stage key"));
+    assert!(error.contains("MonitorRecorded"));
+}
+
+#[test]
+fn control_edges_reject_duplicate_keys_even_without_a_reference() {
+    let topology = step_graph::<Issue>()
+        .begin(prepare_message_at::<CpuField, NoMessage>().stage::<Issued>())
+        .then(execute_instruction_at::<CpuField>().stage::<Issued>())
+        .registered_topology::<Machine, str>();
+    for error in [
+        topology.stage_node::<Issued>().unwrap_err(),
+        topology.control_edges().unwrap_err(),
+    ] {
+        assert!(error.to_string().contains("duplicate route stage key"));
+    }
+}
+
+#[test]
+fn control_edges_reject_a_cycle_through_a_payload_edge() {
+    let topology = step_graph::<Issue>()
+        .begin(prepare_message_at::<CpuField, NoMessage>().after::<Issued>())
+        .then(execute_instruction_at::<CpuField>().stage::<Issued>())
+        .registered_topology::<Machine, str>();
+    assert!(
+        topology
+            .control_edges()
+            .unwrap_err()
+            .to_string()
+            .contains("cycle in route payload and control dependencies")
+    );
+}
+
 fn asynchronous_route() -> impl RouteDeclaration<Issue, Machine, str> {
     step_graph::<Issue>()
         .begin(async_prepare_message_at::<CpuField, Message>())
         .then(execute_async_instruction_at::<CpuField>().named("issue"))
+        .then(await_work().named("completion"))
 }
 
 #[test]
@@ -188,7 +294,85 @@ fn reusable_route_declarations_can_hide_their_path_type() {
             .unwrap(),
         NodeId(1)
     );
+    assert_eq!(
+        declaration
+            .registered_topology()
+            .named_node("completion")
+            .unwrap(),
+        NodeId(2)
+    );
     assert_eq!(size_of_val(&declaration.finish()), 0);
+}
+
+#[test]
+fn work_handle_can_borrow_its_input() -> Result<()> {
+    struct BorrowedWork<'a>(&'a str);
+
+    impl<'a> WorkHandle for BorrowedWork<'a> {
+        type Output = &'a str;
+
+        async fn wait(self) -> Result<Self::Output> {
+            Ok(self.0)
+        }
+    }
+
+    fn completing_future<H: WorkHandle>(work: H) -> impl Future<Output = Result<H::Output>> {
+        work.wait()
+    }
+
+    let input = String::from("completed");
+    let mut work = std::pin::pin!(completing_future(BorrowedWork(&input)));
+    let mut task = std::task::Context::from_waker(std::task::Waker::noop());
+    let std::task::Poll::Ready(result) = work.as_mut().poll(&mut task) else {
+        panic!("the borrowed result is ready");
+    };
+    assert_eq!(result?, "completed");
+    Ok(())
+}
+
+#[test]
+fn async_route_preparation_accepts_a_borrowed_message() {
+    struct Capture<'a>(&'a str);
+    struct Input<'a>(&'a str);
+
+    impl<'a> vihaco_runtime::AsyncReusableMessageRecipe<Machine, CpuField, Capture<'a>, str>
+        for Input<'a>
+    {
+        type Error = std::convert::Infallible;
+
+        async fn prepare(
+            _: &mut Machine,
+            instruction: &Capture<'a>,
+            _: &str,
+        ) -> Result<Self, Self::Error> {
+            Ok(Self(instruction.0))
+        }
+    }
+
+    impl<'a> vihaco_runtime::AsyncExecute<Capture<'a>> for support::Cpu {
+        type Message = Input<'a>;
+        type Effect = &'a str;
+        type Error = std::convert::Infallible;
+
+        async fn execute(
+            &mut self,
+            _: &Capture<'a>,
+            message: Self::Message,
+        ) -> Result<Self::Effect, Self::Error> {
+            Ok(message.0)
+        }
+    }
+
+    fn assert_route<'a>(_: &Capture<'a>) {
+        let route = step_graph::<Capture<'a>>()
+            .begin(async_prepare_message_at::<CpuField, Input<'a>>())
+            .then(execute_async_instruction_at::<CpuField>())
+            .finish::<Machine, str>();
+        assert_eq!(size_of_val(&route), 0);
+    }
+
+    let input = String::from("capture");
+    assert_route(&Capture(&input));
 }
 
 #[test]
@@ -250,7 +434,7 @@ fn inline_route_passes_the_original_instruction_and_context_to_hooks() -> Result
         .then(handle_effect_at::<RelayField>())
         .finish::<Machine, str>();
 
-    assert_eq!(route.start(&mut machine, &instruction, &context)?, 7);
+    assert_eq!(route.run_inline(&mut machine, &instruction, &context)?, 7);
     Ok(())
 }
 
@@ -290,7 +474,7 @@ fn inline_terminal_fork_runs_without_a_join() -> Result<()> {
         .finish::<Machine, Cell<u8>>();
 
     let deliveries = Cell::new(0);
-    route.start(&mut machine, &Issue, &deliveries)?;
+    route.run_inline(&mut machine, &Issue, &deliveries)?;
     assert_eq!(deliveries.get(), 2);
     Ok(())
 }

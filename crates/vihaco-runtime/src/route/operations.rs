@@ -99,7 +99,7 @@ where
 impl<M, I, C: ?Sized, F, Message> Payload<M, I, C, Entry> for AsyncPrepareAt<F, Message>
 where
     M: Field<F>,
-    Message: AsyncReusableMessageRecipe<M, F, I, C> + 'static,
+    Message: AsyncReusableMessageRecipe<M, F, I, C>,
 {
     type Output = Prepared<Message>;
 }
@@ -215,17 +215,24 @@ impl<M, I, C: ?Sized, E: Clone> Payload<M, I, C, E> for Duplicate {
     type Output = (E, E);
 }
 
-/// Declares the payload a pending-work handle supplies when it completes.
+/// A handle that supplies a result when pending work completes.
 ///
-/// Used during route declaration to check the outgoing payload type.
+/// [`await_work`] uses the result type as the outgoing route payload.
 pub trait WorkHandle {
     /// Value delivered on successful completion.
     type Output;
+
+    /// Returns a future that resolves when the work completes.
+    ///
+    /// A handle can use the future's drop to request cancellation.
+    fn wait(self) -> impl Future<Output = eyre::Result<Self::Output>>;
 }
 
 pub struct AwaitWork;
 
-/// Declares a wait for a [WorkHandle], carrying the input's field origin forward.
+/// Marks where a route may park until a [WorkHandle] completes.
+///
+/// The handle's output continues along the route and retains the input's field origin.
 pub fn await_work() -> NodePlan<AwaitWork> {
     node()
 }

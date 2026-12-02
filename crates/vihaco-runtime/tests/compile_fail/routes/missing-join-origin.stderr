@@ -14,8 +14,8 @@ error[E0599]: the method `finish` exists for struct `StepBuilder<Issue, route::b
    |
   ::: src/route/builder.rs
    |
-   |   pub struct Node<N, A, Execution, Origin = PreserveOrigin>(TypeMarker<(N, A, Execution, Origin)>);
-   |   --------------------------------------------------------- doesn't satisfy `_: ResolveOrigins<NoOrigin>`
+   |   pub struct Node<N, A, Execution, Origin = PreserveOrigin, S = Stage>(
+   |   -------------------------------------------------------------------- doesn't satisfy `_: ResolveOrigins<NoOrigin>`
 ...
    |   pub struct Sequence<L, E, R>(TypeMarker<(L, E, R)>);
    |   ---------------------------- doesn't satisfy `_: ResolveOrigins<NoOrigin>`
