@@ -209,9 +209,15 @@ The backend releases the gate when the captured device work drains.
 
 ## What Part 5 needs to settle
 
-- Bind each fetched instruction leaf to its authored route once per runtime
-  configuration. Define the backend entry point used by the loaded machine's
-  `execute()`, keeping existing command-driven adapters usable.
+The first integration and the ZST experiments identify the typed Step handoff,
+invocation ownership across polls, and storage costs to evaluate in this phase.
+[Part 5 design notes and experiments](part-5-design-notes.md)
+
+- Dispatch each fetched instruction leaf to its authored Step. Define how
+  the Step selects a route and how the session hands a typed invocation to
+  the backend. Prepare dependency metadata before the instruction runs.
+  Define the backend entry point used by the loaded machine's `execute()`,
+  keeping existing command-driven adapters usable.
 - Choose the typed execution bridge from a projected occurrence to its
   operation, including input and result storage. Expose the ready, pending,
   completed, and faulted outcomes a backend needs to schedule turns. Settle
