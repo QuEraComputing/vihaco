@@ -5,11 +5,15 @@
 
 use std::collections::BTreeSet;
 
-use vihaco_abi::{Type, Value};
+use vihaco_abi::{Raise, Type, Value};
 use vihaco_bytecode::{NoContext, SSTFile};
+use vihaco_cpu::{StructLayout, cpu};
 use vihaco_module::module::ProgramDirective;
+use vihaco_module::raising::StructLayouts;
 use vihaco_parser::{Parse, Print};
-use vihaco_runtime::{__private::capabilities, HasInstructionSet, chumsky::Parser as _, composite};
+use vihaco_runtime::{
+    __private::capabilities, HasInstructionSet, chumsky::Parser as _, composite, field,
+};
 use vihaco_syntax::{HeaderDeclarations, ParsedModule};
 
 #[composite]
@@ -126,6 +130,40 @@ fn constant_and_symbol_directives_round_trip() {
 struct Controller {
     #[device(7, alias = "host")]
     cpu: vihaco_cpu::CPU,
+}
+
+#[test]
+fn cpu_composite_raises_struct_allocations_with_a_custom_context() -> eyre::Result<()> {
+    struct PointLayout;
+
+    impl StructLayouts for PointLayout {
+        fn struct_field_count(&self, index: u32) -> eyre::Result<u32> {
+            eyre::ensure!(index == 0, "unknown struct {index}");
+            Ok(2)
+        }
+    }
+
+    let builder = Controller::instruction_at::<field!(Controller::cpu)>();
+    let context: &dyn StructLayouts = &PointLayout;
+    let instruction = builder.build(cpu::StructNew(StructLayout {
+        struct_id: 0,
+        field_count: 2,
+    }));
+    assert_eq!(
+        instruction.raise(context)?.to_source()?,
+        "cpu::cpu::struct_new 0"
+    );
+
+    let mismatched = builder.build(cpu::StructNew(StructLayout {
+        struct_id: 0,
+        field_count: 1,
+    }));
+    let error = mismatched.raise(context).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "struct 0 has 2 fields, but the instruction allocates 1"
+    );
+    Ok(())
 }
 
 #[composite]

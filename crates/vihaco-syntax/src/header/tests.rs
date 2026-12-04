@@ -91,3 +91,23 @@ fn types_nested_too_deep_are_named_in_the_parse_error() {
         );
     }
 }
+
+#[test]
+fn array_words_in_filenames_and_comments_do_not_mask_parse_errors() {
+    use vihaco_abi::Type;
+    use vihaco_module::module::ProgramDirective;
+
+    let words = "array ".repeat(Type::MAX_ARRAY_DEPTH + 1);
+    for declaration in [
+        format!(r#".file "{words}source.sst" trailing"#),
+        format!(r#".file "an escaped quote \" {words}source.sst" trailing"#),
+        format!(".func @main(\n; {words}u64\nx: u64), locals 1 trailing"),
+    ] {
+        let parsed = crate::parse_declarations::<ProgramDirective>(&declaration);
+        let [error] = parsed.errors.as_slice() else {
+            panic!("expected one diagnostic, got {:?}", parsed.errors);
+        };
+        assert_eq!(&declaration[error.span.clone()], "trailing");
+        assert_eq!(error.label, "one declaration per line");
+    }
+}

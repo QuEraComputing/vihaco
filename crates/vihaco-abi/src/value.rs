@@ -140,8 +140,8 @@ impl Type {
     /// Like [`Type::nesting_error_at`], but scans the whole `text` for a run
     /// of more than [`Type::MAX_ARRAY_DEPTH`] `array` prefixes instead of
     /// looking only where a parse error starts. Use it as the fallback when
-    /// no error position matches: a parser can report the error at an
-    /// enclosing token (the `(` of a return list, say) rather than at the run.
+    /// the parser reports the error at an enclosing token, such as the `(` of a
+    /// return list. Quoted strings and line comments are skipped.
     ///
     /// ```
     /// # use vihaco_abi::Type;
@@ -157,6 +157,24 @@ impl Type {
         let (mut run, mut deepest) = (0usize, 0usize);
         let mut rest = text;
         while let Some(first) = rest.chars().next() {
+            if let Some(quoted) = rest.strip_prefix('"') {
+                let mut chars = quoted.chars();
+                let mut escaped = false;
+                for c in chars.by_ref() {
+                    if c == '\n' || (c == '"' && !escaped) {
+                        break;
+                    }
+                    escaped = c == '\\' && !escaped;
+                }
+                rest = chars.as_str();
+                run = 0;
+                continue;
+            }
+            if first == ';' {
+                rest = rest.split_once('\n').map_or("", |(_, after)| after);
+                run = 0;
+                continue;
+            }
             let word_len = rest.find(|c: char| !is_word(c)).unwrap_or(rest.len());
             if word_len == 0 {
                 // Whitespace keeps a run of prefixes going; punctuation ends it.

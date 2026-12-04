@@ -875,6 +875,7 @@ capabilities, in `vihaco::raising`, mirror the lowering ones:
 | `FunctionLookup::function_address(name)` | `FunctionNames::function_at(address)` | the function that starts there |
 | `FunctionLookup::function_index(name)` | `FunctionNames::function_name(index)` | the function's name |
 | `StringIntern::intern_string(text)` | `StringTable::string(index)` | the string's text |
+| `StructLookup::struct_field_count(index)` | `StructLayouts::struct_field_count(index)` | the number of fields in the struct layout |
 
 A raise only looks names up and never invents one: `RaiseContext` records each
 address it was asked to name but has no symbol for, and the disassembler

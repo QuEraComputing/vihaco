@@ -47,6 +47,12 @@ pub trait StringTable {
     fn string(&self, index: u32) -> eyre::Result<&str>;
 }
 
+/// Read struct layouts when raising allocation instructions.
+pub trait StructLayouts {
+    /// The field count of the struct at the given table index.
+    fn struct_field_count(&self, index: u32) -> eyre::Result<u32>;
+}
+
 /// Name lookups backed by a loaded module: its symbol table, function
 /// table, and string table.
 ///
@@ -184,6 +190,12 @@ impl StringTable for RaiseContext {
                     self.strings.len()
                 )
             })
+    }
+}
+
+impl StructLayouts for RaiseContext {
+    fn struct_field_count(&self, index: u32) -> eyre::Result<u32> {
+        RaiseContext::struct_field_count(self, index)
     }
 }
 

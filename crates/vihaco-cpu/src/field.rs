@@ -16,6 +16,7 @@ use crate::{FieldSlot, StructLayout, cpu};
 use chumsky::{error::Simple, extra, prelude::*};
 use vihaco_abi::{Lower, Raise, Syntax, Type};
 use vihaco_module::loader::MetadataLoweringContext;
+use vihaco_module::raising::StructLayouts;
 use vihaco_parser::{Ident, Parse, Print};
 
 /// A type as written in source: any [`Type`], where struct types may also be
@@ -247,10 +248,10 @@ macro_rules! lower_element_type {
 
 lower_element_type!(ArrayGet, ArraySet, ArrayReserve, ArrayPush);
 
-impl Raise<vihaco_module::raising::RaiseContext> for cpu::StructNew {
+impl<C: StructLayouts + ?Sized> Raise<C> for cpu::StructNew {
     type Syntax = cpu::StructNew<Syntax>;
 
-    fn raise(&self, context: &vihaco_module::raising::RaiseContext) -> eyre::Result<Self::Syntax> {
+    fn raise(&self, context: &C) -> eyre::Result<Self::Syntax> {
         let count = context.struct_field_count(self.0.struct_id)?;
         eyre::ensure!(
             self.0.field_count == count,

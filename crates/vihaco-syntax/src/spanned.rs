@@ -155,9 +155,7 @@ fn statement_error<'s>(
 ) -> SyntaxError {
     let relative = error.span().into_range();
     let source = &text[statement.clone()];
-    if let Some(message) = vihaco_abi::Type::nesting_error_at(source, relative.start)
-        .or_else(|| vihaco_abi::Type::nesting_error_in(source))
-    {
+    if let Some(message) = vihaco_abi::Type::nesting_error_in(source) {
         let start = (statement.start + relative.start).min(statement.end);
         let end = (statement.start + relative.end).min(statement.end);
         return SyntaxError {
