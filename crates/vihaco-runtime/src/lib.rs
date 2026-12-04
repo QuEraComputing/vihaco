@@ -59,6 +59,10 @@ mod no_message;
 
 mod observe;
 
+mod apply;
+
+pub use apply::Apply;
+
 mod build_message;
 
 mod capability;
@@ -80,7 +84,7 @@ pub use build_message::{BuildMessage, ReusableMessageRecipe};
 
 pub use dispatch::Dispatch;
 
-pub use execute::Execute;
+pub use execute::{AsyncExecute, Execute, ExecutionCapability};
 
 pub use field::Field;
 
@@ -252,8 +256,9 @@ pub use vihaco_runtime_derive::dialect;
 ///
 /// Apply to any struct with exactly one
 /// nonempty `#[instructions { dialect_paths, ... }]` helper. Paths name whole
-/// dialect modules, including imported aliases. Implement [`Execute`] for every
-/// instruction in every listed dialect under the struct's original bounds.
+/// dialect modules, including imported aliases. Implement [`Execute`],
+/// [`AsyncExecute`], or both for every instruction in each listed dialect under
+/// the struct's original bounds.
 /// Each implementation may choose its own message, effect, and error types.
 /// The declaration preserves the struct and implements [`Component`] without
 /// requiring an aggregate instruction set. Canonical instruction overlaps are
@@ -325,7 +330,7 @@ pub use vihaco_runtime_derive::field;
 
 mod stack;
 
-pub use stack::{Apply, HasOperandStack, InputCount, PopFromStack, PushToStack, StackInputCount};
+pub use stack::{HasOperandStack, InputCount, PopFromStack, PushToStack, StackInputCount};
 
 mod stack_batch;
 

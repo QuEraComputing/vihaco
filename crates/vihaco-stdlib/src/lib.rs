@@ -18,6 +18,8 @@ pub use image::Image;
 
 pub mod loadable;
 
+pub mod program_driver;
+
 pub use loadable::Loadable;
 
 #[doc(hidden)]
