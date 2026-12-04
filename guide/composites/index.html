@@ -49,7 +49,8 @@ support the same dialect remain distinct destinations.</p>
 <p>Use <code>&#x3C;Machine as HasInstructionSet>::Runtime</code> for the combined executable
 instruction type, where <code>Machine</code> is your composite type, and
 <code>&#x3C;Machine as HasInstructionSet>::Syntax</code> for its source form:</p>
-<pre><code class="language-rust">use vihaco::{HasInstructionSet, composite};
+<pre><code class="language-rust">use vihaco::{HasInstructionSet, composite, field};
+use vihaco_stdlib::program::program::Halt;
 
 #[composite]
 struct Machine {
@@ -59,9 +60,12 @@ struct Machine {
 
 type Instruction = &#x3C;Machine as HasInstructionSet>::Runtime;
 type SourceInstruction = &#x3C;Machine as HasInstructionSet>::Syntax;
+
+let halt: Instruction = Machine::instruction_at::&#x3C;field!(Machine::execution)>().build(Halt);
 </code></pre>
-<p>Use those public associated types in your code so you don’t have to rely on
-generated enum names or variants.</p>
+<p><code>Machine::instruction_at</code> selects a direct or nested device. Pass a leaf value
+to <code>build</code> to construct the runtime instruction. The compiler checks that the
+device declares the leaf.</p>
 <p>In source, routes look like <code>field::nested_field::dialect::mnemonic</code>. Aliases
 add accepted spellings for a device without creating new instruction identities.
 A component’s separate executable association doesn’t narrow the capabilities
@@ -239,7 +243,7 @@ in ordinary bounds and method calls.</p>
         sync();
       })();
     </script> <footer class="foot"> <div class="foot-inner"> <span>vihaco · QuEra Computing · open source, MIT License</span> <span> <a href="https://github.com/QuEraComputing/vihaco">source</a> ·
-          documentation generated <time>2026-11-30</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
+          documentation generated <time>2026-12-04</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
       (() => {
         if (typeof hljs === "undefined") return;
         for (const el of document.querySelectorAll("pre code[class*='language-']")) {
