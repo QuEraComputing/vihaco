@@ -15,6 +15,7 @@ members = [
     "crates/vihaco-module",
     "crates/vihaco-parser",
     "crates/vihaco-parser-derive",
+    "crates/vihaco-python",
     "crates/vihaco-runtime",
     "crates/vihaco-runtime-derive",
     "crates/vihaco-stdlib",
@@ -41,6 +42,7 @@ vihaco-cpu        = { version = "0.8.1", path = "crates/vihaco-cpu" }
 vihaco-module     = { version = "0.8.1", path = "crates/vihaco-module" }
 vihaco-parser     = { version = "0.8.1", path = "crates/vihaco-parser" }
 vihaco-parser-derive = { version = "0.8.1", path = "crates/vihaco-parser-derive" }
+vihaco-python     = { version = "0.8.1", path = "crates/vihaco-python" }
 vihaco-runtime    = { version = "0.8.1", path = "crates/vihaco-runtime" }
 vihaco-runtime-derive = { version = "0.8.1", path = "crates/vihaco-runtime-derive" }
 vihaco-sst        = { version = "0.8.1", path = "crates/vihaco-sst" }
@@ -53,4 +55,6 @@ chumsky   = "0.10"
 # Diagnostic rendering for `vihaco-sst`; already in the tree through `codespan`.
 codespan-reporting = { version = "0.13.1", default-features = false, features = ["std"] }
 eyre      = "0.6.12"
+pyo3      = "0.29.3"
+pyo3-build-config = "0.29.3"
 smallvec  = "1.15.1"

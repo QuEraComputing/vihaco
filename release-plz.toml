@@ -83,6 +83,7 @@ changelog_include = [
     "vihaco-module",
     "vihaco-parser",
     "vihaco-parser-derive",
+    "vihaco-python",
     "vihaco-runtime",
     "vihaco-runtime-derive",
     "vihaco-sst",
@@ -135,6 +136,10 @@ version_group = "workspace"
 
 [[package]]
 name = "vihaco-parser-derive"
+version_group = "workspace"
+
+[[package]]
+name = "vihaco-python"
 version_group = "workspace"
 
 [[package]]

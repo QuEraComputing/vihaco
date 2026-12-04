@@ -1,0 +1,21 @@
+[package]
+name = "vihaco-python"
+edition = "2024"
+description = "PyO3 bindings for the instruction sets of vihaco machines."
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+pyo3 = { workspace = true }
+vihaco-parser = { workspace = true }
+vihaco-runtime = { workspace = true }
+vihaco-stdlib = { workspace = true }
+
+[build-dependencies]
+pyo3-build-config = { workspace = true }
+
+[dev-dependencies]
+chumsky = { workspace = true }
+vihaco-runtime = { workspace = true, features = ["derive"] }
