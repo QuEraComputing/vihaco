@@ -47,6 +47,31 @@ fn cross_crate_imports_preserve_identity_and_parser() {
     assert_eq!(runtime.0, -8);
 }
 
+#[test]
+fn instruction_patterns_use_the_runtime_alias_of_a_reexported_machine() {
+    type Instruction = <producer::PatternMachine as rt::HasInstructionSet>::Runtime;
+    type SourceInstruction = <producer::PatternMachine as rt::HasInstructionSet>::Syntax;
+
+    fn operand(instruction: &Instruction) -> Option<i64> {
+        match instruction {
+            rt::instruction_pat!(cpu::arithmetic::Add(add) in Instruction) => Some(add.0),
+            rt::instruction_pat!(cpu::arithmetic::Halt(_) in Instruction) => None,
+        }
+    }
+
+    for (source, expected) in [
+        ("cpu::arithmetic::add -8", Some(-8)),
+        ("cpu::arithmetic::halt", None),
+    ] {
+        let syntax = SourceInstruction::parser()
+            .parse(source)
+            .into_result()
+            .unwrap();
+        let instruction = rt::Lower::lower(syntax, &mut ()).unwrap();
+        assert_eq!(operand(&instruction), expected);
+    }
+}
+
 #[rt::composite]
 struct Machine {
     #[device(7, alias = "host")]

@@ -8,6 +8,7 @@ use vihaco_runtime::__private::{LeafAt, RouteAt};
 use vihaco_runtime::chumsky::Parser;
 use vihaco_runtime::{
     Dispatch, Execute, HasInstructionSet, Parse, Step, component, composite, dialect, field,
+    instruction_pat,
 };
 
 #[dialect]
@@ -154,6 +155,42 @@ fn flat_payloads_and_generated_dispatch_keep_distinct_destinations() {
     assert_eq!(
         left_add::<u16>(1),
         __vihaco_MachineInstruction::V_left__cpu__arithmetic__Add(arithmetic::Add(1))
+    );
+}
+
+#[test]
+fn routed_patterns_match_exhaustively_and_borrow_the_leaf() {
+    fn classify<T>(
+        instruction: &<Machine<T> as HasInstructionSet>::Runtime,
+    ) -> (bool, Option<i64>) {
+        match instruction {
+            instruction_pat!(Machine::left::cpu::arithmetic::Add(add)) => {
+                let add: &arithmetic::Add = add;
+                (true, Some(add.0))
+            }
+            instruction_pat!(
+                crate::Machine,
+                right::cpu::arithmetic::Add(arithmetic::Add(value))
+            ) => (false, Some(*value)),
+            instruction_pat!(Machine::left::cpu::arithmetic::Halt(_)) => (true, None),
+            instruction_pat!(Machine::right::cpu::arithmetic::Halt(_)) => (false, None),
+        }
+    }
+
+    let left = Machine::<u8>::instruction_at::<field!(Machine<u8>::left::cpu)>();
+    let right = Machine::<u8>::instruction_at::<field!(Machine<u8>::right::cpu)>();
+    assert_eq!(
+        classify::<u8>(&left.build(arithmetic::Add(2))),
+        (true, Some(2))
+    );
+    assert_eq!(
+        classify::<u8>(&right.build(arithmetic::Add(2))),
+        (false, Some(2))
+    );
+    assert_eq!(classify::<u8>(&left.build(arithmetic::Halt)), (true, None));
+    assert_eq!(
+        classify::<u8>(&right.build(arithmetic::Halt)),
+        (false, None)
     );
 }
 

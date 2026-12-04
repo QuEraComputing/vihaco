@@ -324,6 +324,27 @@ pub use vihaco_runtime_derive::component;
 #[cfg(feature = "derive")]
 pub use vihaco_runtime_derive::field;
 
+/// Match a composite instruction by device route, dialect, and leaf.
+///
+/// Both forms work in pattern position, for example in a `match` arm:
+///
+/// - `instruction_pat!(Machine::cpu::arithmetic::Add(add))` starts with the
+///   composite's declaration name in its defining module.
+/// - `instruction_pat!(cpu::arithmetic::Add(add) in Instruction)` uses an
+///   instruction enum path directly. Define
+///   `type Instruction = <Machine as HasInstructionSet>::Runtime;` to use this
+///   form when a library re-exports `Machine` from a private module.
+///
+/// Both forms use the Rust field names, dialect module name, and leaf struct
+/// name. The inner pattern can bind the leaf, ignore it with `_`, or destructure
+/// its operands. To give the full path to the declaring module, use a comma,
+/// as in `instruction_pat!(crate::machines::Machine, cpu::arithmetic::Add(add))`.
+///
+/// Rust checks exhaustiveness over all routed variants. Match a borrowed
+/// instruction to borrow its leaf, or an owned instruction to move its leaf.
+#[cfg(feature = "derive")]
+pub use vihaco_runtime_derive::instruction_pat;
+
 mod stack;
 
 pub use stack::{Apply, HasOperandStack, InputCount, PopFromStack, PushToStack, StackInputCount};

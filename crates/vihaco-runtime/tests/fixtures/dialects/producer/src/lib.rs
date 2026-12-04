@@ -43,6 +43,16 @@ pub struct Machine {
     cpu: Cpu,
 }
 
+mod pattern_machine {
+    #[rt::composite]
+    pub struct PatternMachine {
+        #[device(0)]
+        cpu: crate::Cpu,
+    }
+}
+
+pub use pattern_machine::PatternMachine;
+
 #[rt::dialect]
 mod private_control {
     #[instruction]

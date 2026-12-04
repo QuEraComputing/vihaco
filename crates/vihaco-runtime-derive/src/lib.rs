@@ -70,6 +70,16 @@ pub fn field(input: TokenStream) -> TokenStream {
 
 mod inventory;
 
+mod instruction_pat;
+
+/// Match a routed composite instruction in pattern position.
+#[proc_macro]
+pub fn instruction_pat(input: TokenStream) -> TokenStream {
+    instruction_pat::expand(input.into())
+        .unwrap_or_else(|error| error.into_compile_error())
+        .into()
+}
+
 /// Internal collector invoked by generated inventory callbacks.
 #[doc(hidden)]
 #[proc_macro]

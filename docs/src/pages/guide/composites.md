@@ -58,7 +58,7 @@ instruction type, where `Machine` is your composite type, and
 `<Machine as HasInstructionSet>::Syntax` for its source form:
 
 ```rust
-use vihaco::{HasInstructionSet, composite, field};
+use vihaco::{HasInstructionSet, composite, field, instruction_pat};
 use vihaco_stdlib::program::program::Halt;
 
 #[composite]
@@ -71,11 +71,28 @@ type Instruction = <Machine as HasInstructionSet>::Runtime;
 type SourceInstruction = <Machine as HasInstructionSet>::Syntax;
 
 let halt: Instruction = Machine::instruction_at::<field!(Machine::execution)>().build(Halt);
+assert!(matches!(&halt, instruction_pat!(Machine::execution::program::Halt(_))));
+assert!(matches!(&halt, instruction_pat!(execution::program::Halt(_) in Instruction)));
 ```
 
 `Machine::instruction_at` selects a direct or nested device. Pass a leaf value
 to `build` to construct the runtime instruction. The compiler checks that the
 device declares the leaf.
+
+Use `instruction_pat!` in a `match` arm to name a routed instruction. Both forms
+use the Rust field, dialect, and leaf names. The inner pattern can bind the leaf
+or destructure its operands. Rust checks that a `match` without a wildcard covers
+every routed variant.
+
+- `instruction_pat!(Machine::execution::program::Halt(_))` starts with the
+  composite declaration name in its defining module. To give the full
+  declaration path, use
+  `instruction_pat!(crate::machines::Machine, execution::program::Halt(_))`.
+- `instruction_pat!(execution::program::Halt(_) in Instruction)` starts with
+  the route and uses the enum path after `in`. The `Instruction` alias above
+  works even if the library only re-exports `Machine` from a private module.
+  If the library publishes its own alias, you can use its qualified path,
+  such as `instruction_pat!(execution::program::Halt(_) in my_vm::Instruction)`.
 
 In source, routes look like `field::nested_field::dialect::mnemonic`. Aliases
 add accepted spellings for a device without creating new instruction identities.
