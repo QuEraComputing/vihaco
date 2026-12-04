@@ -443,7 +443,7 @@ checksum = "b4ac048d71ede7ee76d585517add45da530660ef4390e49b098733c6e897f254"
 
 [[package]]
 name = "vihaco"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "chumsky",
  "eyre",
@@ -460,7 +460,7 @@ dependencies = [
 
 [[package]]
 name = "vihaco-abi"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "byteorder",
  "chumsky",
@@ -472,7 +472,7 @@ dependencies = [
 
 [[package]]
 name = "vihaco-abi-derive"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -482,7 +482,7 @@ dependencies = [
 
 [[package]]
 name = "vihaco-bytecode"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "byteorder",
  "eyre",
@@ -491,7 +491,7 @@ dependencies = [
 
 [[package]]
 name = "vihaco-cpu"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "eyre",
  "vihaco-abi",
@@ -500,7 +500,7 @@ dependencies = [
 
 [[package]]
 name = "vihaco-doctests"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "chumsky",
  "eyre",
@@ -514,7 +514,7 @@ dependencies = [
 
 [[package]]
 name = "vihaco-module"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "chumsky",
  "colored",
@@ -526,7 +526,7 @@ dependencies = [
 
 [[package]]
 name = "vihaco-parser"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "byteorder",
  "chumsky",
@@ -535,7 +535,7 @@ dependencies = [
 
 [[package]]
 name = "vihaco-parser-derive"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "chumsky",
  "eyre",
@@ -548,7 +548,7 @@ dependencies = [
 
 [[package]]
 name = "vihaco-runtime"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "chumsky",
  "eyre",
@@ -564,7 +564,7 @@ dependencies = [
 
 [[package]]
 name = "vihaco-runtime-derive"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "convert_case",
  "prettyplease",
@@ -576,7 +576,7 @@ dependencies = [
 
 [[package]]
 name = "vihaco-sst"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "chumsky",
  "codespan-reporting",
@@ -592,7 +592,7 @@ dependencies = [
 
 [[package]]
 name = "vihaco-stdlib"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "chumsky",
  "eyre",
@@ -609,7 +609,7 @@ dependencies = [
 
 [[package]]
 name = "vihaco-syntax"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "chumsky",
  "eyre",
