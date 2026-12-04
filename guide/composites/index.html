@@ -35,8 +35,10 @@ The device’s code, name, and aliases each have their own job.</p>
 <h2 id="route-to-direct-or-nested-devices">Route to direct or nested devices</h2>
 <p><code>field!(Machine::execution)</code> names a direct route as a type. You can keep going
 through a nested composite with a route such as
-<code>field!(Machine::controller::calculator)</code>. Generated <code>Field&#x3C;F></code> implementations
-tell you the final child type and let you borrow it with <code>get</code> or <code>get_mut</code>.</p>
+<code>field!(Machine::controller::calculator)</code>. For a generic <code>Machine&#x3C;B></code>, use
+<code>field!(Machine::execution)</code> with the same declaration name for every <code>B</code>.
+Generated <code>Field&#x3C;F></code> implementations check the route against the machine type,
+describe the final child, and let you borrow it with <code>get</code> or <code>get_mut</code>.</p>
 <p>Two fields can hold the same component type. They are separate destinations,
 and you can give them different step behavior. Nested composites contribute
 their devices’ full declared capabilities to the enclosing instruction set.</p>

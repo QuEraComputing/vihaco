@@ -290,11 +290,11 @@
 <a href=#290 id=290 data-nosnippet>290</a>/// Write `field!(Machine::controller::cpu)` with the composite declaration name
 <a href=#291 id=291 data-nosnippet>291</a>/// first, followed by Rust field names. The generated namespace must be in scope;
 <a href=#292 id=292 data-nosnippet>292</a>/// renamed composite imports and root type aliases are not discovered automatically.
-<a href=#293 id=293 data-nosnippet>293</a>/// For generic roots, supply their arguments: `field!(Machine&lt;T&gt;::controller::cpu)`.
-<a href=#294 id=294 data-nosnippet>294</a>/// The macro checks the route through CheckedRoute before resolving to its
-<a href=#295 id=295 data-nosnippet>295</a>/// unchanged nominal marker type. An unused type alias may defer that check.
-<a href=#296 id=296 data-nosnippet>296</a>/// Nested routes compose nominal markers with FieldPath and project the final
-<a href=#297 id=297 data-nosnippet>297</a>/// child. Route SOURCE describes the final field, not the full source prefix.
+<a href=#293 id=293 data-nosnippet>293</a>/// Use the declaration name for generic roots too. The same marker applies to
+<a href=#294 id=294 data-nosnippet>294</a>/// every instantiation, and the macro accepts only declaration and field names.
+<a href=#295 id=295 data-nosnippet>295</a>/// Nested routes compose nominal markers. `Field` checks that a machine type
+<a href=#296 id=296 data-nosnippet>296</a>/// supports the route and exposes the final child. `Field::SOURCE` describes
+<a href=#297 id=297 data-nosnippet>297</a>/// the final field and its aliases.
 <a href=#298 id=298 data-nosnippet>298</a>/// Ordinary state and source aliases are not field targets.
 <a href=#299 id=299 data-nosnippet>299</a>///
 <a href=#300 id=300 data-nosnippet>300</a>/// Child namespaces follow their authored type paths. Alternate type spellings
