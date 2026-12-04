@@ -796,7 +796,12 @@ capabilities, in <code>vihaco::raising</code>, mirror the lowering ones:</p>
 
 
 
-<table><thead><tr><th>Lowering capability</th><th>Raising capability</th><th><code>RaiseContext</code> answer</th></tr></thead><tbody><tr><td><code>LabelLookup::label_address(name)</code></td><td><code>LabelNames::label_name(address)</code></td><td>the first symbol at the address</td></tr><tr><td><code>FunctionLookup::function_address(name)</code></td><td><code>FunctionNames::function_at(address)</code></td><td>the function that starts there</td></tr><tr><td><code>FunctionLookup::function_index(name)</code></td><td><code>FunctionNames::function_name(index)</code></td><td>the function’s name</td></tr><tr><td><code>StringIntern::intern_string(text)</code></td><td><code>StringTable::string(index)</code></td><td>the string’s text</td></tr></tbody></table>
+
+
+
+
+
+<table><thead><tr><th>Lowering capability</th><th>Raising capability</th><th><code>RaiseContext</code> answer</th></tr></thead><tbody><tr><td><code>LabelLookup::label_address(name)</code></td><td><code>LabelNames::label_name(address)</code></td><td>the first symbol at the address</td></tr><tr><td><code>FunctionLookup::function_address(name)</code></td><td><code>FunctionNames::function_at(address)</code></td><td>the function that starts there</td></tr><tr><td><code>FunctionLookup::function_index(name)</code></td><td><code>FunctionNames::function_name(index)</code></td><td>the function’s name</td></tr><tr><td><code>StringIntern::intern_string(text)</code></td><td><code>StringTable::string(index)</code></td><td>the string’s text</td></tr><tr><td><code>StructLookup::struct_field_count(index)</code></td><td><code>StructLayouts::struct_field_count(index)</code></td><td>the number of fields in the struct layout</td></tr></tbody></table>
 <p>A raise only looks names up and never invents one: <code>RaiseContext</code> records each
 address it was asked to name but has no symbol for, and the disassembler
 names those addresses and raises again. <code>vihaco::raising::decode_canonical</code>

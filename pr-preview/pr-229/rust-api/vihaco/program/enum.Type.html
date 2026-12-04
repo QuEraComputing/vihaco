@@ -39,8 +39,8 @@ prefixes, this returns the message to report instead.</p>
 <p>Like <a href="../enum.Type.html#method.nesting_error_at" title="associated function vihaco::Type::nesting_error_at"><code>Type::nesting_error_at</code></a>, but scans the whole <code>text</code> for a run
 of more than <a href="../enum.Type.html#associatedconstant.MAX_ARRAY_DEPTH" title="associated constant vihaco::Type::MAX_ARRAY_DEPTH"><code>Type::MAX_ARRAY_DEPTH</code></a> <code>array</code> prefixes instead of
 looking only where a parse error starts. Use it as the fallback when
-no error position matches: a parser can report the error at an
-enclosing token (the <code>(</code> of a return list, say) rather than at the run.</p>
+the parser reports the error at an enclosing token, such as the <code>(</code> of a
+return list. Quoted strings and line comments are skipped.</p>
 
 <div class="example-wrap"><pre class="rust rust-example-rendered"><code><span class="kw">let </span>text = <span class="macro">format!</span>(<span class="string">"fn @main() -&gt; (u64, {}i64) {{ }}"</span>, <span class="string">"array "</span>.repeat(<span class="number">33</span>));
 <span class="macro">assert_eq!</span>(
