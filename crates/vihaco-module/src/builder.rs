@@ -101,7 +101,7 @@ impl<'a, I, V, Ty> ModuleBuilder<'a, I, V, Ty> {
     pub fn finish<Info>(self, extra: Info) -> Result<LocalModule<I, V, Ty, Info>>
     where
         V: ConstantValue,
-        Ty: Clone,
+        Ty: Clone + crate::module::StructTypeRef,
     {
         let mut metadata = self.header.finish(extra)?;
         let mut context = MetadataLoweringContext::new(&metadata, &self.symbols)?;

@@ -271,6 +271,141 @@ fn sibling_loadables_construct_and_execute_independent_programs() {
     assert_eq!(runtime.sequencer.machine().execution.stack(), &[42]);
 }
 
+fn struct_program(main_body: &str) -> String {
+    format!(
+        r#"sst v{version}
+.section root
+.header
+.file "points.sst"
+.struct @Point(x: u64, y: u64)
+.func @main() -> u64, locals 0
+.func @make_point() -> struct 0, locals 0
+.entry @main
+.text
+@main:
+{main_body}
+@make_point:
+execution::program::const_u64 7
+execution::program::const_u64 9
+cpu::cpu::struct_new @Point
+execution::program::ret 1
+"#,
+        version = vihaco_bytecode::SST_VERSION,
+    )
+}
+
+fn load_struct_program(main_body: &str) -> eyre::Result<MachineImage<SequencerMachine>> {
+    let source = struct_program(main_body);
+    let file = SSTFile::<NoContext>::from_text(&source)?;
+    construct_image::<SequencerMachine>(file.section("root").expect("root section"))
+}
+
+#[test]
+fn struct_fields_resolve_by_name_through_the_metadata_struct_table() {
+    // let p = make_point(); p.y = 4; return p.y
+    let image = load_struct_program(
+        "execution::program::call 0, @make_point
+execution::program::dup
+execution::program::const_u64 4
+cpu::cpu::set_field @Point.y
+cpu::cpu::get_field @Point.y
+execution::program::ret 1",
+    )
+    .unwrap();
+    assert_eq!(image.module.structs.len(), 1);
+    assert_eq!(image.module.functions[1].signature.ret, [Type::Struct(0)]);
+    let source = vihaco_sst::Emitter::new()
+        .section::<SequencerMachine>("root", &image.module)
+        .finish(vihaco_sst::FormatOptions::without_generated_comments())
+        .unwrap();
+    let file = SSTFile::<NoContext>::from_text(&source).unwrap();
+    let image = construct_image::<SequencerMachine>(file.section("root").unwrap()).unwrap();
+
+    let mut loaded = Loadable::new(
+        image,
+        SequencerMachine {
+            execution: ExecutionState::new(),
+            cpu: CPU::default(),
+        },
+    );
+    loaded.execute(&[]).unwrap();
+    assert_eq!(loaded.machine().execution.stack(), &[4]);
+}
+
+fn run_struct_program(main_body: &str) -> eyre::Result<Vec<u64>> {
+    let mut loaded = Loadable::new(
+        load_struct_program(main_body)?,
+        SequencerMachine {
+            execution: ExecutionState::new(),
+            cpu: CPU::default(),
+        },
+    );
+    loaded.execute(&[])?;
+    Ok(loaded.machine().execution.stack().to_vec())
+}
+
+#[test]
+fn arrays_of_named_structs_are_built_indexed_and_type_checked() {
+    // let points = [make_point()]; return points[0].y
+    let stack = run_struct_program(
+        "execution::program::call 0, @make_point
+cpu::cpu::array_new struct @Point, 1
+execution::program::const_u64 0
+cpu::cpu::array_get struct @Point
+cpu::cpu::get_field @Point.y
+execution::program::ret 1",
+    )
+    .unwrap();
+    assert_eq!(stack, [9]);
+
+    // Reading the same array as `array u64` is a runtime type error.
+    let error = run_struct_program(
+        "execution::program::call 0, @make_point
+cpu::cpu::array_new struct @Point, 1
+execution::program::const_u64 0
+cpu::cpu::array_get u64
+cpu::cpu::get_field @Point.y
+execution::program::ret 1",
+    )
+    .unwrap_err();
+    assert!(
+        format!("{error:#}").contains("is array struct 0, expected array u64"),
+        "{error:#}"
+    );
+
+    // An element type naming an undeclared struct fails at load time.
+    let error = load_struct_program(
+        "execution::program::call 0, @make_point
+cpu::cpu::array_new struct @Line, 1
+execution::program::const_u64 0
+cpu::cpu::array_get struct @Point
+cpu::cpu::get_field @Point.y
+execution::program::ret 1",
+    )
+    .unwrap_err();
+    assert!(
+        format!("{error:#}").contains("undefined struct `Line`"),
+        "{error:#}"
+    );
+}
+
+#[test]
+fn unknown_struct_fields_fail_at_load_time() {
+    let error = load_struct_program(
+        "execution::program::call 0, @make_point
+execution::program::dup
+execution::program::const_u64 4
+cpu::cpu::set_field @Point.z
+cpu::cpu::get_field @Point.y
+execution::program::ret 1",
+    )
+    .unwrap_err();
+    assert!(
+        format!("{error:#}").contains("struct `Point` has no field `z`"),
+        "{error:#}"
+    );
+}
+
 #[test]
 fn construction_resets_previous_invocation_without_resetting_machine_state() {
     let image = controller_image(11);

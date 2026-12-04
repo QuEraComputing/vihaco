@@ -153,6 +153,17 @@ fn statement_error<'s>(
     kind: Kind,
     parses: impl Fn(&'s str) -> bool,
 ) -> SyntaxError {
+    let relative = error.span().into_range();
+    let source = &text[statement.clone()];
+    if let Some(message) = vihaco_abi::Type::nesting_error_in(source) {
+        let start = (statement.start + relative.start).min(statement.end);
+        let end = (statement.start + relative.end).min(statement.end);
+        return SyntaxError {
+            message,
+            span: start..end,
+            label: "array type nesting limit exceeded".to_owned(),
+        };
+    }
     let head = match kind {
         Kind::Instruction => word_at(text, &statement),
         Kind::Declaration => token_at(text, statement.start, statement.end),
@@ -174,7 +185,6 @@ fn statement_error<'s>(
             label: label.to_owned(),
         };
     }
-    let relative = error.span().into_range();
     let at = (statement.start + relative.start).min(statement.end);
     // A value rejected after lexing (such as an overflowing integer) reports
     // no token but spans the value.

@@ -116,7 +116,7 @@ impl<'a> Disassembler<'a> {
         for<'src> D: Parse<'src>,
         D: StandardDirective + From<ProgramDirective<D::Value, D::Type>> + Print + 'static,
         D::Value: ConstantValue + Clone + 'a,
-        D::Type: Print + Clone + 'a,
+        D::Type: Print + Clone + vihaco_module::module::StructTypeRef + 'a,
     {
         let checker = ProgramChecker::<M>::new().with_header::<Declarations<D>>();
         self.section_with_formatter(name, module, Formatter::with_checker(checker))

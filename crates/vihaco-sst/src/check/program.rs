@@ -10,7 +10,7 @@ use vihaco_bytecode::{NoContext, SSTGlobalContext};
 use vihaco_module::loader::MetadataLoweringContext;
 use vihaco_module::module::{
     ConstantValue, Focus, HeaderError, NoInfo, ProgramDirective, ProgramHeader, ProgramMetadata,
-    StandardDirective, Symbol,
+    StandardDirective, StructTypeRef, Symbol,
 };
 use vihaco_parser::Parse;
 use vihaco_runtime::HasInstructionSet;
@@ -365,7 +365,7 @@ where
     for<'src> M::Syntax: Parse<'src>,
     M::Syntax: 'static,
     H: CheckHeader,
-    H::Type: Clone,
+    H::Type: Clone + StructTypeRef,
     L: Lowering<M::Syntax, H::Value, H::Type>,
     C: SSTGlobalContext,
 {
@@ -406,7 +406,9 @@ where
         let anchor = section.block_anchor(section.header());
         let symbols: Vec<Symbol> = text.symbols.iter().map(|s| s.value.clone()).collect();
         if out.error_count() == start_errors
-            && let Err(error) = program.validate(&symbols, text.code.len())
+            && let Err(error) = program
+                .validate(&symbols, text.code.len())
+                .and_then(|()| program.validate_struct_types())
         {
             // A rule this checker does not model; report the loader's message.
             out.error(anchor, format!("{error:#}"), "in this header");
@@ -476,7 +478,7 @@ where
     for<'src> M::Syntax: Parse<'src>,
     M::Syntax: Lower<MetadataLoweringContext> + 'static,
     H: CheckHeader,
-    H::Type: Clone,
+    H::Type: Clone + StructTypeRef,
 {
     ProgramChecker::<M>::new().with_header::<H>().check(source)
 }

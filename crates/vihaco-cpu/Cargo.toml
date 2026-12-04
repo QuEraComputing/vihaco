@@ -8,6 +8,11 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+chumsky.workspace = true
+slotmap.workspace = true
+vihaco-module.workspace = true
+vihaco-parser.workspace = true
+vihaco-parser-derive.workspace = true
 eyre = { workspace = true }
 vihaco-abi = { workspace = true }
 vihaco-runtime = { workspace = true }

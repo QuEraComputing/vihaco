@@ -41,6 +41,17 @@ pub struct MetadataLoweringContext {
     strings: HashMap<String, u32>,
     functions: HashMap<String, u32>,
     symbols: HashMap<String, u32>,
+    /// Struct name to struct-table index.
+    struct_names: HashMap<String, u32>,
+    /// Per struct-table entry: its name, field count, and field name to slot index.
+    structs: Vec<StructFields>,
+}
+
+#[derive(Debug)]
+struct StructFields {
+    name: String,
+    count: u32,
+    slots: HashMap<String, u32>,
 }
 
 impl MetadataLoweringContext {
@@ -78,15 +89,83 @@ impl MetadataLoweringContext {
                 symbol.name
             );
         }
+        let name_at = |index: u32, what: &dyn Fn() -> String| {
+            metadata
+                .strings
+                .get(index as usize)
+                .ok_or_else(|| eyre::eyre!("{}: invalid string index {index}", what()))
+        };
+        let mut struct_names = HashMap::new();
+        let mut structs = Vec::with_capacity(metadata.structs.len());
+        for (index, info) in metadata.structs.iter().enumerate() {
+            let name = name_at(info.name, &|| format!("metadata.structs[{index}].name"))?;
+            let mut slots = HashMap::new();
+            for (slot, field) in info.fields.iter().enumerate() {
+                let field_name = name_at(field.name, &|| {
+                    format!("metadata.structs[{index}].fields[{slot}].name")
+                })?;
+                eyre::ensure!(
+                    slots
+                        .insert(field_name.clone(), u32::try_from(slot)?)
+                        .is_none(),
+                    "struct `{name}` has duplicate field `{field_name}`"
+                );
+            }
+            eyre::ensure!(
+                struct_names
+                    .insert(name.clone(), u32::try_from(index)?)
+                    .is_none(),
+                "struct `{name}` has duplicate metadata"
+            );
+            structs.push(StructFields {
+                name: name.clone(),
+                count: u32::try_from(info.fields.len())?,
+                slots,
+            });
+        }
         Ok(Self {
             table: string_table,
             strings,
             functions,
+            struct_names,
+            structs,
             symbols: table,
         })
     }
 
-    /// Look up a function's executable start address: its symbol's address.
+    /// Look up a struct's index in the supplied metadata struct table.
+    pub fn struct_index(&self, name: &str) -> eyre::Result<u32> {
+        self.struct_names
+            .get(name)
+            .copied()
+            .ok_or_else(|| eyre::eyre!("undefined struct `{name}`"))
+    }
+
+    fn struct_entry(&self, struct_index: u32) -> eyre::Result<&StructFields> {
+        self.structs.get(struct_index as usize).ok_or_else(|| {
+            eyre::eyre!(
+                "struct {struct_index} is outside the struct table of length {}",
+                self.structs.len()
+            )
+        })
+    }
+
+    /// The number of fields of a struct-table entry.
+    pub fn struct_field_count(&self, struct_index: u32) -> eyre::Result<u32> {
+        Ok(self.struct_entry(struct_index)?.count)
+    }
+
+    /// Look up a field's slot index within a struct-table entry.
+    pub fn field_index(&self, struct_index: u32, field: &str) -> eyre::Result<u32> {
+        let entry = self.struct_entry(struct_index)?;
+        entry
+            .slots
+            .get(field)
+            .copied()
+            .ok_or_else(|| eyre::eyre!("struct `{}` has no field `{field}`", entry.name))
+    }
+
+    /// Look up a function's executable start address.
     pub fn function_address(&self, name: &str) -> eyre::Result<u32> {
         eyre::ensure!(
             self.functions.contains_key(name),
@@ -153,7 +232,8 @@ impl InternedStrings for MetadataLoweringContext {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::module::{FunctionDecl, NoInfo, Signature};
+    use crate::module::{FieldInfo, FunctionDecl, NoInfo, Signature, StructInfo};
+    use vihaco_abi::Type;
 
     fn metadata() -> ProgramMetadata {
         let function = |name| FunctionDecl {
@@ -171,8 +251,24 @@ mod tests {
                 "first".into(),
                 "hello".into(),
                 "hello".into(),
+                "Point".into(),
+                "x".into(),
+                "y".into(),
             ],
             functions: vec![function(0), function(1)],
+            structs: vec![StructInfo {
+                name: 4,
+                fields: vec![
+                    FieldInfo {
+                        name: 5,
+                        ty: Type::U64,
+                    },
+                    FieldInfo {
+                        name: 6,
+                        ty: Type::U64,
+                    },
+                ],
+            }],
             constants: vec![],
             main_function: Some(0),
             source_symbols: vec![],
@@ -201,14 +297,17 @@ mod tests {
         assert_eq!(context.label_address("done")?, 6);
         // Function symbols are ordinary symbols too.
         assert_eq!(context.label_address("later")?, 7);
+        assert_eq!(context.struct_index("Point")?, 0);
+        assert_eq!(context.struct_field_count(0)?, 2);
+        assert_eq!(context.field_index(0, "y")?, 1);
         assert_eq!(context.string_index("hello")?, 2);
         // New strings are appended once, in first-occurrence order.
-        assert_eq!(context.string_index("new")?, 4);
-        assert_eq!(context.string_index("newer")?, 5);
-        assert_eq!(context.string_index("new")?, 4);
-        assert_eq!(metadata.strings.len(), 4);
-        assert_eq!(&context.strings()[4..], ["new", "newer"]);
-        assert_eq!(context.into_strings().len(), 6);
+        assert_eq!(context.string_index("new")?, 7);
+        assert_eq!(context.string_index("newer")?, 8);
+        assert_eq!(context.string_index("new")?, 7);
+        assert_eq!(metadata.strings.len(), 7);
+        assert_eq!(&context.strings()[7..], ["new", "newer"]);
+        assert_eq!(context.into_strings().len(), 9);
         Ok(())
     }
 
@@ -275,6 +374,7 @@ mod tests {
         let converted = converted.map_extra(|extra| extra.0.len());
         assert_eq!(converted.extra, 6);
         assert_eq!(converted.functions, original.functions);
+        assert_eq!(converted.structs, original.structs);
         assert_eq!(converted.strings, original.strings);
         assert_eq!(converted.constants, original.constants);
         assert_eq!(converted.source_symbols, original.source_symbols);
