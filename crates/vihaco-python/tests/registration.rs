@@ -5,7 +5,6 @@
 
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
-use pyo3::types::PyDict;
 use vihaco_python::{Instruction, OperandConversions, register_machine, register_machine_with};
 use vihaco_runtime::chumsky::Parser;
 use vihaco_runtime::{Execute, HasInstructionSet, Parse, component, composite, dialect};
@@ -61,66 +60,22 @@ struct ApplicationMachine {
     device: Device,
 }
 
+fn run_python_check<'py>(
+    bindings: &Bound<'py, PyModule>,
+    check: &str,
+) -> PyResult<Bound<'py, PyAny>> {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/registration_checks.py");
+    let checks = PyModule::import(bindings.py(), "runpy")?.call_method1("run_path", (path,))?;
+    checks.get_item(check)?.call1((bindings,))
+}
+
 #[test]
 fn python_discovers_and_constructs_standard_instructions() -> PyResult<()> {
     Python::initialize();
     Python::attach(|py| {
         let module = PyModule::new(py, "machine_bindings")?;
         register_machine::<Machine>(&module)?;
-        let namespace = PyDict::new(py);
-        namespace.set_item("bindings", &module)?;
-        py.run(
-            cr"
-machine = bindings.machine
-constants = [
-    (row.device_path, row.operand_types)
-    for row in machine.instructions()
-    if row.dialect == 'program' and row.mnemonic == 'const_u64'
-]
-assert [(tuple(path), types) for path, types in constants] == [
-    (('execution',), ['u64']),
-    (('other',), ['u64']),
-]
-left = machine.device('execution').dialect('program')
-right = machine.device('other').dialect('program')
-const = left.const_u64(42)
-branch = right.br(bindings.Label('done'))
-literal = left.const_i32(-42)
-string = right.const_string('line\nvalue')
-assert const.device_path == ['execution']
-assert branch.device_path == ['other']
-assert branch.dialect == 'program'
-assert branch.mnemonic == 'br'
-for args, expected in [
-    ((), TypeError),
-    ((1, 2), TypeError),
-    (('42',), TypeError),
-    ((-1,), OverflowError),
-    ((2**64,), OverflowError),
-]:
-    try:
-        left.const_u64(*args)
-    except expected:
-        pass
-    else:
-        raise AssertionError((args, expected))
-try:
-    left.const_f32(1e300)
-except OverflowError:
-    pass
-else:
-    raise AssertionError('oversized f32 accepted')
-assert not hasattr(left, 'unknown')
-try:
-    machine.device('secondary')
-except KeyError:
-    pass
-else:
-    raise AssertionError('source alias appeared as a device route')
-",
-            Some(&namespace),
-            None,
-        )?;
+        let instructions = run_python_check(&module, "construct_standard_instructions")?;
         for (name, sst) in [
             ("const", "execution::program::const_u64 42"),
             ("branch", "secondary::program::br @done"),
@@ -130,10 +85,7 @@ else:
                 r#"secondary::program::const_string "line\nvalue""#,
             ),
         ] {
-            let actual = namespace
-                .get_item(name)?
-                .expect("script produced the instruction")
-                .cast_into::<Instruction>()?;
+            let actual = instructions.get_item(name)?.cast_into::<Instruction>()?;
             let expected = <Machine as HasInstructionSet>::Syntax::parser()
                 .parse(sst)
                 .into_result()
@@ -160,20 +112,7 @@ fn python_registration_accepts_a_custom_operand_conversion() -> PyResult<()> {
         let mut conversions = OperandConversions::default();
         conversions.insert(|arg| Ok(application::Custom(arg.extract()?)));
         register_machine_with::<ApplicationMachine>(&module, conversions)?;
-        let namespace = PyDict::new(py);
-        namespace.set_item("bindings", module)?;
-        py.run(
-            cr"
-dialect = bindings.machine.device('device').dialect('application')
-assert dialect.instruction('instruction')().mnemonic == 'instruction'
-custom = dialect.accept(7)
-",
-            Some(&namespace),
-            None,
-        )?;
-        let instruction = namespace
-            .get_item("custom")?
-            .unwrap()
+        let instruction = run_python_check(&module, "construct_custom_instruction")?
             .cast_into::<Instruction>()?;
         let expected = <ApplicationMachine as HasInstructionSet>::Syntax::parser()
             .parse("device::application::accept 7")
