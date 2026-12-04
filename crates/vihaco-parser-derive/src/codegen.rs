@@ -1708,6 +1708,33 @@ pub fn dialect_parsers(root: TokenStream2, item: TokenStream2) -> Result<TokenSt
             .attrs
             .retain(|a| !a.path().is_ident("syntax_class") && !a.path().is_ident("pattern"));
         let loader = fresh_generated_ident("__VihacoLoader", quote!(#root #declaration));
+        let reader_type = fresh_generated_ident("__VihacoOperandReader", quote!(#root #syntax));
+        let reader = if syntax_types.is_empty() {
+            format_ident!("_reader")
+        } else {
+            format_ident!("reader")
+        };
+        let read_operands = syntax_types
+            .iter()
+            .enumerate()
+            .map(|(index, ty)| quote!(#reader.read::<#ty>(#index)?));
+        let construct = match &syntax.fields {
+            syn::Fields::Unit => quote!(Self),
+            _ => quote!(Self(#(#read_operands),*)),
+        };
+        let operands = quote! {
+            impl #root::runtime::InstructionOperands for #syntax_ty {
+                fn operand_types() -> ::std::vec::Vec<#root::runtime::OperandType> {
+                    ::std::vec![#(#root::runtime::OperandType::of::<#syntax_types>()),*]
+                }
+
+                fn from_operands<#reader_type: #root::runtime::OperandReader>(
+                    #reader: &mut #reader_type,
+                ) -> ::core::result::Result<Self, #reader_type::Error> {
+                    Ok(#construct)
+                }
+            }
+        };
         let support = if differing.is_empty() {
             quote! {
                 impl<#loader: ?Sized> #root::Lower<#loader> for #runtime {
@@ -1759,9 +1786,11 @@ pub fn dialect_parsers(root: TokenStream2, item: TokenStream2) -> Result<TokenSt
             }
         };
         items[position] = syn::Item::Struct(declaration);
-        validated.push((runtime, syntax_ty, parser, support, mnemonic, pattern));
+        validated.push((
+            runtime, syntax_ty, parser, support, operands, mnemonic, pattern,
+        ));
     }
-    for (runtime, syntax_ty, parser, support, mnemonic, pattern) in validated {
+    for (runtime, syntax_ty, parser, support, operands, mnemonic, pattern) in validated {
         let (mnemonic, span) =
             mnemonic.ok_or_else(|| Error::new(runtime.span(), "expected instruction mnemonic"))?;
         if let Some(pattern) = pattern {
@@ -1778,6 +1807,7 @@ pub fn dialect_parsers(root: TokenStream2, item: TokenStream2) -> Result<TokenSt
         emitted.push(quote! {
             #parser
             #support
+            #operands
             impl #root::__private::InstructionSpec for #runtime {
                 type Syntax = #syntax_ty;
                 type Dialect = __VihacoDialect;

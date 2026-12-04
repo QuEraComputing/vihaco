@@ -737,6 +737,34 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
         )
     };
     let inspection = inspection_impl(root, &runtime, entries, &variants, &types);
+    let visitor = if entries.is_empty() {
+        format_ident!("_visitor")
+    } else {
+        format_ident!("visitor")
+    };
+    let registry_entries = entries
+        .iter()
+        .zip(&variants)
+        .zip(&types)
+        .zip(&syntax_types)
+        .map(|(((entry, variant), ty), syntax_ty)| {
+            let path = entry
+                .record
+                .segments
+                .iter()
+                .map(|segment| segment.name.unraw().to_string());
+            let dialect = entry.record.dialect.unraw().to_string();
+            quote! {
+                #visitor.instruction::<#syntax_ty>(
+                    #root::runtime::InstructionSelector {
+                        device_path: &[#(#path),*],
+                        dialect: #dialect,
+                        mnemonic: <#ty as #root::__private::InstructionSpec>::MNEMONIC,
+                    },
+                    #runtime::#variant,
+                );
+            }
+        });
     // A distinct inventory slot keeps constructor impls disjoint during
     // coherence checking, including when leaf types resolve in another crate.
     let constructors = fields.iter().zip(&types).zip(&variants).enumerate().map(
@@ -762,6 +790,13 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
         impl #impl_generics #root::HasInstructionSet for #name #type_generics #where_clause {
             type Runtime = #runtime;
             type Syntax = #syntax;
+        }
+        impl #impl_generics #root::runtime::HasInstructionRegistry for #name #type_generics #where_clause {
+            fn visit_instructions(
+                #visitor: &mut impl #root::runtime::InstructionRegistryVisitor<Self::Syntax>,
+            ) {
+                #(#registry_entries)*
+            }
         }
         #inspection
         #(#constructors)*

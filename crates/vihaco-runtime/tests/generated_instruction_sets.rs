@@ -4,11 +4,14 @@
 #![cfg(feature = "derive")]
 #![allow(dead_code)]
 
+use std::any::Any;
+
 use vihaco_runtime::__private::{LeafAt, RouteAt};
 use vihaco_runtime::chumsky::Parser;
 use vihaco_runtime::{
-    Dispatch, Execute, HasInstructionSet, Parse, Step, component, composite, dialect, field,
-    instruction_pat,
+    Dispatch, Execute, HasInstructionRegistry, HasInstructionSet, InstructionOperands,
+    InstructionRegistryVisitor, InstructionSelector, Lower, OperandReader, OperandType, Parse,
+    Step, component, composite, dialect, field, instruction_pat,
 };
 
 #[dialect]
@@ -212,6 +215,75 @@ fn complete_runtime_parser_supports_aliases_and_preserves_leaf_values() {
         <Machine<u8> as HasInstructionSet>::Runtime::parser()
             .parse("left::image::arithmetic::add 1")
             .has_errors()
+    );
+}
+
+#[test]
+fn executable_registry_constructs_instructions_at_canonical_routes() {
+    struct Arguments;
+
+    impl OperandReader for Arguments {
+        type Error = &'static str;
+
+        fn read<T: 'static>(&mut self, index: usize) -> Result<T, Self::Error> {
+            assert_eq!(index, 0);
+            let value: Box<dyn Any> = Box::new(17_i64);
+            value
+                .downcast::<T>()
+                .map(|value| *value)
+                .map_err(|_| "wrong operand type")
+        }
+    }
+
+    #[derive(Default)]
+    struct Visitor {
+        selectors: Vec<InstructionSelector>,
+        instructions: Vec<<Machine<u8> as HasInstructionSet>::Runtime>,
+    }
+
+    impl InstructionRegistryVisitor<<Machine<u8> as HasInstructionSet>::Syntax> for Visitor {
+        fn instruction<Leaf: InstructionOperands>(
+            &mut self,
+            selector: InstructionSelector,
+            wrap: fn(Leaf) -> <Machine<u8> as HasInstructionSet>::Syntax,
+        ) {
+            let expected = match selector.mnemonic {
+                "add" => vec![OperandType::of::<i64>()],
+                "halt" => vec![],
+                name => panic!("unexpected mnemonic: {name}"),
+            };
+            assert_eq!(Leaf::operand_types(), expected);
+            let syntax = wrap(Leaf::from_operands(&mut Arguments).unwrap());
+            self.selectors.push(selector);
+            self.instructions.push(syntax.lower(&mut ()).unwrap());
+        }
+    }
+
+    let mut visitor = Visitor::default();
+    Machine::<u8>::visit_instructions(&mut visitor);
+    let selectors = [
+        (&["left", "cpu"][..], "add"),
+        (&["left", "cpu"][..], "halt"),
+        (&["right", "cpu"][..], "add"),
+        (&["right", "cpu"][..], "halt"),
+    ]
+    .map(|(device_path, mnemonic)| InstructionSelector {
+        device_path,
+        dialect: "arithmetic",
+        mnemonic,
+    });
+    assert_eq!(visitor.selectors, selectors);
+
+    let left = Machine::<u8>::instruction_at::<field!(Machine::left::cpu)>();
+    let right = Machine::<u8>::instruction_at::<field!(Machine::right::cpu)>();
+    assert_eq!(
+        visitor.instructions,
+        [
+            left.build(arithmetic::Add(17)),
+            left.build(arithmetic::Halt),
+            right.build(arithmetic::Add(17)),
+            right.build(arithmetic::Halt),
+        ]
     );
 }
 

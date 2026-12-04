@@ -451,3 +451,42 @@ fn typed_bindings_retain_syntax_operands_until_explicit_lowering() {
     assert_eq!(source.1, 4294967296);
     assert!(source.lower(&mut ()).is_err());
 }
+
+#[test]
+fn registry_construction_uses_retained_syntax_operands() {
+    use std::any::Any;
+    use vihaco_runtime::{InstructionOperands, Lower, OperandReader, OperandType, Syntax};
+
+    struct Arguments;
+
+    impl OperandReader for Arguments {
+        type Error = &'static str;
+
+        fn read<T: 'static>(&mut self, index: usize) -> Result<T, Self::Error> {
+            let value: Box<dyn Any> = match index {
+                0 => Box::new(2_u32),
+                1 => Box::new(10_u64),
+                _ => return Err("unexpected operand index"),
+            };
+            value
+                .downcast::<T>()
+                .map(|value| *value)
+                .map_err(|_| "wrong operand type")
+        }
+    }
+
+    type Call = converted_operands::Call<Syntax>;
+    assert_eq!(
+        Call::operand_types(),
+        [OperandType::of::<u32>(), OperandType::of::<u64>()]
+    );
+    let syntax = Call::from_operands(&mut Arguments).unwrap();
+    assert_eq!(
+        syntax,
+        Call::parser().parse("call 2, 10").into_result().unwrap()
+    );
+    assert_eq!(
+        syntax.lower(&mut ()).unwrap(),
+        converted_operands::Call(2, 10)
+    );
+}

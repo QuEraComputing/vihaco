@@ -111,6 +111,11 @@ pub use member_of::MemberOf;
 
 mod inspection;
 pub use inspection::{InspectInstruction, InstructionOperand, InstructionView};
+mod instruction_registry;
+pub use instruction_registry::{
+    HasInstructionRegistry, InstructionOperands, InstructionRegistryVisitor, InstructionSelector,
+    OperandReader, OperandType,
+};
 pub use no_message::NoMessage;
 pub use observe::Observe;
 
