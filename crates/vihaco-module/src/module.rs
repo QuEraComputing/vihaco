@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The vihaco Authors
 // SPDX-License-Identifier: MIT
 
+pub use crate::builder::ModuleBuilder;
 use crate::color::Themed;
 pub use crate::program_header::{
     ConstantDirective, ConstantValue, Focus, FunctionDirective, HeaderError, ProgramDirective,

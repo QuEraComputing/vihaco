@@ -19,6 +19,62 @@ value grammars and any application directives. Keep the compiler and loader on
 the same vihaco revision and agree on application-specific directives and
 lowering rules.
 
+## Build a module from Rust
+
+A Rust compiler backend can target the machine's typed instruction set.
+`Machine::module_builder()` collects declarations and code for one section.
+Use `instruction_at` to select a device, `label` to mark an instruction
+address, and `emit_with` to resolve operands after all labels and declarations
+are known. Branches and direct calls use instruction addresses. Function
+references use function-table indices.
+
+```rust
+# use vihaco::composite;
+# #[composite]
+# struct Machine {
+#     #[device(0)]
+#     #[program]
+#     execution: vihaco_stdlib::ExecutionState,
+# }
+use vihaco::{HasInstructionSet, Type, field};
+use vihaco::module::{FunctionDirective, NoInfo, ProgramDirective};
+use vihaco_sst::{Emitter, FormatOptions};
+use vihaco_stdlib::program::program;
+
+# fn main() -> eyre::Result<()> {
+let execution = Machine::instruction_at::<field!(Machine::execution)>();
+let mut builder = Machine::module_builder();
+builder.declare(ProgramDirective::Function(FunctionDirective {
+    name: "main".into(),
+    params: vec![],
+    ret: vec![Type::U64],
+    locals: 0,
+}));
+builder.declare(ProgramDirective::Entry("main".into()));
+
+builder.label("main")?;
+builder.emit(execution.build(program::ConstU64(42)));
+builder.emit_with(|context| {
+    let done = context.label_address("done")?;
+    Ok(execution.build(program::Branch(done)))
+});
+builder.label("done")?;
+builder.emit(execution.build(program::Return(1)));
+
+let module = builder.finish(NoInfo)?;
+let sst = Emitter::new()
+    .section::<Machine>("main", &module)
+    .finish(FormatOptions::without_generated_comments())?;
+assert!(sst.contains("execution::program::br @done"));
+# Ok(())
+# }
+```
+
+Pass the finished module to `Image::new` for execution or use `Emitter` to
+write it to SST as above. `Emitter` uses the same writer and checks as
+[`Disassembler`](#disassembling-programs). Use `section_with` to emit
+application-specific header directives from the module's extra metadata.
+
 ## File and section structure
 
 SST is a line-based, assembly-style file. Emit `sst v2` first, then an optional

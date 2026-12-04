@@ -8,6 +8,7 @@ pub mod loader;
 pub mod module;
 pub mod raising;
 
+mod builder;
 mod lowering;
 mod program_header;
 mod program_metadata;

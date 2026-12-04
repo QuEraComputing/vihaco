@@ -544,6 +544,63 @@ mod tests {
     }
 
     #[test]
+    fn a_compiler_can_emit_an_executable_module_and_sst() -> eyre::Result<()> {
+        use vihaco_module::module::FunctionDirective;
+        use vihaco_stdlib::program::program;
+
+        let execution = Machine::instruction_at::<field!(Machine::execution)>();
+        let cpu = Machine::instruction_at::<field!(Machine::cpu)>();
+        let mut builder = Machine::module_builder();
+        builder.declare(ProgramDirective::File("loadable.sst".into()));
+        for name in ["helper", "main"] {
+            builder.declare(ProgramDirective::Function(FunctionDirective {
+                name: name.into(),
+                params: vec![],
+                ret: vec![Type::U64],
+                locals: 0,
+            }));
+        }
+        builder.declare(ProgramDirective::Entry("main".into()));
+
+        builder.label("main")?;
+        builder.emit_with(|context| {
+            let helper = context.function_address("helper")?;
+            Ok(execution.build(program::Call(0, helper)))
+        });
+        builder.emit(execution.build(program::ConstU64(2)));
+        builder.emit(cpu.build(vihaco_cpu::cpu::MulU64));
+        builder.emit_with(|context| {
+            let done = context.label_address("done")?;
+            Ok(execution.build(program::Branch(done)))
+        });
+        builder.emit(execution.build(program::ConstU64(999)));
+        builder.label("done")?;
+        builder.emit(execution.build(program::Return(1)));
+        builder.label("helper")?;
+        builder.emit(execution.build(program::ConstU64(21)));
+        builder.emit(execution.build(program::Return(1)));
+
+        let module = builder.finish(ExperimentInfo {
+            description: "Loadable SST example: 21 * 2".into(),
+        })?;
+        let sst = vihaco_sst::Emitter::new()
+            .section_with::<Machine, HeaderDeclaration>("controller", &module)
+            .finish(vihaco_sst::FormatOptions::default())?;
+        assert_eq!(sst, uncommented());
+        let reloaded = Runtime::from_sst(&sst)?;
+        assert_eq!(reloaded.controller.image().module, module);
+
+        let machine = Machine {
+            execution: ExecutionState::new(),
+            cpu: CPU::default(),
+        };
+        let mut loaded = Loadable::new(Image::new(module), machine);
+        loaded.execute(&[])?;
+        assert_eq!(loaded.machine().execution.stack(), &[42]);
+        Ok(())
+    }
+
+    #[test]
     fn disassembly_reloads_to_the_same_program() -> eyre::Result<()> {
         for source in [
             include_str!("loadable.sst"),

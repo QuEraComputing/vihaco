@@ -4,6 +4,7 @@
 use std::marker::PhantomData;
 
 use eyre::Result;
+use vihaco_module::module::ModuleBuilder;
 
 use crate::Effects;
 
@@ -14,6 +15,14 @@ pub trait HasInstructionSet {
 
     /// The instruction parsed from source syntax.
     type Syntax;
+
+    /// Start building a module for this machine with the standard value and type model.
+    fn module_builder<'a>() -> ModuleBuilder<'a, Self::Runtime>
+    where
+        Self: Sized,
+    {
+        ModuleBuilder::new()
+    }
 
     /// Select the device route for constructing runtime instructions.
     ///
