@@ -1,0 +1,11 @@
+error: remove the generic arguments from the composite declaration name
+ --> tests/compile_fail/composites/generic-marker-root.rs:6:30
+  |
+6 | type Generic = field!(Machine<u8>::cpu);
+  |                              ^^^^
+
+error: remove the generic arguments from the composite declaration name
+ --> tests/compile_fail/composites/generic-marker-root.rs:7:32
+  |
+7 | type Turbofish = field!(Machine::<u8>::cpu);
+  |                                ^^^^^^

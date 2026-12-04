@@ -33,10 +33,14 @@ and handle the result. Implementing a builder doesn't create that step.
 ## Custom messages
 
 When preparation needs something specific to your application, give it a distinct
-message type. Here the builder reads a prefix from the composite:
+message type. This builder combines a prefix from a generic composite with text
+from the step context.
 
 ```rust
-use vihaco::{BuildMessage, Execute, component, composite, dialect, field};
+use vihaco::{
+    BuildMessage, Dispatch, Execute, Field, HasInstructionSet, Step,
+    component, composite, dialect, field,
+};
 
 #[dialect]
 mod display {
@@ -60,25 +64,46 @@ impl Execute<display::Show> for Display {
 }
 
 #[composite]
-struct Machine {
+struct Machine<P: AsRef<str>> {
     #[device(1)]
     display: Display,
-    prefix: String,
+    prefix: P,
+    output: String,
 }
 
-impl BuildMessage<field!(Machine::display), display::Show, (), Prefix> for Machine {
-    fn build_message(&mut self, _: &display::Show, _: &()) -> eyre::Result<Prefix> {
-        Ok(Prefix(self.prefix.clone()))
+type DisplayRoute = field!(Machine::display);
+
+impl<P: AsRef<str>> BuildMessage<DisplayRoute, display::Show, P, Prefix> for Machine<P> {
+    fn build_message(&mut self, _: &display::Show, text: &P) -> eyre::Result<Prefix> {
+        Ok(Prefix(format!("{}{}", self.prefix.as_ref(), text.as_ref())))
+    }
+}
+
+impl<P: AsRef<str>, I> Step<DisplayRoute, I, P> for Machine<P>
+where
+    Self: BuildMessage<DisplayRoute, I, P>,
+    <Self as Field<DisplayRoute>>::Child: Execute<I, Effect = String, Error = eyre::Report>,
+{
+    fn step(&mut self, instruction: &I, text: &P) -> eyre::Result<()> {
+        let message = <Self as BuildMessage<DisplayRoute, I, P>>::build_message(
+            self, instruction, text,
+        )?;
+        self.output = <Self as Field<DisplayRoute>>::get_mut(self).execute(instruction, message)?;
+        Ok(())
     }
 }
 
 fn main() -> eyre::Result<()> {
-    let mut machine = Machine { display: Display, prefix: "result: ".into() };
-    let message = machine.build_message(&display::Show, &())?;
-    assert_eq!(machine.display.execute(&display::Show, message)?, "result: ");
+    let mut machine = Machine { display: Display, prefix: "result: ", output: String::new() };
+    let instruction = Machine::<&str>::instruction_at::<DisplayRoute>().build(display::Show);
+    machine.dispatch(&instruction, &"ready")?;
+    assert_eq!(machine.output, "result: ready");
     Ok(())
 }
 ```
+
+`DisplayRoute` is shared across the generic machine's instantiations. The step
+bounds `Field::Child` and uses `Field::get_mut` to execute through that route.
 
 Name `M` explicitly when separating generic builders for different message
 shapes, as this example does with `Prefix`. `M` must still match the child's

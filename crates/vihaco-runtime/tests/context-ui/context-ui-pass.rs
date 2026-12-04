@@ -1,27 +1,64 @@
 // SPDX-FileCopyrightText: 2026 The vihaco Authors
 // SPDX-License-Identifier: MIT
 
-use vihaco_runtime::{component, composite, dialect, field, BuildMessage, ReusableMessageRecipe, Dispatch, Execute, NoMessage, Step};
-#[dialect] mod ops { #[instruction] pub struct Run; }
-#[component] #[instructions { ops }] struct Device;
+use vihaco_runtime::{
+    BuildMessage, Dispatch, Execute, Field, HasInstructionSet, NoMessage, ReusableMessageRecipe,
+    Step, component, composite, dialect, field,
+};
+
+#[dialect]
+mod ops {
+    #[instruction]
+    pub struct Run;
+}
+
+#[component]
+#[instructions { ops }]
+struct Device(bool);
+
 impl Execute<ops::Run> for Device {
-    type Message=NoMessage;type Effect=();type Error=eyre::Report;
-    fn execute(&mut self,_:&ops::Run,_:NoMessage)->eyre::Result<()>{Ok(())}
-}
-#[composite] struct Machine { #[device(0)] device: Device }
-impl Step<field!(Machine::device),ops::Run,u32> for Machine {
-    fn step(&mut self,i:&ops::Run,context:&u32)->eyre::Result<()> {
-        assert_eq!(*context,42);
-        let message=<Self as BuildMessage<field!(Machine::device),ops::Run,u32>>::build_message(self,i,context)?; self.device.execute(i,message)
+    type Message = NoMessage;
+    type Effect = ();
+    type Error = eyre::Report;
+
+    fn execute(&mut self, _: &ops::Run, _: NoMessage) -> eyre::Result<()> {
+        self.0 = true;
+        Ok(())
     }
 }
+
+#[composite]
+struct Machine<B> {
+    #[device(0)]
+    device: Device,
+    backend: B,
+}
+
+type Route = field!(Machine::device);
+
+impl<B: PartialEq> BuildMessage<Route, ops::Run, B> for Machine<B> {
+    fn build_message(&mut self, instruction: &ops::Run, context: &B) -> eyre::Result<NoMessage> {
+        assert!(&self.backend == context);
+        <NoMessage as ReusableMessageRecipe<Self, Route, ops::Run, B>>::prepare(
+            self, instruction, context,
+        )
+    }
+}
+
+impl<B, I> Step<Route, I, B> for Machine<B>
+where
+    Self: BuildMessage<Route, I, B>,
+    <Self as Field<Route>>::Child: Execute<I, Effect = (), Error = eyre::Report>,
+{
+    fn step(&mut self, instruction: &I, context: &B) -> eyre::Result<()> {
+        let message = <Self as BuildMessage<Route, I, B>>::build_message(self, instruction, context)?;
+        <Self as Field<Route>>::get_mut(self).execute(instruction, message)
+    }
+}
+
 fn main() {
-    type Instruction=<Machine as vihaco_runtime::HasInstructionSet>::Runtime;
-    let mut machine=Machine{device:Device};
-    machine.dispatch(&Instruction::V_device__ops__Run(ops::Run),&42_u32).unwrap();
-}
-impl BuildMessage<field!(Machine::device), ops::Run, u32> for Machine {
-    fn build_message(&mut self, i: &ops::Run, context: &u32) -> eyre::Result<NoMessage> {
-        <NoMessage as ReusableMessageRecipe<Self, field!(Machine::device), ops::Run, u32>>::prepare(self, i, context)
-    }
+    let mut machine = Machine { device: Device(false), backend: 42_u32 };
+    let instruction = Machine::<u32>::instruction_at::<Route>().build(ops::Run);
+    machine.dispatch(&instruction, &42).unwrap();
+    assert!(machine.device.0);
 }

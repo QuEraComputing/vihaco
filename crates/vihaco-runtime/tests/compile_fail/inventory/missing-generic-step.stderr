@@ -8,8 +8,8 @@ help: the trait `vihaco_runtime::Step<cpu, arithmetic::Add>` is not implemented 
       but it is implemented for `Machine<u8>`
   --> tests/compile_fail/inventory/missing-generic-step.rs:9:1
    |
- 9 | impl vihaco_runtime::Step<vihaco_runtime::field!(Machine<u8>::cpu), arithmetic::Add> for Machine<u8> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 9 | impl vihaco_runtime::Step<vihaco_runtime::field!(Machine::cpu), arithmetic::Add> for Machine<u8> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = help: for that trait implementation, expected `u8`, found `u16`
 note: required for `Machine<u16>` to implement `Dispatch`
   --> tests/compile_fail/inventory/missing-generic-step.rs:8:1

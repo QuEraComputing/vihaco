@@ -17,7 +17,7 @@ pub(crate) fn module_ident(composite: &Ident) -> Ident {
     )
 }
 
-/// Resolve a field route into checked marker projections, including nested children.
+/// Resolve a field declaration or nested route to its nominal marker type.
 pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
     let path: Path = syn::parse2(input)?;
     if path.leading_colon.is_some() || path.segments.len() < 2 {
@@ -38,10 +38,10 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
             "the first identifier must name the composite declaration",
         ));
     }
-    if matches!(parent.arguments, syn::PathArguments::Parenthesized(_)) {
+    if !parent.arguments.is_none() {
         return Err(syn::Error::new_spanned(
             &parent.arguments,
-            "expected a root type with optional generic arguments",
+            "remove the generic arguments from the composite declaration name",
         ));
     }
     let module = module_ident(&parent.ident);
@@ -62,7 +62,7 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
     while let Some(head) = markers.pop() {
         route = quote!(#module::__FieldPath<#head, #route>);
     }
-    Ok(quote!(<#parent as #module::__CheckedRoute<#route>>::Marker))
+    Ok(route)
 }
 
 #[cfg(test)]
@@ -70,16 +70,14 @@ mod tests {
     use super::*;
     #[test]
     fn emits_marker_paths_without_name_encoding() {
-        let checker = quote!(__vihaco_fields_Machine::__CheckedRoute);
         let marker = quote!(__vihaco_fields_Machine::__markers::r#type);
         assert_eq!(
             expand(quote!(Machine::r#type)).unwrap().to_string(),
-            quote!(<Machine as #checker<#marker>>::Marker).to_string()
+            marker.to_string()
         );
-        let nested = expand(quote!(Machine<T>::controller::cpu::a::b::c)).unwrap();
+        let nested = expand(quote!(Machine::controller::cpu::a::b::c)).unwrap();
         let text = nested.to_string();
         assert_eq!(text.matches("FieldPath").count(), 4);
-        assert!(text.contains("Machine < T > as __vihaco_fields_Machine :: __CheckedRoute"));
         assert!(text.contains("__children :: controller :: __children :: cpu"));
         syn::parse2::<syn::Type>(nested).unwrap();
         assert!(
@@ -96,6 +94,8 @@ mod tests {
             quote!(::Machine::cpu),
             quote!(self::cpu),
             quote!(Self::cpu),
+            quote!(Machine<T>::cpu),
+            quote!(Machine::<T>::cpu),
             quote!(Machine::cpu<u8>),
             quote!(<T as Trait>::Child::cpu),
             quote!(Machine::cpu, other),

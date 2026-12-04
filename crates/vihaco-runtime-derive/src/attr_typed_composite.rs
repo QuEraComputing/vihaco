@@ -475,10 +475,6 @@ pub(crate) fn expand(options: TokenStream, item: TokenStream) -> Result<TokenStr
             pub use #namespace_root::__private::FieldPath as __FieldPath;
 
             #[doc(hidden)]
-            #[allow(unused_imports)]
-            pub use #namespace_root::__private::CheckedRoute as __CheckedRoute;
-
-            #[doc(hidden)]
             pub mod __markers { #(#markers)* }
 
             #[doc(hidden)]

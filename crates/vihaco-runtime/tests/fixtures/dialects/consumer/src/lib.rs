@@ -179,11 +179,11 @@ where Cpu: rt::Execute<I, Message = (), Error = std::convert::Infallible> {
 }
 
 impl<I> rt::Step<rt::field!(ExternalRoot::main::cpu), I> for ExternalRoot
-where producer::Machine: rt::Step<rt::field!(ProducerMachine::cpu), I>, producer::Cpu: rt::Execute<I> {
-    fn step(&mut self, instruction: &I, _: &()) -> rt::eyre::Result<()> { <producer::Machine as rt::Step<rt::field!(ProducerMachine::cpu), I>>::step(&mut self.main, instruction, &())?; Ok(()) }
+where ProducerMachine: rt::Step<rt::field!(ProducerMachine::cpu), I>, producer::Cpu: rt::Execute<I> {
+    fn step(&mut self, instruction: &I, _: &()) -> rt::eyre::Result<()> { <ProducerMachine as rt::Step<rt::field!(ProducerMachine::cpu), I>>::step(&mut self.main, instruction, &())?; Ok(()) }
 }
 
 impl<I> rt::Step<rt::field!(ExternalRoot::spare::cpu), I> for ExternalRoot
-where producer::Machine: rt::Step<rt::field!(ProducerMachine::cpu), I>, producer::Cpu: rt::Execute<I> {
-    fn step(&mut self, instruction: &I, _: &()) -> rt::eyre::Result<()> { <producer::Machine as rt::Step<rt::field!(ProducerMachine::cpu), I>>::step(&mut self.spare, instruction, &())?; Ok(()) }
+where ProducerMachine: rt::Step<rt::field!(ProducerMachine::cpu), I>, producer::Cpu: rt::Execute<I> {
+    fn step(&mut self, instruction: &I, _: &()) -> rt::eyre::Result<()> { <ProducerMachine as rt::Step<rt::field!(ProducerMachine::cpu), I>>::step(&mut self.spare, instruction, &())?; Ok(()) }
 }

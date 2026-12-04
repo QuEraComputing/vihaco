@@ -38,8 +38,10 @@ The device's code, name, and aliases each have their own job.
 
 `field!(Machine::execution)` names a direct route as a type. You can keep going
 through a nested composite with a route such as
-`field!(Machine::controller::calculator)`. Generated `Field<F>` implementations
-tell you the final child type and let you borrow it with `get` or `get_mut`.
+`field!(Machine::controller::calculator)`. For a generic `Machine<B>`, use
+`field!(Machine::execution)` with the same declaration name for every `B`.
+Generated `Field<F>` implementations check the route against the machine type,
+describe the final child, and let you borrow it with `get` or `get_mut`.
 
 Two fields can hold the same component type. They are separate destinations,
 and you can give them different step behavior. Nested composites contribute

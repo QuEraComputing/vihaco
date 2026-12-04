@@ -290,11 +290,11 @@ pub use vihaco_runtime_derive::component;
 /// Write `field!(Machine::controller::cpu)` with the composite declaration name
 /// first, followed by Rust field names. The generated namespace must be in scope;
 /// renamed composite imports and root type aliases are not discovered automatically.
-/// For generic roots, supply their arguments: `field!(Machine<T>::controller::cpu)`.
-/// The macro checks the route through CheckedRoute before resolving to its
-/// unchanged nominal marker type. An unused type alias may defer that check.
-/// Nested routes compose nominal markers with FieldPath and project the final
-/// child. Route SOURCE describes the final field, not the full source prefix.
+/// Use the declaration name for generic roots too. The same marker applies to
+/// every instantiation, and the macro accepts only declaration and field names.
+/// Nested routes compose nominal markers. `Field` checks that a machine type
+/// supports the route and exposes the final child. `Field::SOURCE` describes
+/// the final field and its aliases.
 /// Ordinary state and source aliases are not field targets.
 ///
 /// Child namespaces follow their authored type paths. Alternate type spellings
