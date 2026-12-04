@@ -324,17 +324,38 @@
 <a href=#324 id=324 data-nosnippet>324</a></span><span class="attr">#[cfg(feature = <span class="string">"derive"</span>)]
 <a href=#325 id=325 data-nosnippet>325</a></span><span class="kw">pub use </span>vihaco_runtime_derive::field;
 <a href=#326 id=326 data-nosnippet>326</a>
-<a href=#327 id=327 data-nosnippet>327</a><span class="kw">mod </span>stack;
-<a href=#328 id=328 data-nosnippet>328</a>
-<a href=#329 id=329 data-nosnippet>329</a><span class="kw">pub use </span>stack::{Apply, HasOperandStack, InputCount, PopFromStack, PushToStack, StackInputCount};
-<a href=#330 id=330 data-nosnippet>330</a>
-<a href=#331 id=331 data-nosnippet>331</a><span class="kw">mod </span>stack_batch;
-<a href=#332 id=332 data-nosnippet>332</a>
-<a href=#333 id=333 data-nosnippet>333</a><span class="kw">pub use </span>stack_batch::{StackBatch, StackBatchIntoIter};
-<a href=#334 id=334 data-nosnippet>334</a>
-<a href=#335 id=335 data-nosnippet>335</a><span class="kw">pub use </span>vihaco_module::{PopStack, PushStack, StackValue};
-<a href=#336 id=336 data-nosnippet>336</a>
-<a href=#337 id=337 data-nosnippet>337</a><span class="kw">mod </span>execution;
-<a href=#338 id=338 data-nosnippet>338</a>
-<a href=#339 id=339 data-nosnippet>339</a><span class="kw">pub use </span>execution::HasProgram;
+<a href=#327 id=327 data-nosnippet>327</a><span class="doccomment">/// Match a composite instruction by device route, dialect, and leaf.
+<a href=#328 id=328 data-nosnippet>328</a>///
+<a href=#329 id=329 data-nosnippet>329</a>/// Both forms work in pattern position, for example in a `match` arm:
+<a href=#330 id=330 data-nosnippet>330</a>///
+<a href=#331 id=331 data-nosnippet>331</a>/// - `instruction_pat!(Machine::cpu::arithmetic::Add(add))` starts with the
+<a href=#332 id=332 data-nosnippet>332</a>///   composite's declaration name in its defining module.
+<a href=#333 id=333 data-nosnippet>333</a>/// - `instruction_pat!(cpu::arithmetic::Add(add) in Instruction)` uses an
+<a href=#334 id=334 data-nosnippet>334</a>///   instruction enum path directly. Define
+<a href=#335 id=335 data-nosnippet>335</a>///   `type Instruction = &lt;Machine as HasInstructionSet&gt;::Runtime;` to use this
+<a href=#336 id=336 data-nosnippet>336</a>///   form when a library re-exports `Machine` from a private module.
+<a href=#337 id=337 data-nosnippet>337</a>///
+<a href=#338 id=338 data-nosnippet>338</a>/// Both forms use the Rust field names, dialect module name, and leaf struct
+<a href=#339 id=339 data-nosnippet>339</a>/// name. The inner pattern can bind the leaf, ignore it with `_`, or destructure
+<a href=#340 id=340 data-nosnippet>340</a>/// its operands. To give the full path to the declaring module, use a comma,
+<a href=#341 id=341 data-nosnippet>341</a>/// as in `instruction_pat!(crate::machines::Machine, cpu::arithmetic::Add(add))`.
+<a href=#342 id=342 data-nosnippet>342</a>///
+<a href=#343 id=343 data-nosnippet>343</a>/// Rust checks exhaustiveness over all routed variants. Match a borrowed
+<a href=#344 id=344 data-nosnippet>344</a>/// instruction to borrow its leaf, or an owned instruction to move its leaf.
+<a href=#345 id=345 data-nosnippet>345</a></span><span class="attr">#[cfg(feature = <span class="string">"derive"</span>)]
+<a href=#346 id=346 data-nosnippet>346</a></span><span class="kw">pub use </span>vihaco_runtime_derive::instruction_pat;
+<a href=#347 id=347 data-nosnippet>347</a>
+<a href=#348 id=348 data-nosnippet>348</a><span class="kw">mod </span>stack;
+<a href=#349 id=349 data-nosnippet>349</a>
+<a href=#350 id=350 data-nosnippet>350</a><span class="kw">pub use </span>stack::{Apply, HasOperandStack, InputCount, PopFromStack, PushToStack, StackInputCount};
+<a href=#351 id=351 data-nosnippet>351</a>
+<a href=#352 id=352 data-nosnippet>352</a><span class="kw">mod </span>stack_batch;
+<a href=#353 id=353 data-nosnippet>353</a>
+<a href=#354 id=354 data-nosnippet>354</a><span class="kw">pub use </span>stack_batch::{StackBatch, StackBatchIntoIter};
+<a href=#355 id=355 data-nosnippet>355</a>
+<a href=#356 id=356 data-nosnippet>356</a><span class="kw">pub use </span>vihaco_module::{PopStack, PushStack, StackValue};
+<a href=#357 id=357 data-nosnippet>357</a>
+<a href=#358 id=358 data-nosnippet>358</a><span class="kw">mod </span>execution;
+<a href=#359 id=359 data-nosnippet>359</a>
+<a href=#360 id=360 data-nosnippet>360</a><span class="kw">pub use </span>execution::HasProgram;
 </code></pre></div></section></main></body></html>
