@@ -23,6 +23,47 @@ and the standard program directives; the target supplies instruction, type, and
 value grammars and any application directives. Keep the compiler and loader on
 the same vihaco revision and agree on application-specific directives and
 lowering rules.</p>
+<h2 id="build-a-module-from-rust">Build a module from Rust</h2>
+<p>A Rust compiler backend can target the machine’s typed instruction set.
+<code>Machine::module_builder()</code> collects declarations and code for one section.
+Use <code>instruction_at</code> to select a device, <code>label</code> to mark an instruction
+address, and <code>emit_with</code> to resolve operands after all labels and declarations
+are known. Branches and direct calls use instruction addresses. Function
+references use function-table indices.</p>
+<pre><code class="language-rust">use vihaco::{HasInstructionSet, Type, field};
+use vihaco::module::{FunctionDirective, NoInfo, ProgramDirective};
+use vihaco_sst::{Emitter, FormatOptions};
+use vihaco_stdlib::program::program;
+
+let execution = Machine::instruction_at::&#x3C;field!(Machine::execution)>();
+let mut builder = Machine::module_builder();
+builder.declare(ProgramDirective::Function(FunctionDirective {
+    name: "main".into(),
+    params: vec![],
+    ret: vec![Type::U64],
+    locals: 0,
+}));
+builder.declare(ProgramDirective::Entry("main".into()));
+
+builder.label("main")?;
+builder.emit(execution.build(program::ConstU64(42)));
+builder.emit_with(|context| {
+    let done = context.label_address("done")?;
+    Ok(execution.build(program::Branch(done)))
+});
+builder.label("done")?;
+builder.emit(execution.build(program::Return(1)));
+
+let module = builder.finish(NoInfo)?;
+let sst = Emitter::new()
+    .section::&#x3C;Machine>("main", &#x26;module)
+    .finish(FormatOptions::without_generated_comments())?;
+assert!(sst.contains("execution::program::br @done"));
+</code></pre>
+<p>Pass the finished module to <code>Image::new</code> for execution or use <code>Emitter</code> to
+write it to SST as above. <code>Emitter</code> uses the same writer and checks as
+<a href="#disassembling-programs"><code>Disassembler</code></a>. Use <code>section_with</code> to emit
+application-specific header directives from the module’s extra metadata.</p>
 <h2 id="file-and-section-structure">File and section structure</h2>
 <p>SST is a line-based, assembly-style file. Emit <code>sst v2</code> first, then an optional
 <code>.global</code> block, then one or more named sections. Each block directive sits on
@@ -696,7 +737,7 @@ names those addresses and raises again. <code>vihaco::raising::decode_canonical<
 decodes a literal word and rejects words that encoding the decoded value would
 not reproduce.</p>
 <p>Continue with <a href="/vihaco/guide/instructions-advanced">binary formats</a> for encoded programs
-and compatibility planning.</p> </article>  <nav class="section-pager" aria-label="Section navigation"> <a class="section-pager-link section-pager-prev" href="/vihaco/guide/parser-advanced" rel="prev"> <span class="section-pager-dir">← Previous</span> <span class="section-pager-label">Loading SST programs</span> </a> <a class="section-pager-link section-pager-next" href="/vihaco/guide/instructions-advanced" rel="next"> <span class="section-pager-dir">Next →</span> <span class="section-pager-label">Binary formats</span> </a> </nav> </div> <details class="page-toc page-toc--right side-nav" aria-label="On this page"> <summary class="page-toc-label">On this page</summary> <ol> <li><a href="#file-and-section-structure" data-toc-link="#file-and-section-structure">File and section structure</a></li><li><a href="#target-instruction-and-function-syntax" data-toc-link="#target-instruction-and-function-syntax">Target instruction and function syntax</a></li><li><a href="#symbols" data-toc-link="#symbols">Symbols</a></li><li><a href="#the-header" data-toc-link="#the-header">The header</a></li><li><a href="#constants-strings-and-symbol-resolution" data-toc-link="#constants-strings-and-symbol-resolution">Constants, strings, and symbol resolution</a></li><li><a href="#validate-compiler-output" data-toc-link="#validate-compiler-output">Validate compiler output</a></li><li><a href="#checking-sst-files" data-toc-link="#checking-sst-files">Checking SST files</a></li><li><a href="#formatting-sst-files" data-toc-link="#formatting-sst-files">Formatting SST files</a></li><li><a href="#disassembling-programs" data-toc-link="#disassembling-programs">Disassembling programs</a></li> </ol> </details> </div> </main> <script>
+and compatibility planning.</p> </article>  <nav class="section-pager" aria-label="Section navigation"> <a class="section-pager-link section-pager-prev" href="/vihaco/guide/parser-advanced" rel="prev"> <span class="section-pager-dir">← Previous</span> <span class="section-pager-label">Loading SST programs</span> </a> <a class="section-pager-link section-pager-next" href="/vihaco/guide/instructions-advanced" rel="next"> <span class="section-pager-dir">Next →</span> <span class="section-pager-label">Binary formats</span> </a> </nav> </div> <details class="page-toc page-toc--right side-nav" aria-label="On this page"> <summary class="page-toc-label">On this page</summary> <ol> <li><a href="#build-a-module-from-rust" data-toc-link="#build-a-module-from-rust">Build a module from Rust</a></li><li><a href="#file-and-section-structure" data-toc-link="#file-and-section-structure">File and section structure</a></li><li><a href="#target-instruction-and-function-syntax" data-toc-link="#target-instruction-and-function-syntax">Target instruction and function syntax</a></li><li><a href="#symbols" data-toc-link="#symbols">Symbols</a></li><li><a href="#the-header" data-toc-link="#the-header">The header</a></li><li><a href="#constants-strings-and-symbol-resolution" data-toc-link="#constants-strings-and-symbol-resolution">Constants, strings, and symbol resolution</a></li><li><a href="#validate-compiler-output" data-toc-link="#validate-compiler-output">Validate compiler output</a></li><li><a href="#checking-sst-files" data-toc-link="#checking-sst-files">Checking SST files</a></li><li><a href="#formatting-sst-files" data-toc-link="#formatting-sst-files">Formatting SST files</a></li><li><a href="#disassembling-programs" data-toc-link="#disassembling-programs">Disassembling programs</a></li> </ol> </details> </div> </main> <script>
         // Scroll-spy: mark the TOC link for the section currently in view.
         (() => {
           const links = Array.from(document.querySelectorAll(".page-toc [data-toc-link]"));
