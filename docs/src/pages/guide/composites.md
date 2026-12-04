@@ -58,7 +58,8 @@ instruction type, where `Machine` is your composite type, and
 `<Machine as HasInstructionSet>::Syntax` for its source form:
 
 ```rust
-use vihaco::{HasInstructionSet, composite};
+use vihaco::{HasInstructionSet, composite, field};
+use vihaco_stdlib::program::program::Halt;
 
 #[composite]
 struct Machine {
@@ -68,10 +69,13 @@ struct Machine {
 
 type Instruction = <Machine as HasInstructionSet>::Runtime;
 type SourceInstruction = <Machine as HasInstructionSet>::Syntax;
+
+let halt: Instruction = Machine::instruction_at::<field!(Machine::execution)>().build(Halt);
 ```
 
-Use those public associated types in your code so you don't have to rely on
-generated enum names or variants.
+`Machine::instruction_at` selects a direct or nested device. Pass a leaf value
+to `build` to construct the runtime instruction. The compiler checks that the
+device declares the leaf.
 
 In source, routes look like `field::nested_field::dialect::mnemonic`. Aliases
 add accepted spellings for a device without creating new instruction identities.

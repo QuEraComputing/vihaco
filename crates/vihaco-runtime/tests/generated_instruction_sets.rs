@@ -118,31 +118,21 @@ fn flat_payloads_and_generated_dispatch_keep_distinct_destinations() {
         },
         total: 0,
     };
+    let left = Machine::<u8>::instruction_at::<field!(Machine<u8>::left::cpu)>();
+    let right = Machine::<u8>::instruction_at::<field!(Machine<u8>::right::cpu)>();
     machine
-        .dispatch(
-            &__vihaco_MachineInstruction::V_left__cpu__arithmetic__Add(arithmetic::Add(2)),
-            &(),
-        )
+        .dispatch(&left.build(arithmetic::Add(2)), &())
         .unwrap();
     machine
-        .dispatch(
-            &__vihaco_MachineInstruction::V_right__cpu__arithmetic__Add(arithmetic::Add(3)),
-            &(),
-        )
+        .dispatch(&right.build(arithmetic::Add(3)), &())
         .unwrap();
     assert_eq!(machine.total, 32);
     machine
-        .dispatch(
-            &__vihaco_MachineInstruction::V_left__cpu__arithmetic__Halt(arithmetic::Halt),
-            &(),
-        )
+        .dispatch(&left.build(arithmetic::Halt), &())
         .unwrap();
     assert_eq!(machine.total, -1);
     machine
-        .dispatch(
-            &__vihaco_MachineInstruction::V_right__cpu__arithmetic__Halt(arithmetic::Halt),
-            &(),
-        )
+        .dispatch(&right.build(arithmetic::Halt), &())
         .unwrap();
     assert_eq!(machine.total, -2);
     assert_eq!(
@@ -157,8 +147,14 @@ fn flat_payloads_and_generated_dispatch_keep_distinct_destinations() {
         std::any::TypeId::of::<<__vihaco_inventory_Machine::Provider as RouteAt<0>>::Field>(),
         std::any::TypeId::of::<field!(Machine<u8>::left::cpu)>()
     );
-    let _: <Machine<u16> as HasInstructionSet>::Runtime =
-        __vihaco_MachineInstruction::V_left__cpu__arithmetic__Add(arithmetic::Add(1));
+    fn left_add<T>(value: i64) -> <Machine<T> as HasInstructionSet>::Runtime {
+        Machine::<T>::instruction_at::<field!(Machine<T>::left::cpu)>()
+            .build(arithmetic::Add(value))
+    }
+    assert_eq!(
+        left_add::<u16>(1),
+        __vihaco_MachineInstruction::V_left__cpu__arithmetic__Add(arithmetic::Add(1))
+    );
 }
 
 #[test]

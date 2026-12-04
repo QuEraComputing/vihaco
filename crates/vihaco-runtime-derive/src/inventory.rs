@@ -724,6 +724,19 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
         )
     };
     let inspection = inspection_impl(root, &runtime, entries, &variants, &types);
+    // A distinct inventory slot keeps constructor impls disjoint during
+    // coherence checking, including when leaf types resolve in another crate.
+    let constructors = fields.iter().zip(&types).zip(&variants).enumerate().map(
+        |(slot, ((field, ty), variant))| {
+            quote! {
+                impl #root::IntoInstruction<#runtime, #field, #root::__private::InstructionSlot<#slot>> for #ty {
+                    fn into_instruction(self) -> #runtime {
+                        #runtime::#variant(self)
+                    }
+                }
+            }
+        },
+    );
     let dispatch_body = if entries.is_empty() {
         quote!(match *instruction {})
     } else {
@@ -738,6 +751,7 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
             type Syntax = #syntax;
         }
         #inspection
+        #(#constructors)*
 
         #parser_impl
         #print_impl

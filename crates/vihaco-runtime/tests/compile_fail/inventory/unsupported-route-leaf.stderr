@@ -1,0 +1,24 @@
+error[E0277]: the trait bound `Halt: IntoInstruction<__vihaco_MachineInstruction, empty, _>` is not satisfied
+  --> tests/compile_fail/inventory/unsupported-route-leaf.rs:38:71
+   |
+38 |     let _ = Machine::instruction_at::<field!(Machine::empty)>().build(control::Halt);
+   |                                                                 ----- ^^^^^^^^^^^^^ unsatisfied trait bound
+   |                                                                 |
+   |                                                                 required by a bound introduced by this call
+   |
+help: the trait `IntoInstruction<__vihaco_MachineInstruction, empty, _>` is not implemented for `Halt`
+  --> tests/compile_fail/inventory/unsupported-route-leaf.rs:9:5
+   |
+ 9 |     pub struct Halt;
+   |     ^^^^^^^^^^^^^^^
+help: the trait `IntoInstruction<__vihaco_MachineInstruction, cpu, vihaco_runtime::__private::InstructionSlot<0>>` is implemented for `<__vihaco_inventory_Machine::Provider as vihaco_runtime::__private::LeafAt<0>>::Instruction`
+  --> tests/compile_fail/inventory/unsupported-route-leaf.rs:29:1
+   |
+29 | #[composite]
+   | ^^^^^^^^^^^^
+note: required by a bound in `InstructionBuilder::<Runtime, Route>::build`
+  --> src/generated.rs
+   |
+   |     pub fn build<Slot>(&self, leaf: impl IntoInstruction<Runtime, Route, Slot>) -> Runtime {
+   |                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `InstructionBuilder::<Runtime, Route>::build`
+   = note: this error originates in the macro `::vihaco_runtime::__private::__inventory_collect` (in Nightly builds, run with -Z macro-backtrace for more info)

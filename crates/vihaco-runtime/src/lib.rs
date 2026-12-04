@@ -102,7 +102,8 @@ pub use vihaco_parser::trivia;
 pub use vihaco_parser::{Parse, Print, SurfaceInstruction};
 
 pub use generated::{
-    Component, Composite, CompositeMetadata, HasInstructionSet, expect_exactly_one_effect,
+    Component, Composite, CompositeMetadata, HasInstructionSet, InstructionBuilder,
+    IntoInstruction, expect_exactly_one_effect,
 };
 
 pub use marker::Message;
