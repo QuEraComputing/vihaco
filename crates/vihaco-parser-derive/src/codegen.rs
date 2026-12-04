@@ -818,15 +818,16 @@ impl<'p> ValidatedPatternInfo<'p> {
             PatternTarget::Variant { ident } => quote! { Self::#ident },
             PatternTarget::Struct { ident } => quote! { #ident },
         };
-        // Printer arms match `&Self`, so a struct is spelled `Self`; emitters
-        // may retarget the impl's self type to a phase-specific instantiation.
+        // Structs with fields use `Self` in printer arms because an emitter may
+        // retarget the impl to a phase-specific instantiation. A unit struct
+        // has no phase-specific operands and can use its constructor directly.
         let print_constructor = match &self.target {
             PatternTarget::Variant { ident } => quote! { Self::#ident },
             PatternTarget::Struct { .. } => quote! { Self },
         };
 
         let print_pattern = match self.constructor {
-            ConstructorType::Unit => quote! { #print_constructor },
+            ConstructorType::Unit => constructor.clone(),
             ConstructorType::Named => {
                 let fields = constructor_fields.iter().map(|(_, name, binding)| {
                     let name = name
