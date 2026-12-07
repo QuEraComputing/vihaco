@@ -29,6 +29,10 @@ Recipes provide reusable logic; they do not automatically implement
 device. The builder takes <code>&#x26;mut self</code> because it may consume operands. Its job
 ends when the message is ready: your step still needs to execute the operation
 and handle the result. Implementing a builder doesn’t create that step.</p>
+<p>For message preparation that can suspend, use <code>AsyncReusableMessageRecipe</code>
+for reusable behavior or <code>AsyncBuildMessage</code> for composite policy. Both
+hooks return owned futures, so the caller can release the machine and
+instruction borrows while the message is pending.</p>
 <h2 id="custom-messages">Custom messages</h2>
 <p>When preparation needs something specific to your application, give it a distinct
 message type. This builder combines a prefix from a generic composite with text

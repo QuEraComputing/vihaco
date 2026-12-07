@@ -14,9 +14,8 @@ Every device needs an explicit u8 code, unique within its parent. Ordinary
 state is excluded from parent instruction sets.
 Select a file section by name, construct an image, and pair it with the
 machine using <code>vihaco_stdlib::Loadable</code>.
-<code>Field::get</code> and <code>Field::get_mut</code> borrow eligible devices through direct or
-nested field routes, including devices that contain borrowed data.
-The generated marker at each segment follows that field’s Rust visibility.
+<code>Field::get</code> and <code>Field::get_mut</code> borrow named fields through direct or
+nested field routes. Generated markers follow each field’s visibility.
 Named generic children are supported; bare type parameters and associated
 child types cannot supply an inferred inventory companion. Renamed child
 imports/type aliases require matching <code>__vihaco_inventory_Name</code> and field

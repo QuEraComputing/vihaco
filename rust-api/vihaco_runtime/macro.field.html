@@ -7,7 +7,10 @@ every instantiation, and the macro accepts only declaration and field names.
 Nested routes compose nominal markers. <code>Field</code> checks that a machine type
 supports the route and exposes the final child. <code>Field::SOURCE</code> describes
 the final field and its aliases.
-Ordinary state and source aliases are not field targets.</p>
+Use Rust field names for both devices and ordinary state. A nested route
+can traverse device fields. Use <a href="struct.FieldPath.html" title="struct vihaco_runtime::FieldPath"><code>FieldPath</code></a> to compose a route through
+an intermediate field that holds ordinary state. Each segment must be
+visible to the caller.</p>
 <p>Child namespaces follow their authored type paths. Alternate type spellings
 need matching companion namespace reexports. Inventory generation requires
 a named child declaration; it cannot infer bare generic or associated children.</p>

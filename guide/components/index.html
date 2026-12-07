@@ -77,6 +77,9 @@ For each instruction, you choose the associated types in <code>Execute&#x3C;I></
 <p>Execution borrows the instruction and takes the message by value. This counter
 uses <code>NoMessage</code> because the instruction already contains everything it needs.
 Construct it with <code>NoMessage::new()</code>; it is a different type from <code>()</code>.</p>
+<p>A component can provide <code>Execute</code>, <code>AsyncExecute</code>, or both for each declared
+instruction. <code>AsyncExecute</code> returns a future that can borrow the component
+and the instruction. The caller selects the execution mode.</p>
 <h2 id="choose-the-component-boundary">Choose the component boundary</h2>
 <p>Keep the device’s state and operation behavior in the component. Let the
 composite decide where operands come from and where results go. Then you can

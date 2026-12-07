@@ -32,14 +32,18 @@ access and connect operand storage.</p>
 <p>To give a device another accepted source spelling, use an alias such as
 <code>#[device(1, alias = "alu")]</code>. Field routes still use the Rust field name.
 The device’s code, name, and aliases each have their own job.</p>
-<h2 id="route-to-direct-or-nested-devices">Route to direct or nested devices</h2>
-<p><code>field!(Machine::execution)</code> names a direct route as a type. You can keep going
-through a nested composite with a route such as
-<code>field!(Machine::controller::calculator)</code>. For a generic <code>Machine&#x3C;B></code>, use
-<code>field!(Machine::execution)</code> with the same declaration name for every <code>B</code>.
-Generated <code>Field&#x3C;F></code> implementations check the route against the machine type,
-describe the final child, and let you borrow it with <code>get</code> or <code>get_mut</code>.
-Each segment follows the original field’s Rust visibility.</p>
+<h2 id="access-direct-or-nested-fields">Access direct or nested fields</h2>
+<p><code>field!(Machine::execution)</code> names a field as a type. You can keep going
+through a device field with a route such as
+<code>field!(Machine::controller::calculator)</code>. Generated <code>Field&#x3C;F></code> implementations
+give the final child type and let you borrow it with <code>get</code> or <code>get_mut</code>. Both
+ordinary state and devices can be destinations, and each segment follows
+the original field’s Rust visibility. For a generic <code>Machine&#x3C;B></code>, use the same
+declaration name in <code>field!(Machine::execution)</code> for every <code>B</code>.</p>
+<p>Use <code>FieldPath&#x3C;field!(Machine::state), field!(State::counter)></code> to project
+<code>counter</code> through an ordinary field <code>state</code> of type <code>State</code>. An ordinary
+intermediate field only grants access to its state. It contributes no
+instructions to the parent.</p>
 <p>Two fields can hold the same component type. They are separate destinations,
 and you can give them different step behavior. Nested composites contribute
 their devices’ full declared capabilities to the enclosing instruction set.</p>
@@ -112,7 +116,7 @@ starting point.</p>
 <code>vihaco_stdlib::ExecutionState</code> or <code>vihaco_cpu::CPU</code>. A facade may reexport the
 type without its companion namespaces. You can still use the facade’s type name
 in ordinary bounds and method calls.</p>
-<p>Next, follow <a href="/vihaco/guide/execution">one instruction through execution</a>.</p> </article>  <nav class="section-pager" aria-label="Section navigation"> <a class="section-pager-link section-pager-prev" href="/vihaco/guide/stack" rel="prev"> <span class="section-pager-dir">← Previous</span> <span class="section-pager-label">Stack inputs and outputs</span> </a> <a class="section-pager-link section-pager-next" href="/vihaco/guide/execution" rel="next"> <span class="section-pager-dir">Next →</span> <span class="section-pager-label">Executing one instruction</span> </a> </nav> </div> <details class="page-toc page-toc--right side-nav" aria-label="On this page"> <summary class="page-toc-label">On this page</summary> <ol> <li><a href="#declare-the-devices" data-toc-link="#declare-the-devices">Declare the devices</a></li><li><a href="#route-to-direct-or-nested-devices" data-toc-link="#route-to-direct-or-nested-devices">Route to direct or nested devices</a></li><li><a href="#generated-instruction-sets-and-dispatch" data-toc-link="#generated-instruction-sets-and-dispatch">Generated instruction sets and dispatch</a></li><li><a href="#nested-composites-reuse-their-steps" data-toc-link="#nested-composites-reuse-their-steps">Nested composites reuse their steps</a></li> </ol> </details> </div> </main> <script>
+<p>Next, follow <a href="/vihaco/guide/execution">one instruction through execution</a>.</p> </article>  <nav class="section-pager" aria-label="Section navigation"> <a class="section-pager-link section-pager-prev" href="/vihaco/guide/stack" rel="prev"> <span class="section-pager-dir">← Previous</span> <span class="section-pager-label">Stack inputs and outputs</span> </a> <a class="section-pager-link section-pager-next" href="/vihaco/guide/execution" rel="next"> <span class="section-pager-dir">Next →</span> <span class="section-pager-label">Executing one instruction</span> </a> </nav> </div> <details class="page-toc page-toc--right side-nav" aria-label="On this page"> <summary class="page-toc-label">On this page</summary> <ol> <li><a href="#declare-the-devices" data-toc-link="#declare-the-devices">Declare the devices</a></li><li><a href="#access-direct-or-nested-fields" data-toc-link="#access-direct-or-nested-fields">Access direct or nested fields</a></li><li><a href="#generated-instruction-sets-and-dispatch" data-toc-link="#generated-instruction-sets-and-dispatch">Generated instruction sets and dispatch</a></li><li><a href="#nested-composites-reuse-their-steps" data-toc-link="#nested-composites-reuse-their-steps">Nested composites reuse their steps</a></li> </ol> </details> </div> </main> <script>
         // Scroll-spy: mark the TOC link for the section currently in view.
         (() => {
           const links = Array.from(document.querySelectorAll(".page-toc [data-toc-link]"));
