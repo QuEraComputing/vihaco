@@ -10,7 +10,7 @@
 //! __inventory_collect! {
 //!     resume {
 //!         target [composite; ::vihaco; struct Machine<T> where T: Clone;]
-//!         requests [(child_macro; Provider; [(cpu ["cpu"])] [Field] [7])]
+//!         requests [(child_macro; Provider; [(cpu ["cpu"])] [7])]
 //!         entries []
 //!     }
 //!     [([] arithmetic Add 0 [])]
@@ -26,11 +26,11 @@
 //! it emits the inventory associations and, for composites, the flat enums and
 //! dispatch implementation. `start` uses the same three sections without a response.
 //!
-//! Request rows are `(enumerator; provider; [segments] [field] [codes])`.
+//! Request rows are `(enumerator; provider; [segments] [codes])`.
 //! Response rows are `([segments] dialect leaf slot [codes])`; a segment is
 //! `(identifier [source_names])`. Collected entries pair a response row with its
-//! resolved instruction projection and optional field route. Slots select
-//! `LeafAt`/`RouteAt` associations; producers never transport leaf type spellings.
+//! resolved instruction projection. Slots select
+//! `LeafAt` associations; producers never transport leaf type spellings.
 
 use proc_macro2::{Span, TokenStream};
 use quote::{ToTokens, format_ident, quote};
@@ -83,7 +83,6 @@ pub(crate) struct Request {
     pub callback: Path,
     pub provider: Type,
     pub prefix: Vec<Segment>,
-    pub field: Option<Type>,
     pub codes: Vec<LitInt>,
 }
 
@@ -102,13 +101,6 @@ impl Parse for Request {
         while !prefix.is_empty() {
             segments.push(prefix.parse()?);
         }
-        let field;
-        bracketed!(field in body);
-        let field = if field.is_empty() {
-            None
-        } else {
-            Some(field.parse()?)
-        };
         let codes;
         bracketed!(codes in body);
         let codes = codes
@@ -119,7 +111,6 @@ impl Parse for Request {
             callback,
             provider,
             prefix: segments,
-            field,
             codes,
         })
     }
@@ -132,10 +123,9 @@ impl ToTokens for Request {
             callback,
             provider,
             prefix,
-            field,
             codes,
         } = self;
-        tokens.extend(quote!((#callback; #provider; [#(#prefix)*] [#field] [#(#codes),*])));
+        tokens.extend(quote!((#callback; #provider; [#(#prefix)*] [#(#codes),*])));
     }
 }
 
@@ -180,27 +170,22 @@ impl Parse for Record {
 struct Entry {
     record: Record,
     instruction: Type,
-    field: Option<Type>,
+    provider: Type,
 }
 
 impl Parse for Entry {
-    /// Read a collected record with its resolved instruction type and field route.
+    /// Read a collected record with its resolved instruction type.
     fn parse(input: ParseStream) -> Result<Self> {
         let body;
         parenthesized!(body in input);
         let record = body.parse()?;
         let instruction = body.parse()?;
-        let field;
-        bracketed!(field in body);
-        let field = if field.is_empty() {
-            None
-        } else {
-            Some(field.parse()?)
-        };
+        let provider;
+        bracketed!(provider in body);
         Ok(Self {
             record,
             instruction,
-            field,
+            provider: provider.parse()?,
         })
     }
 }
@@ -221,14 +206,14 @@ impl ToTokens for Record {
 }
 
 impl ToTokens for Entry {
-    /// Carry a resolved leaf and destination through subsequent child queries.
+    /// Carry a resolved leaf through subsequent child queries.
     fn to_tokens(&self, tokens: &mut TokenStream) {
         let Self {
             record,
             instruction,
-            field,
+            provider,
         } = self;
-        tokens.extend(quote!((#record #instruction [#field])));
+        tokens.extend(quote!((#record #instruction [#provider])));
     }
 }
 
@@ -388,18 +373,6 @@ pub(crate) fn collect(input: TokenStream) -> Result<TokenStream> {
             let slot = LitInt::new(&record.slot.to_string(), record.leaf.span());
             let instruction =
                 syn::parse_quote!(<#provider as #root::__private::LeafAt<#slot>>::Instruction);
-            let child_route: Option<Type> = if record.segments.is_empty() {
-                None
-            } else {
-                Some(syn::parse_quote!(<#provider as #root::__private::RouteAt<#slot>>::Field))
-            };
-            let field = match (&current.field, child_route) {
-                (Some(head), Some(tail)) => {
-                    Some(syn::parse_quote!(#root::__private::FieldPath<#head, #tail>))
-                }
-                (Some(head), None) => Some(head.clone()),
-                (None, tail) => tail,
-            };
             record.segments = current
                 .prefix
                 .iter()
@@ -410,7 +383,7 @@ pub(crate) fn collect(input: TokenStream) -> Result<TokenStream> {
             collection.entries.push(Entry {
                 record,
                 instruction,
-                field,
+                provider: provider.clone(),
             });
         }
     } else if mode != "start" {
@@ -488,7 +461,7 @@ pub(crate) fn runtime_ident(composite: &Ident) -> Ident {
     )
 }
 
-/// Publish collected leaf and route associations and generate composite instruction machinery.
+/// Publish collected leaf associations and generate composite instruction machinery.
 fn emit(collection: Collection) -> Result<TokenStream> {
     let Collection {
         target: Target { kind, root, item },
@@ -518,17 +491,11 @@ fn emit(collection: Collection) -> Result<TokenStream> {
         let instruction = &entry.instruction;
         let codes = &entry.record.codes;
         let slot = LitInt::new(&slot.to_string(), entry.record.leaf.span());
-        let route = entry.field.as_ref().map(|field| {
-            quote! {
-                impl #root::__private::RouteAt<#slot> for #provider { type Field = #field; }
-            }
-        });
         quote! {
             impl #root::__private::LeafAt<#slot> for #provider {
                 type Instruction = #instruction;
                 const DEVICE_CODES: &'static [u8] = &[#(#codes),*];
             }
-            #route
         }
     });
     let aggregate = if kind == "composite" {
@@ -566,46 +533,65 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
     let phase_parameter = fresh_aggregate_ident("__VihacoPhase", authored.clone());
     let context_parameter = fresh_aggregate_ident("__VihacoLoader", authored);
     let execution_context = fresh_aggregate_ident("__VihacoExecutionContext", quote!(#root #item));
-    let mut dispatch_generics = item.generics.clone();
-    dispatch_generics
+    let mut leaf_generics = item.generics.clone();
+    leaf_generics
         .params
         .push(syn::parse_quote!(#execution_context: ?Sized));
-    // Use the same nominal route spelling for every instruction at one field.
-    // Distinct per-leaf RouteAt projections can hide their equal child types
-    // from Rust's solver when combined with context-dependent Step bounds.
     let field_module = crate::field::module_ident(name);
-    let fields = entries
-        .iter()
-        .map(|entry| {
-            let mut namespace = quote!(#field_module);
-            let mut markers = Vec::new();
-            for segment in &entry.record.segments {
-                let field = &segment.name;
-                markers.push(quote!(#namespace::__markers::#field));
-                namespace = quote!(#namespace::__children::#field);
-            }
-            let mut route = markers.pop().expect("composite destination");
-            while let Some(head) = markers.pop() {
-                route = quote!(#root::__private::FieldPath<#head, #route>);
-            }
-            route
-        })
-        .collect::<Vec<_>>();
-    for (field, ty) in fields.iter().zip(&types) {
+    let mut dispatch_generics = leaf_generics.clone();
+    let mut arms = Vec::new();
+    let mut leaf_dispatch_impls = Vec::new();
+    for (slot, ((entry, variant), ty)) in entries.iter().zip(&variants).zip(&types).enumerate() {
+        let field = &entry.record.segments[0].name;
+        let field = quote!(#field_module::__markers::#field);
+        let (bounds, body) = if entry.record.segments.len() > 1 {
+            let child_slot = LitInt::new(&entry.record.slot.to_string(), entry.record.leaf.span());
+            let child = quote!(<Self as #root::Field<#field>>::Child);
+            let dispatch_leaf =
+                quote!(#root::__private::DispatchLeaf<#child_slot, #ty, #execution_context>);
+            (
+                vec![syn::parse_quote!(#child: #dispatch_leaf)],
+                quote! {
+                    <#child as #dispatch_leaf>::dispatch_leaf(
+                        <Self as #root::Field<#field>>::get_mut(self), instruction, context
+                    )
+                },
+            )
+        } else {
+            (
+                vec![
+                    syn::parse_quote!(Self: #root::Step<#field, #ty, #execution_context>),
+                    syn::parse_quote!(<Self as #root::Field<#field>>::Child: #root::Execute<#ty>),
+                ],
+                quote!(<Self as #root::Step<#field, #ty, #execution_context>>::step(self, instruction, context)),
+            )
+        };
+        let bounds: Vec<syn::WherePredicate> = bounds;
         dispatch_generics
             .make_where_clause()
             .predicates
-            .push(syn::parse_quote!(Self: #root::Step<#field, #ty, #execution_context>));
-        dispatch_generics
-            .make_where_clause()
-            .predicates
-            .push(syn::parse_quote!(<Self as #root::Field<#field>>::Child: #root::Execute<#ty>));
+            .extend(bounds.iter().cloned());
+        arms.push(quote!(#runtime::#variant(instruction) => #body));
+
+        // A parent delegating this field passes the borrowed leaf directly.
+        // The private route type stays within this composition's module.
+        let mut generics = leaf_generics.clone();
+        generics.make_where_clause().predicates.extend(bounds);
+        let (impl_generics, _, where_clause) = generics.split_for_impl();
+        leaf_dispatch_impls.push(quote! {
+            impl #impl_generics #root::__private::DispatchLeaf<#slot, #ty, #execution_context>
+                for #name #type_generics #where_clause
+            {
+                #[inline]
+                fn dispatch_leaf(
+                    &mut self, instruction: &#ty, context: &#execution_context,
+                ) -> #root::eyre::Result<()> {
+                    #body
+                }
+            }
+        });
     }
     let (dispatch_impl_generics, _, dispatch_where_clause) = dispatch_generics.split_for_impl();
-    let mut arms = Vec::new();
-    for ((field, variant), ty) in fields.iter().zip(&variants).zip(&types) {
-        arms.push(quote!(#runtime::#variant(instruction) => <Self as #root::Step<#field, #ty, #execution_context>>::step(self, instruction, context)));
-    }
     let members: Vec<_> = (0..entries.len())
         .map(|i| format_ident!("Instruction{i}"))
         .collect();
@@ -739,10 +725,26 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
     let inspection = inspection_impl(root, &runtime, entries, &variants, &types);
     // A distinct inventory slot keeps constructor impls disjoint during
     // coherence checking, including when leaf types resolve in another crate.
-    let constructors = fields.iter().zip(&types).zip(&variants).enumerate().map(
-        |(slot, ((field, ty), variant))| {
+    let constructors = entries.iter().zip(&types).zip(&variants).enumerate().map(
+        |(slot, ((entry, ty), variant))| {
+            let field = &entry.record.segments[0].name;
+            let head = quote!(#field_module::__markers::#field);
+            let (generics, route, bounds) = if entry.record.segments.len() > 1 {
+                let child_provider = &entry.provider;
+                let child_slot = entry.record.slot;
+                let tail = fresh_aggregate_ident("__VihacoRouteTail", quote!(#root #item #ty));
+                (
+                    quote!(<#tail>),
+                    quote!(#root::__private::FieldPath<#head, #tail>),
+                    quote!(where #child_provider: #root::__private::RouteMatches<#child_slot, #tail>),
+                )
+            } else {
+                (TokenStream::new(), head, TokenStream::new())
+            };
             quote! {
-                impl #root::IntoInstruction<#runtime, #field, #root::__private::InstructionSlot<#slot>> for #ty {
+                impl #generics #root::__private::RouteMatches<#slot, #route> for #provider::Provider #bounds {}
+
+                impl #generics #root::IntoInstruction<#runtime, #route, #root::__private::InstructionSlot<#slot>> for #ty #bounds {
                     fn into_instruction(self) -> #runtime {
                         #runtime::#variant(self)
                     }
@@ -765,6 +767,7 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
         }
         #inspection
         #(#constructors)*
+        #(#leaf_dispatch_impls)*
 
         #parser_impl
         #print_impl
@@ -870,7 +873,7 @@ mod tests {
                 codes: vec![],
             },
             instruction: syn::parse_quote!(arithmetic::Add),
-            field: Some(syn::parse_quote!(CpuField)),
+            provider: syn::parse_quote!(CpuProvider),
         };
         let output: syn::File = syn::parse2(aggregate(&root, &item, &[entry]).unwrap()).unwrap();
         let implementation = output
@@ -924,6 +927,13 @@ mod tests {
         assert!(
             matches!(&predicate.bounds[0], syn::TypeParamBound::Trait(bound) if bound.path.is_ident("Default"))
         );
+        let syn::WherePredicate::Type(step) = &predicates[1] else {
+            panic!("generated step predicate")
+        };
+        assert!(matches!(&step.bounded_ty, Type::Path(ty) if ty.path.is_ident("Self")));
+        assert_eq!(step.bounds.len(), 1);
+        assert!(matches!(&step.bounds[0], syn::TypeParamBound::Trait(bound)
+                if bound.path.segments.last().is_some_and(|segment| segment.ident == "Step")));
     }
 
     #[test]

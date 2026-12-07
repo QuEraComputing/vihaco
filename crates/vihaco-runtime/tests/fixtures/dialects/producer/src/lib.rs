@@ -40,7 +40,7 @@ impl<I> rt::Execute<I> for Cpu {
 pub struct Machine {
     #[allow(dead_code)]
     #[device(42, alias = "host")]
-    cpu: Cpu,
+    pub cpu: Cpu,
 }
 
 mod pattern_machine {
@@ -74,4 +74,43 @@ impl rt::Execute<PrivateStop> for PrivateDevice {
 impl<I> rt::Step<rt::field!(Machine::cpu), I> for Machine
 where Cpu: rt::Execute<I, Message = (), Error = std::convert::Infallible> {
     fn step(&mut self, instruction: &I, _: &()) -> rt::eyre::Result<()> { rt::Execute::execute(&mut self.cpu, instruction, ())?; Ok(()) }
+}
+
+#[rt::composite]
+pub struct Encapsulated {
+    #[device(5, alias = "host")]
+    first: Cpu,
+    #[device(6)]
+    second: Cpu,
+    hits: Vec<i64>,
+}
+
+impl Encapsulated {
+    pub fn new() -> Self {
+        Self { first: Cpu, second: Cpu, hits: Vec::new() }
+    }
+
+    pub fn hits(&self) -> &[i64] { &self.hits }
+}
+
+impl Default for Encapsulated {
+    fn default() -> Self { Self::new() }
+}
+
+impl<I> rt::Step<rt::field!(Encapsulated::first), I, i64> for Encapsulated
+where Cpu: rt::Execute<I, Message = (), Error = std::convert::Infallible> {
+    fn step(&mut self, instruction: &I, context: &i64) -> rt::eyre::Result<()> {
+        rt::Execute::execute(&mut self.first, instruction, ())?;
+        self.hits.push(*context);
+        Ok(())
+    }
+}
+
+impl<I> rt::Step<rt::field!(Encapsulated::second), I, i64> for Encapsulated
+where Cpu: rt::Execute<I, Message = (), Error = std::convert::Infallible> {
+    fn step(&mut self, instruction: &I, context: &i64) -> rt::eyre::Result<()> {
+        rt::Execute::execute(&mut self.second, instruction, ())?;
+        self.hits.push(-*context);
+        Ok(())
+    }
 }
