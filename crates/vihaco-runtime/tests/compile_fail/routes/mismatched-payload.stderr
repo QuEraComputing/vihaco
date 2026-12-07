@@ -1,0 +1,29 @@
+error[E0277]: the trait bound `support::Sink: Apply<(u16, u8)>` is not satisfied
+  --> tests/compile_fail/routes/mismatched-payload.rs:13:10
+   |
+13 |         .finish::<Machine, str>();
+   |          ^^^^^^ unsatisfied trait bound
+   |
+help: the trait `Apply<(u16, u8)>` is not implemented for `support::Sink`
+  --> tests/compile_fail/routes/../../support/routes.rs
+   |
+   | pub struct Sink;
+   | ^^^^^^^^^^^^^^^
+help: `support::Sink` implements trait `Apply<E>`
+  --> tests/compile_fail/routes/../../support/routes.rs
+   |
+   |         $(impl Apply<$payload> for Sink {
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |           |
+   |           `Apply<()>`
+   |           `Apply<u16>`
+   |           `Apply<u32>`
+   |           `Apply<u8>`
+...
+   | consume!(u32, u16, u8, ());
+   | -------------------------- in this macro invocation
+   = note: required for `route::operations::ApplyAt<sink>` to implement `route::payload::Payload<Machine, Issue, str, (u16, u8)>`
+   = note: 2 redundant requirements hidden
+   = note: required for `route::builder::Sequence<route::builder::Sequence<route::builder::Sequence<route::builder::Node<route::operations::PrepareAt<cpu, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction>, route::annotations::Unannotated, route::builder::Node<route::operations::ExecuteAt<cpu>, route::annotations::Unannotated, route::builder::OneInstruction>>, route::annotations::Unannotated, route::builder::Node<route::operations::ApplyAt<relay>, route::annotations::Unannotated, route::builder::NoInstruction>>, route::annotations::Unannotated, route::builder::Node<route::operations::ApplyAt<sink>, route::annotations::Unannotated, route::builder::NoInstruction>>` to implement `route::payload::Payload<Machine, Issue, str, route::payload::Entry>`
+   = note: required for `StepBuilder<Issue, route::builder::Sequence<route::builder::Sequence<route::builder::Sequence<route::builder::Node<route::operations::PrepareAt<cpu, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction>, route::annotations::Unannotated, route::builder::Node<route::operations::ExecuteAt<cpu>, route::annotations::Unannotated, route::builder::OneInstruction, route::builder::EmitsFrom<cpu>>>, route::annotations::Unannotated, route::builder::Node<route::operations::ApplyAt<relay>, route::annotations::Unannotated, route::builder::NoInstruction, route::builder::EmitsFrom<relay>>>, route::annotations::Unannotated, route::builder::Node<route::operations::ApplyAt<sink>, route::annotations::Unannotated, route::builder::NoInstruction, route::builder::EmitsFrom<sink>>>, ((((), (), ()), (), ()), (), ())>` to implement `vihaco_runtime::route::RouteDeclaration<Issue, Machine, str>`
+   = note: this error originates in the macro `consume` (in Nightly builds, run with -Z macro-backtrace for more info)
