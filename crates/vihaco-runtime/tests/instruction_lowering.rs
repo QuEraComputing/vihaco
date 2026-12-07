@@ -74,11 +74,13 @@ impl<I> Execute<I> for Cpu {
 struct Child {
     #[device(1, alias = "host")]
     cpu: Cpu,
+    executed: usize,
 }
 
 impl<I> Step<field!(Child::cpu), I> for Child {
     fn step(&mut self, instruction: &I, _: &()) -> vihaco_runtime::eyre::Result<()> {
         self.cpu.execute(instruction, ())?;
+        self.executed += 1;
         Ok(())
     }
 }
@@ -90,14 +92,6 @@ struct Machine {
     #[device(3)]
     spare: Cpu,
     executed: usize,
-}
-
-impl<I> Step<field!(Machine::child::cpu), I> for Machine {
-    fn step(&mut self, instruction: &I, _: &()) -> vihaco_runtime::eyre::Result<()> {
-        self.child.cpu.execute(instruction, ())?;
-        self.executed += 1;
-        Ok(())
-    }
 }
 
 impl<I> Step<field!(Machine::spare), I> for Machine {
@@ -143,7 +137,10 @@ fn custom_context_lowers_aliased_and_nested_instructions() {
         ..Loader::default()
     };
     let mut machine = Machine {
-        child: Child { cpu: Cpu },
+        child: Child {
+            cpu: Cpu,
+            executed: 0,
+        },
         spare: Cpu,
         executed: 0,
     };
@@ -176,7 +173,7 @@ fn custom_context_lowers_aliased_and_nested_instructions() {
     for instruction in &code {
         machine.dispatch(instruction, &()).unwrap();
     }
-    assert_eq!(machine.executed, 22);
+    assert_eq!((machine.child.executed, machine.executed), (2, 20));
 }
 
 #[test]

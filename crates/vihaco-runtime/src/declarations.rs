@@ -34,6 +34,9 @@ pub trait LeafAt<const SLOT: usize> {
 /// Distinguishes generated leaf constructors during trait resolution.
 pub struct InstructionSlot<const SLOT: usize>;
 
+/// Checks a named route against an inventory slot without exposing its marker.
+pub trait RouteMatches<const SLOT: usize, Route> {}
+
 /// The nominal inventory producer associated with a declaration.
 pub trait HasInventory {
     type Provider;
@@ -41,9 +44,12 @@ pub trait HasInventory {
 
 pub fn require_inventory<C: HasInventory<Provider = P>, P>() {}
 
-/// Full destination marker for an entry in a composite inventory.
-pub trait RouteAt<const SLOT: usize> {
-    type Field;
+/// Dispatch a borrowed leaf through a child composite's own execution policy.
+///
+/// A slot selects a path in the child's inventory, including repeated leaf
+/// types at different destinations. This contract exposes no field borrow.
+pub trait DispatchLeaf<const SLOT: usize, I, Context: ?Sized> {
+    fn dispatch_leaf(&mut self, instruction: &I, context: &Context) -> eyre::Result<()>;
 }
 
 pub use crate::capability::{InstructionCapability, capabilities};

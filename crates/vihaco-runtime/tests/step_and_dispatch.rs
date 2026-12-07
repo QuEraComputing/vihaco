@@ -56,13 +56,6 @@ impl Step<field!(Machine::direct), arithmetic::Add> for Machine {
     }
 }
 
-impl Step<field!(Machine::controller::counter), arithmetic::Add> for Machine {
-    fn step(&mut self, instruction: &arithmetic::Add, _: &()) -> vihaco_runtime::eyre::Result<()> {
-        self.controller.counter.execute(instruction, ())?;
-        Ok(())
-    }
-}
-
 #[test]
 fn dispatch_selects_distinct_direct_and_nested_destinations() {
     fn dispatch<C: Dispatch>(composite: &mut C, instruction: C::Instruction) {
@@ -199,7 +192,6 @@ mod fallible {
 
     steps!(Child, field!(Child::device), device);
     steps!(Machine, field!(Machine::direct), direct);
-    steps!(Machine, field!(Machine::child::device), child.device);
 
     fn machine() -> Machine {
         Machine {

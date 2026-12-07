@@ -1,0 +1,67 @@
+error[E0405]: cannot find trait `RouteAt` in module `vihaco_runtime::__private`
+  --> tests/compile_fail/composites/private-inventory-projection.rs:63:39
+   |
+63 |         as vihaco_runtime::__private::RouteAt<0>>::Field;
+   |                                       ^^^^^^^ not found in `vihaco_runtime::__private`
+
+error[E0603]: module import `hidden` is private
+  --> tests/compile_fail/composites/private-inventory-projection.rs:80:48
+   |
+80 |         use __vihaco_fields_Outer::__children::hidden;
+   |                                                ^^^^^^ private module import
+   |
+note: the module import `hidden` is defined here...
+  --> tests/compile_fail/composites/private-inventory-projection.rs:55:9
+   |
+55 |         hidden: owner::Machine,
+   |         ^^^^^^^^^^^^^^^^^^^^^^
+note: ...and refers to the module `__vihaco_fields_Machine` which is defined here
+  --> tests/compile_fail/composites/private-inventory-projection.rs:26:5
+   |
+26 |     #[composite]
+   |     ^^^^^^^^^^^^ you could import this directly
+   = note: this error originates in the attribute macro `composite` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: import `hidden` directly
+   |
+80 -         use __vihaco_fields_Outer::__children::hidden;
+80 +         use owner::hidden;
+   |
+
+error[E0603]: struct `cpu` is private
+  --> tests/compile_fail/composites/private-inventory-projection.rs:69:47
+   |
+69 |     let _ = <Machine as Field<field!(Machine::cpu)>>::get_mut(machine);
+   |                                               ^^^ private struct
+   |
+note: the struct `cpu` is defined here
+  --> tests/compile_fail/composites/private-inventory-projection.rs:26:5
+   |
+26 |     #[composite]
+   |     ^^^^^^^^^^^^
+   = note: this error originates in the attribute macro `composite` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0603]: struct `restricted` is private
+  --> tests/compile_fail/composites/private-inventory-projection.rs:70:35
+   |
+70 |     let _: Option<field!(Machine::restricted)> = None;
+   |                                   ^^^^^^^^^^ private struct
+   |
+note: the struct `restricted` is defined here
+  --> tests/compile_fail/composites/private-inventory-projection.rs:26:5
+   |
+26 |     #[composite]
+   |     ^^^^^^^^^^^^
+   = note: this error originates in the attribute macro `composite` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0603]: struct `cpu` is private
+  --> tests/compile_fail/composites/private-inventory-projection.rs:74:52
+   |
+74 |     let _ = <Outer as Field<field!(Outer::wrapped::cpu)>>::get_mut(machine);
+   |                                                    ^^^ private struct
+   |
+note: the struct `cpu` is defined here
+  --> tests/compile_fail/composites/private-inventory-projection.rs:26:5
+   |
+26 |     #[composite]
+   |     ^^^^^^^^^^^^
+   = note: this error originates in the attribute macro `composite` (in Nightly builds, run with -Z macro-backtrace for more info)

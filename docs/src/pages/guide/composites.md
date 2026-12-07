@@ -42,6 +42,7 @@ through a nested composite with a route such as
 `field!(Machine::execution)` with the same declaration name for every `B`.
 Generated `Field<F>` implementations check the route against the machine type,
 describe the final child, and let you borrow it with `get` or `get_mut`.
+Each segment follows the original field’s Rust visibility.
 
 Two fields can hold the same component type. They are separate destinations,
 and you can give them different step behavior. Nested composites contribute
@@ -101,16 +102,18 @@ add accepted spellings for a device without creating new instruction identities.
 A component's separate executable association doesn't narrow the capabilities
 it contributes to its parent.
 
-For every included route and instruction, supply a `Step<F, I, Context>`.
-Once those steps are available, `#[composite]` provides `Dispatch<Context>`.
-Vihaco checks coverage when you use dispatch; declaring the struct alone doesn't
-check that you've supplied all its execution behavior.
+Supply a `Step<F, I, Context>` for every instruction on a direct component.
+Vihaco checks step coverage for the selected context when you use `Dispatch<Context>`.
 
-## The enclosing composite owns the policy
+## Nested composites reuse their steps
 
-When an outer composite dispatches to a nested device, it selects the outer
-composite's `Step`. If you want to reuse the inner composite's step behavior,
-delegate to it explicitly. Nesting the structs won't do that automatically.
+When a device field contains a child composite, the parent passes the borrowed
+instruction and execution context to that child's `Step`. This works for
+instructions on private devices because the child owns their step implementations.
+
+To run parent-specific behavior for a nested instruction, call the parent's
+authored `Step` for the nested field path explicitly. The target path must be
+visible to the parent.
 
 You also choose message preparation and effect handling, and construct images
 outside the dispatchable composite. A [Loadable](/guide/loadables) pairs an image
