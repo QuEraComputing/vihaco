@@ -35,8 +35,12 @@ hooks return owned futures, so the caller can release the machine and
 instruction borrows while the message is pending.</p>
 <h2 id="custom-messages">Custom messages</h2>
 <p>When preparation needs something specific to your application, give it a distinct
-message type. Here the builder reads a prefix from the composite:</p>
-<pre><code class="language-rust">use vihaco::{BuildMessage, Execute, component, composite, dialect, field};
+message type. This builder combines a prefix from a generic composite with text
+from the step context.</p>
+<pre><code class="language-rust">use vihaco::{
+    BuildMessage, Dispatch, Execute, Field, HasInstructionSet, Step,
+    component, composite, dialect, field,
+};
 
 #[dialect]
 mod display {
@@ -60,25 +64,45 @@ impl Execute&#x3C;display::Show> for Display {
 }
 
 #[composite]
-struct Machine {
+struct Machine&#x3C;P: AsRef&#x3C;str>> {
     #[device(1)]
     display: Display,
-    prefix: String,
+    prefix: P,
+    output: String,
 }
 
-impl BuildMessage&#x3C;field!(Machine::display), display::Show, (), Prefix> for Machine {
-    fn build_message(&#x26;mut self, _: &#x26;display::Show, _: &#x26;()) -> eyre::Result&#x3C;Prefix> {
-        Ok(Prefix(self.prefix.clone()))
+type DisplayRoute = field!(Machine::display);
+
+impl&#x3C;P: AsRef&#x3C;str>> BuildMessage&#x3C;DisplayRoute, display::Show, P, Prefix> for Machine&#x3C;P> {
+    fn build_message(&#x26;mut self, _: &#x26;display::Show, text: &#x26;P) -> eyre::Result&#x3C;Prefix> {
+        Ok(Prefix(format!("{}{}", self.prefix.as_ref(), text.as_ref())))
+    }
+}
+
+impl&#x3C;P: AsRef&#x3C;str>, I> Step&#x3C;DisplayRoute, I, P> for Machine&#x3C;P>
+where
+    Self: BuildMessage&#x3C;DisplayRoute, I, P>,
+    &#x3C;Self as Field&#x3C;DisplayRoute>>::Child: Execute&#x3C;I, Effect = String, Error = eyre::Report>,
+{
+    fn step(&#x26;mut self, instruction: &#x26;I, text: &#x26;P) -> eyre::Result&#x3C;()> {
+        let message = &#x3C;Self as BuildMessage&#x3C;DisplayRoute, I, P>>::build_message(
+            self, instruction, text,
+        )?;
+        self.output = &#x3C;Self as Field&#x3C;DisplayRoute>>::get_mut(self).execute(instruction, message)?;
+        Ok(())
     }
 }
 
 fn main() -> eyre::Result&#x3C;()> {
-    let mut machine = Machine { display: Display, prefix: "result: ".into() };
-    let message = machine.build_message(&#x26;display::Show, &#x26;())?;
-    assert_eq!(machine.display.execute(&#x26;display::Show, message)?, "result: ");
+    let mut machine = Machine { display: Display, prefix: "result: ", output: String::new() };
+    let instruction = Machine::&#x3C;&#x26;str>::instruction_at::&#x3C;DisplayRoute>().build(display::Show);
+    machine.dispatch(&#x26;instruction, &#x26;"ready")?;
+    assert_eq!(machine.output, "result: ready");
     Ok(())
 }
 </code></pre>
+<p><code>DisplayRoute</code> is shared across the generic machine’s instantiations. The step
+bounds <code>Field::Child</code> and uses <code>Field::get_mut</code> to execute through that route.</p>
 <p>Name <code>M</code> explicitly when separating generic builders for different message
 shapes, as this example does with <code>Prefix</code>. <code>M</code> must still match the child’s
 execution message; it can’t change the associated type. A custom builder can
