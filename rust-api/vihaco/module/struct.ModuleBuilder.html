@@ -25,7 +25,7 @@ intern strings. Resolvers run once in instruction order.</p>
     extra: Info,
 ) -&gt; <a class="enum" href="https://doc.rust-lang.org/1.99.0/core/result/enum.Result.html" title="enum core::result::Result">Result</a>&lt;<a class="struct" href="struct.LocalModule.html" title="struct vihaco::module::LocalModule">LocalModule</a>&lt;I, V, Ty, Info&gt;, <a class="struct" href="https://docs.rs/eyre/0.6.12/eyre/struct.Report.html" title="struct eyre::Report">Report</a>&gt;<div class="where">where
     V: <a class="trait" href="trait.ConstantValue.html" title="trait vihaco::module::ConstantValue">ConstantValue</a>,
-    Ty: <a class="trait" href="https://doc.rust-lang.org/1.99.0/core/clone/trait.Clone.html" title="trait core::clone::Clone">Clone</a>,</div></h4></section></summary><div class="docblock"><p>Resolve deferred instructions and assemble the module with <code>extra</code> metadata.</p>
+    Ty: <a class="trait" href="https://doc.rust-lang.org/1.99.0/core/clone/trait.Clone.html" title="trait core::clone::Clone">Clone</a> + <a class="trait" href="trait.StructTypeRef.html" title="trait vihaco::module::StructTypeRef">StructTypeRef</a>,</div></h4></section></summary><div class="docblock"><p>Resolve deferred instructions and assemble the module with <code>extra</code> metadata.</p>
 <h5 id="errors-1"><a class="doc-anchor" href="#errors-1">§</a>Errors</h5>
 <p>Returns an error for invalid declarations, symbols or metadata
 references, or for an instruction that fails to resolve.</p>
