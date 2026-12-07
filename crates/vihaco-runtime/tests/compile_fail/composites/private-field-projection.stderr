@@ -1,0 +1,38 @@
+error[E0603]: struct `secret` is private
+  --> tests/compile_fail/composites/private-field-projection.rs:18:47
+   |
+18 |     let _ = <Machine as Field<field!(Machine::secret)>>::get_mut(machine);
+   |                                               ^^^^^^ private struct
+   |
+note: the struct `secret` is defined here
+  --> tests/compile_fail/composites/private-field-projection.rs:7:5
+   |
+ 7 |     #[vihaco_runtime::composite]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: this error originates in the attribute macro `vihaco_runtime::composite` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0603]: struct `local` is private
+  --> tests/compile_fail/composites/private-field-projection.rs:19:55
+   |
+19 |     let _: Option<__vihaco_fields_Machine::__markers::local> = None;
+   |                                                       ^^^^^ private struct
+   |
+note: the struct `local` is defined here
+  --> tests/compile_fail/composites/private-field-projection.rs:7:5
+   |
+ 7 |     #[vihaco_runtime::composite]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: this error originates in the attribute macro `vihaco_runtime::composite` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0603]: struct `restricted` is private
+  --> tests/compile_fail/composites/private-field-projection.rs:20:35
+   |
+20 |     let _: Option<field!(Machine::restricted)> = None;
+   |                                   ^^^^^^^^^^ private struct
+   |
+note: the struct `restricted` is defined here
+  --> tests/compile_fail/composites/private-field-projection.rs:7:5
+   |
+ 7 |     #[vihaco_runtime::composite]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: this error originates in the attribute macro `vihaco_runtime::composite` (in Nightly builds, run with -Z macro-backtrace for more info)

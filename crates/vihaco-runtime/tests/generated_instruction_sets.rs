@@ -7,8 +7,8 @@
 use vihaco_runtime::__private::LeafAt;
 use vihaco_runtime::chumsky::Parser;
 use vihaco_runtime::{
-    Dispatch, Execute, HasInstructionSet, Parse, Step, component, composite, dialect, field,
-    instruction_pat,
+    Dispatch, Execute, Field, FieldPath, HasInstructionSet, Parse, Step, component, composite,
+    dialect, field, instruction_pat,
 };
 
 #[dialect]
@@ -191,6 +191,43 @@ fn routed_patterns_match_exhaustively_and_borrow_the_leaf() {
     assert_eq!(
         classify::<u8>(&right.build(arithmetic::Halt)),
         (false, None)
+    );
+}
+
+#[test]
+fn an_ordinary_intermediate_field_projects_without_lifting_its_inventory() {
+    type State = field!(Machine::excluded);
+    type Child = FieldPath<State, field!(Inner::cpu)>;
+    let mut machine = Machine {
+        left: Inner {
+            cpu: Cpu(1),
+            image: Image,
+            total: 0,
+        },
+        right: Inner {
+            cpu: Cpu(2),
+            image: Image,
+            total: 0,
+        },
+        excluded: Inner {
+            cpu: Cpu(3),
+            image: Image,
+            total: 0,
+        },
+        total: 0,
+    };
+
+    assert_eq!(<Machine<u8> as Field<State>>::SOURCE, ["excluded"]);
+    assert_eq!(
+        <Machine<u8> as Field<Child>>::SOURCE,
+        ["cpu", "core", "core-v2"]
+    );
+    <Machine<u8> as Field<Child>>::get_mut(&mut machine).0 += 4;
+    assert_eq!(<Machine<u8> as Field<Child>>::get(&machine).0, 7);
+    assert!(
+        <Machine<u8> as HasInstructionSet>::Runtime::parser()
+            .parse("excluded::cpu::arithmetic::add 1")
+            .has_errors()
     );
 }
 

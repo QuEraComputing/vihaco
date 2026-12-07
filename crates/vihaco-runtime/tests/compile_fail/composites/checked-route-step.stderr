@@ -1,8 +1,8 @@
 error[E0277]: the trait bound `Actual: vihaco_runtime::Field<leaf>` is not satisfied
-  --> tests/compile_fail/composites/checked-route-step.rs:12:6
+  --> tests/compile_fail/composites/checked-route-step.rs:12:49
    |
 12 | impl Step<field!(Machine::child::leaf), ()> for Machine {
-   |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |                                                 ^^^^^^^ unsatisfied trait bound
    |
 help: the trait `vihaco_runtime::Field<leaf>` is not implemented for `Actual`
   --> tests/compile_fail/composites/checked-route-step.rs:7:14
@@ -15,13 +15,21 @@ help: `Actual` implements trait `vihaco_runtime::Field<F>`
  7 | #[composite] struct Actual { #[device(101)] other: Leaf }
    | ^^^^^^^^^^^^
    | |
+   | `vihaco_runtime::Field<FieldPath<other, __VihacoTail>>`
    | `vihaco_runtime::Field<other>`
-   | `vihaco_runtime::Field<vihaco_runtime::__private::FieldPath<other, __VihacoTail>>`
-note: required for `Machine` to implement `vihaco_runtime::Field<vihaco_runtime::__private::FieldPath<child, leaf>>`
+note: required for `Machine` to implement `vihaco_runtime::Field<FieldPath<child, leaf>>`
   --> tests/compile_fail/composites/checked-route-step.rs:11:1
    |
 11 | #[composite] struct Machine { #[device(102)] child: AliasChild }
    | ^^^^^^^^^^^^        ^^^^^^^
    | |
    | unsatisfied trait bound introduced here
+note: required by a bound in `vihaco_runtime::Step`
+  --> src/step.rs
+   |
+   | pub trait Step<F, I, Context: ?Sized = ()>
+   |           ---- required by a bound in this trait
+   | where
+   |     Self: Composite + Field<F>,
+   |                       ^^^^^^^^ required by this bound in `Step`
    = note: this error originates in the attribute macro `composite` (in Nightly builds, run with -Z macro-backtrace for more info)

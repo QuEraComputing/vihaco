@@ -33,7 +33,7 @@
 //! `LeafAt` associations; producers never transport leaf type spellings.
 
 use proc_macro2::{Span, TokenStream};
-use quote::{ToTokens, format_ident, quote};
+use quote::{ToTokens, format_ident, quote, quote_spanned};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use syn::{
     Fields, Ident, ItemStruct, LitInt, LitStr, Path, Result, Token, Type, Visibility, braced,
@@ -498,18 +498,35 @@ fn emit(collection: Collection) -> Result<TokenStream> {
             }
         }
     });
-    let aggregate = if kind == "composite" {
+    let (impl_generics, type_generics, where_clause) = item.generics.split_for_impl();
+    let generated = if kind == "composite" {
         aggregate(&root, &item, &entries)?
     } else {
-        TokenStream::new()
+        let instructions = entries.iter().map(|entry| &entry.instruction);
+        let checks = instructions.map(|instruction| {
+            quote_spanned! {name.span()=>
+                (&&#root::__private::ExecutionProbe::<#name #type_generics, #instruction>(
+                    ::core::marker::PhantomData,
+                )).check_execution();
+            }
+        });
+        quote! {
+            const _: () = {
+                // Rust checks this unused body under the exact authored bounds.
+                #[allow(dead_code, clippy::multiple_bound_locations)]
+                fn __vihaco_check_coverage #impl_generics () #where_clause {
+                    use #root::__private::CheckExecution as _;
+                    #(#checks)*
+                }
+            };
+        }
     };
-    let (impl_generics, type_generics, where_clause) = item.generics.split_for_impl();
     Ok(quote! {
         #producer
         impl #impl_generics #root::__private::HasInventory for #name #type_generics #where_clause {
             type Provider = #provider;
         }
-        #(#associations)* #aggregate
+        #(#associations)* #generated
     })
 }
 
@@ -544,13 +561,13 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
     for (slot, ((entry, variant), ty)) in entries.iter().zip(&variants).zip(&types).enumerate() {
         let field = &entry.record.segments[0].name;
         let field = quote!(#field_module::__markers::#field);
-        let (bounds, body) = if entry.record.segments.len() > 1 {
+        let (bound, body) = if entry.record.segments.len() > 1 {
             let child_slot = LitInt::new(&entry.record.slot.to_string(), entry.record.leaf.span());
             let child = quote!(<Self as #root::Field<#field>>::Child);
             let dispatch_leaf =
                 quote!(#root::__private::DispatchLeaf<#child_slot, #ty, #execution_context>);
             (
-                vec![syn::parse_quote!(#child: #dispatch_leaf)],
+                syn::parse_quote!(#child: #dispatch_leaf),
                 quote! {
                     <#child as #dispatch_leaf>::dispatch_leaf(
                         <Self as #root::Field<#field>>::get_mut(self), instruction, context
@@ -559,24 +576,21 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
             )
         } else {
             (
-                vec![
-                    syn::parse_quote!(Self: #root::Step<#field, #ty, #execution_context>),
-                    syn::parse_quote!(<Self as #root::Field<#field>>::Child: #root::Execute<#ty>),
-                ],
+                syn::parse_quote!(Self: #root::Step<#field, #ty, #execution_context>),
                 quote!(<Self as #root::Step<#field, #ty, #execution_context>>::step(self, instruction, context)),
             )
         };
-        let bounds: Vec<syn::WherePredicate> = bounds;
+        let bound: syn::WherePredicate = bound;
         dispatch_generics
             .make_where_clause()
             .predicates
-            .extend(bounds.iter().cloned());
+            .push(bound.clone());
         arms.push(quote!(#runtime::#variant(instruction) => #body));
 
         // A parent delegating this field passes the borrowed leaf directly.
         // The private route type stays within this composition's module.
         let mut generics = leaf_generics.clone();
-        generics.make_where_clause().predicates.extend(bounds);
+        generics.make_where_clause().predicates.push(bound);
         let (impl_generics, _, where_clause) = generics.split_for_impl();
         leaf_dispatch_impls.push(quote! {
             impl #impl_generics #root::__private::DispatchLeaf<#slot, #ty, #execution_context>
@@ -918,7 +932,7 @@ mod tests {
             .as_ref()
             .unwrap()
             .predicates;
-        assert_eq!(predicates.len(), 3);
+        assert_eq!(predicates.len(), 2);
         let syn::WherePredicate::Type(predicate) = &predicates[0] else {
             panic!("original where predicate")
         };

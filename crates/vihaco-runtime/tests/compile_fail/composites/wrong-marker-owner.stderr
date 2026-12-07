@@ -15,6 +15,6 @@ help: `Left` implements trait `vihaco_runtime::Field<F>`
  8 | #[composite]
    | ^^^^^^^^^^^^
    | |
+   | `vihaco_runtime::Field<FieldPath<__vihaco_fields_Left::__markers::child, __VihacoTail>>`
    | `vihaco_runtime::Field<__vihaco_fields_Left::__markers::child>`
-   | `vihaco_runtime::Field<vihaco_runtime::__private::FieldPath<__vihaco_fields_Left::__markers::child, __VihacoTail>>`
    = note: this error originates in the attribute macro `composite` (in Nightly builds, run with -Z macro-backtrace for more info)
