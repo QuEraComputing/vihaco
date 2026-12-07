@@ -23,6 +23,47 @@ and the standard program directives; the target supplies instruction, type, and
 value grammars and any application directives. Keep the compiler and loader on
 the same vihaco revision and agree on application-specific directives and
 lowering rules.</p>
+<h2 id="build-a-module-from-rust">Build a module from Rust</h2>
+<p>A Rust compiler backend can target the machine’s typed instruction set.
+<code>Machine::module_builder()</code> collects declarations and code for one section.
+Use <code>instruction_at</code> to select a device, <code>label</code> to mark an instruction
+address, and <code>emit_with</code> to resolve operands after all labels and declarations
+are known. Branches and direct calls use instruction addresses. Function
+references use function-table indices.</p>
+<pre><code class="language-rust">use vihaco::{HasInstructionSet, Type, field};
+use vihaco::module::{FunctionDirective, NoInfo, ProgramDirective};
+use vihaco_sst::{Emitter, FormatOptions};
+use vihaco_stdlib::program::program;
+
+let execution = Machine::instruction_at::&#x3C;field!(Machine::execution)>();
+let mut builder = Machine::module_builder();
+builder.declare(ProgramDirective::Function(FunctionDirective {
+    name: "main".into(),
+    params: vec![],
+    ret: vec![Type::U64],
+    locals: 0,
+}));
+builder.declare(ProgramDirective::Entry("main".into()));
+
+builder.label("main")?;
+builder.emit(execution.build(program::ConstU64(42)));
+builder.emit_with(|context| {
+    let done = context.label_address("done")?;
+    Ok(execution.build(program::Branch(done)))
+});
+builder.label("done")?;
+builder.emit(execution.build(program::Return(1)));
+
+let module = builder.finish(NoInfo)?;
+let sst = Emitter::new()
+    .section::&#x3C;Machine>("main", &#x26;module)
+    .finish(FormatOptions::without_generated_comments())?;
+assert!(sst.contains("execution::program::br @done"));
+</code></pre>
+<p>Pass the finished module to <code>Image::new</code> for execution or use <code>Emitter</code> to
+write it to SST as above. <code>Emitter</code> uses the same writer and checks as
+<a href="#disassembling-programs"><code>Disassembler</code></a>. Use <code>section_with</code> to emit
+application-specific header directives from the module’s extra metadata.</p>
 <h2 id="file-and-section-structure">File and section structure</h2>
 <p>SST is a line-based, assembly-style file. Emit <code>sst v2</code> first, then an optional
 <code>.global</code> block, then one or more named sections. Each block directive sits on
@@ -193,9 +234,14 @@ or string table is written by hand:</p>
 
 
 
-<table><thead><tr><th>Directive</th><th>Meaning</th></tr></thead><tbody><tr><td><code>.file "path"</code></td><td>The source file of the <code>.func</code> directives that follow, until the next <code>.file</code>. A <code>.func</code> before any <code>.file</code> belongs to the empty file <code>""</code>.</td></tr><tr><td><code>.func @name(param: type, ...) -> ret, locals N</code></td><td>Declares a function. The return is omitted (no results), one type (<code>-> u64</code>), or a parenthesized list (<code>-> (u64, bool)</code>). <code>locals N</code> is the total number of reserved local slots, including parameters, and must be at least the parameter count; the loader does not infer extra locals. The function table is in <code>.func</code> order, and each name must match a <code>@name:</code> symbol in <code>.text</code> and be unique.</td></tr><tr><td><code>.entry @name</code></td><td>Selects the entry function, by name. Optional; at most one.</td></tr><tr><td><code>.const &#x3C;value></code></td><td>Appends to the constant pool; the pool is in <code>.const</code> order. <code>.const str "text"</code> is a string constant and <code>.const fn @name</code> a reference to a declared function. Other values use the value type’s syntax: with standard <code>Value</code>, typed literals such as <code>u64 42</code>, <code>i64 -1</code>, <code>bool true</code>, <code>f64 -0.5</code>, or <code>f64_bits</code> followed by a decimal <code>u64</code> (and <code>f32_bits</code> with a <code>u32</code>) to preserve exact floating-point bits, including NaNs. A table index such as <code>str 3</code> or <code>fn 0</code> is rejected.</td></tr><tr><td><code>.source_symbol &#x3C;index> "&#x3C;name>"</code></td><td>A source-level symbol. Indices are unique; agree with the consumer on their meaning.</td></tr></tbody></table>
+
+
+
+
+<table><thead><tr><th>Directive</th><th>Meaning</th></tr></thead><tbody><tr><td><code>.file "path"</code></td><td>The source file of the <code>.func</code> directives that follow, until the next <code>.file</code>. A <code>.func</code> before any <code>.file</code> belongs to the empty file <code>""</code>.</td></tr><tr><td><code>.func @name(param: type, ...) -> ret, locals N</code></td><td>Declares a function. The return is omitted (no results), one type (<code>-> u64</code>), or a parenthesized list (<code>-> (u64, bool)</code>). <code>locals N</code> is the total number of reserved local slots, including parameters, and must be at least the parameter count; the loader does not infer extra locals. The function table is in <code>.func</code> order, and each name must match a <code>@name:</code> symbol in <code>.text</code> and be unique.</td></tr><tr><td><code>.struct @name(field: type, ...)</code></td><td>Declares a struct and its fields in slot order. Structs are indexed in declaration order.</td></tr><tr><td><code>.entry @name</code></td><td>Selects the entry function, by name. Optional; at most one.</td></tr><tr><td><code>.const &#x3C;value></code></td><td>Appends to the constant pool; the pool is in <code>.const</code> order. <code>.const str "text"</code> is a string constant and <code>.const fn @name</code> a reference to a declared function. Other values use the value type’s syntax: with standard <code>Value</code>, typed literals such as <code>u64 42</code>, <code>i64 -1</code>, <code>bool true</code>, <code>f64 -0.5</code>, or <code>f64_bits</code> followed by a decimal <code>u64</code> (and <code>f32_bits</code> with a <code>u32</code>) to preserve exact floating-point bits, including NaNs. A table index such as <code>str 3</code> or <code>fn 0</code> is rejected.</td></tr><tr><td><code>.source_symbol &#x3C;index> "&#x3C;name>"</code></td><td>A source-level symbol. Indices are unique; agree with the consumer on their meaning.</td></tr></tbody></table>
 <p>Directives may appear in any order; their relative order matters only within a
-kind (<code>.func</code> order, <code>.const</code> order, and which <code>.file</code> precedes a <code>.func</code>). The
+kind (<code>.func</code>, <code>.struct</code>, and <code>.const</code> order, and which <code>.file</code> precedes a
+<code>.func</code>). The
 grammar leaves room for named constants (<code>.const @name &#x3C;value></code>) later.</p>
 <p>Parameter and symbol names contain no whitespace and none of
 <code>: @ , ; ( ) [ ] { } " ' `</code>. A long <code>.func</code> may be broken inside its
@@ -205,12 +251,14 @@ parentheses.</p>
 <ul>
 <li><strong>functions</strong>: one per <code>.func</code>, in order; <code>.entry</code> and <code>.const fn</code> resolve to
 these indices.</li>
+<li><strong>structs</strong>: one per <code>.struct</code>, in order, with each field in declaration order.</li>
 <li><strong>constants</strong>: one per <code>.const</code>, in order.</li>
 <li><strong>source symbols</strong>: one per <code>.source_symbol</code>, in order.</li>
 <li><strong>strings</strong>: each distinct string once, at its first occurrence, in this
 order: function names in <code>.func</code> order; then parameter names, by function and
 then by position; then file names in <code>.func</code> order; then <code>.const str</code>
-literals in <code>.const</code> order. Lowering then appends the string literals that
+literals in <code>.const</code> order, then struct and field names in declaration order.
+Lowering appends the string literals that
 <code>.text</code> instructions intern, in address order. The same file always yields
 the same table.</li>
 </ul>
@@ -230,6 +278,65 @@ its own result as the metadata’s <code>extra</code>. These directives require 
 agreement with the consuming loader. See
 <a href="/vihaco/pr-preview/pr-219/guide/parser-advanced">loading SST programs</a> for declaration preparation and
 custom contexts.</p>
+<h3 id="structs-and-arrays">Structs and arrays</h3>
+<p>Declare a layout with <code>.struct @Point(x: u64, y: u64)</code>. In a signature,
+<code>struct 0</code> means the first struct declared in the section. Struct fields may
+reference other declared structs, including their own type. Array types use
+<code>array &#x3C;element type></code>, such as <code>array f64</code> or <code>array struct 0</code>. A type may
+contain up to 32 nested array levels.</p>
+<p>The standard CPU dialect provides these instructions. Prefix each mnemonic
+with the CPU’s device route and dialect, for example
+<code>cpu::cpu::get_field @Point.y</code>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Instruction</th><th>Operation</th></tr></thead><tbody><tr><td><code>struct_new @Point</code></td><td>Consume the field values in declaration order and return a struct reference. A numeric struct index also works.</td></tr><tr><td><code>get_field @Point.y</code></td><td>Consume a struct reference and return the field value.</td></tr><tr><td><code>set_field @Point.y</code></td><td>Consume a struct reference and a value and replace that field.</td></tr><tr><td><code>array_new T, N</code></td><td>Consume N elements and return an array reference.</td></tr><tr><td><code>array_reserve T</code></td><td>Consume a capacity and return a reference to an empty array.</td></tr><tr><td><code>array_push T</code></td><td>Consume an array reference and element, append within capacity, and return the reference.</td></tr><tr><td><code>array_get T</code> / <code>array_set T</code></td><td>Read or replace a slot within the current length. Indices are <code>u64</code>.</td></tr><tr><td><code>array_len</code></td><td>Consume an array reference and return its length.</td></tr><tr><td><code>heap_dealloc</code></td><td>Consume and free a reference to any heap object.</td></tr></tbody></table>
+<p>Field instructions also accept a struct index and field slot, such as
+<code>get_field 0, 1</code>. Array instructions accept named struct element types, such
+as <code>array_new struct @Point, 4</code>. The CPU checks struct and array tags at
+runtime and rejects references to deallocated objects.</p>
 <h2 id="constants-strings-and-symbol-resolution">Constants, strings, and symbol resolution</h2>
 <p><code>MetadataLoweringContext</code> resolves symbols through the whole section’s table
 and returns absolute, section-local addresses. Function lookup preserves the
@@ -689,14 +796,19 @@ capabilities, in <code>vihaco::raising</code>, mirror the lowering ones:</p>
 
 
 
-<table><thead><tr><th>Lowering capability</th><th>Raising capability</th><th><code>RaiseContext</code> answer</th></tr></thead><tbody><tr><td><code>LabelLookup::label_address(name)</code></td><td><code>LabelNames::label_name(address)</code></td><td>the first symbol at the address</td></tr><tr><td><code>FunctionLookup::function_address(name)</code></td><td><code>FunctionNames::function_at(address)</code></td><td>the function that starts there</td></tr><tr><td><code>FunctionLookup::function_index(name)</code></td><td><code>FunctionNames::function_name(index)</code></td><td>the function’s name</td></tr><tr><td><code>StringIntern::intern_string(text)</code></td><td><code>StringTable::string(index)</code></td><td>the string’s text</td></tr></tbody></table>
+
+
+
+
+
+<table><thead><tr><th>Lowering capability</th><th>Raising capability</th><th><code>RaiseContext</code> answer</th></tr></thead><tbody><tr><td><code>LabelLookup::label_address(name)</code></td><td><code>LabelNames::label_name(address)</code></td><td>the first symbol at the address</td></tr><tr><td><code>FunctionLookup::function_address(name)</code></td><td><code>FunctionNames::function_at(address)</code></td><td>the function that starts there</td></tr><tr><td><code>FunctionLookup::function_index(name)</code></td><td><code>FunctionNames::function_name(index)</code></td><td>the function’s name</td></tr><tr><td><code>StringIntern::intern_string(text)</code></td><td><code>StringTable::string(index)</code></td><td>the string’s text</td></tr><tr><td><code>StructLookup::struct_field_count(index)</code></td><td><code>StructLayouts::struct_field_count(index)</code></td><td>the number of fields in the struct layout</td></tr></tbody></table>
 <p>A raise only looks names up and never invents one: <code>RaiseContext</code> records each
 address it was asked to name but has no symbol for, and the disassembler
 names those addresses and raises again. <code>vihaco::raising::decode_canonical</code>
 decodes a literal word and rejects words that encoding the decoded value would
 not reproduce.</p>
 <p>Continue with <a href="/vihaco/pr-preview/pr-219/guide/instructions-advanced">binary formats</a> for encoded programs
-and compatibility planning.</p> </article>  <nav class="section-pager" aria-label="Section navigation"> <a class="section-pager-link section-pager-prev" href="/vihaco/pr-preview/pr-219/guide/parser-advanced" rel="prev"> <span class="section-pager-dir">← Previous</span> <span class="section-pager-label">Loading SST programs</span> </a> <a class="section-pager-link section-pager-next" href="/vihaco/pr-preview/pr-219/guide/instructions-advanced" rel="next"> <span class="section-pager-dir">Next →</span> <span class="section-pager-label">Binary formats</span> </a> </nav> </div> <details class="page-toc page-toc--right side-nav" aria-label="On this page"> <summary class="page-toc-label">On this page</summary> <ol> <li><a href="#file-and-section-structure" data-toc-link="#file-and-section-structure">File and section structure</a></li><li><a href="#target-instruction-and-function-syntax" data-toc-link="#target-instruction-and-function-syntax">Target instruction and function syntax</a></li><li><a href="#symbols" data-toc-link="#symbols">Symbols</a></li><li><a href="#the-header" data-toc-link="#the-header">The header</a></li><li><a href="#constants-strings-and-symbol-resolution" data-toc-link="#constants-strings-and-symbol-resolution">Constants, strings, and symbol resolution</a></li><li><a href="#validate-compiler-output" data-toc-link="#validate-compiler-output">Validate compiler output</a></li><li><a href="#checking-sst-files" data-toc-link="#checking-sst-files">Checking SST files</a></li><li><a href="#formatting-sst-files" data-toc-link="#formatting-sst-files">Formatting SST files</a></li><li><a href="#disassembling-programs" data-toc-link="#disassembling-programs">Disassembling programs</a></li> </ol> </details> </div> </main> <script>
+and compatibility planning.</p> </article>  <nav class="section-pager" aria-label="Section navigation"> <a class="section-pager-link section-pager-prev" href="/vihaco/pr-preview/pr-219/guide/parser-advanced" rel="prev"> <span class="section-pager-dir">← Previous</span> <span class="section-pager-label">Loading SST programs</span> </a> <a class="section-pager-link section-pager-next" href="/vihaco/pr-preview/pr-219/guide/instructions-advanced" rel="next"> <span class="section-pager-dir">Next →</span> <span class="section-pager-label">Binary formats</span> </a> </nav> </div> <details class="page-toc page-toc--right side-nav" aria-label="On this page"> <summary class="page-toc-label">On this page</summary> <ol> <li><a href="#build-a-module-from-rust" data-toc-link="#build-a-module-from-rust">Build a module from Rust</a></li><li><a href="#file-and-section-structure" data-toc-link="#file-and-section-structure">File and section structure</a></li><li><a href="#target-instruction-and-function-syntax" data-toc-link="#target-instruction-and-function-syntax">Target instruction and function syntax</a></li><li><a href="#symbols" data-toc-link="#symbols">Symbols</a></li><li><a href="#the-header" data-toc-link="#the-header">The header</a></li><li><a href="#constants-strings-and-symbol-resolution" data-toc-link="#constants-strings-and-symbol-resolution">Constants, strings, and symbol resolution</a></li><li><a href="#validate-compiler-output" data-toc-link="#validate-compiler-output">Validate compiler output</a></li><li><a href="#checking-sst-files" data-toc-link="#checking-sst-files">Checking SST files</a></li><li><a href="#formatting-sst-files" data-toc-link="#formatting-sst-files">Formatting SST files</a></li><li><a href="#disassembling-programs" data-toc-link="#disassembling-programs">Disassembling programs</a></li> </ol> </details> </div> </main> <script>
         // Scroll-spy: mark the TOC link for the section currently in view.
         (() => {
           const links = Array.from(document.querySelectorAll(".page-toc [data-toc-link]"));
