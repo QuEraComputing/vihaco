@@ -38,7 +38,8 @@ through a nested composite with a route such as
 <code>field!(Machine::controller::calculator)</code>. For a generic <code>Machine&#x3C;B></code>, use
 <code>field!(Machine::execution)</code> with the same declaration name for every <code>B</code>.
 Generated <code>Field&#x3C;F></code> implementations check the route against the machine type,
-describe the final child, and let you borrow it with <code>get</code> or <code>get_mut</code>.</p>
+describe the final child, and let you borrow it with <code>get</code> or <code>get_mut</code>.
+Each segment follows the original field’s Rust visibility.</p>
 <p>Two fields can hold the same component type. They are separate destinations,
 and you can give them different step behavior. Nested composites contribute
 their devices’ full declared capabilities to the enclosing instruction set.</p>
@@ -89,14 +90,15 @@ such as <code>instruction_pat!(execution::program::Halt(_) in my_vm::Instruction
 add accepted spellings for a device without creating new instruction identities.
 A component’s separate executable association doesn’t narrow the capabilities
 it contributes to its parent.</p>
-<p>For every included route and instruction, supply a <code>Step&#x3C;F, I, Context></code>.
-Once those steps are available, <code>#[composite]</code> provides <code>Dispatch&#x3C;Context></code>.
-Vihaco checks coverage when you use dispatch; declaring the struct alone doesn’t
-check that you’ve supplied all its execution behavior.</p>
-<h2 id="the-enclosing-composite-owns-the-policy">The enclosing composite owns the policy</h2>
-<p>When an outer composite dispatches to a nested device, it selects the outer
-composite’s <code>Step</code>. If you want to reuse the inner composite’s step behavior,
-delegate to it explicitly. Nesting the structs won’t do that automatically.</p>
+<p>Supply a <code>Step&#x3C;F, I, Context></code> for every instruction on a direct component.
+Vihaco checks step coverage for the selected context when you use <code>Dispatch&#x3C;Context></code>.</p>
+<h2 id="nested-composites-reuse-their-steps">Nested composites reuse their steps</h2>
+<p>When a device field contains a child composite, the parent passes the borrowed
+instruction and execution context to that child’s <code>Step</code>. This works for
+instructions on private devices because the child owns their step implementations.</p>
+<p>To run parent-specific behavior for a nested instruction, call the parent’s
+authored <code>Step</code> for the nested field path explicitly. The target path must be
+visible to the parent.</p>
 <p>You also choose message preparation and effect handling, and construct images
 outside the dispatchable composite. A <a href="/vihaco/guide/loadables">Loadable</a> pairs an image
 with its machine.</p>
@@ -110,7 +112,7 @@ starting point.</p>
 <code>vihaco_stdlib::ExecutionState</code> or <code>vihaco_cpu::CPU</code>. A facade may reexport the
 type without its companion namespaces. You can still use the facade’s type name
 in ordinary bounds and method calls.</p>
-<p>Next, follow <a href="/vihaco/guide/execution">one instruction through execution</a>.</p> </article>  <nav class="section-pager" aria-label="Section navigation"> <a class="section-pager-link section-pager-prev" href="/vihaco/guide/stack" rel="prev"> <span class="section-pager-dir">← Previous</span> <span class="section-pager-label">Stack inputs and outputs</span> </a> <a class="section-pager-link section-pager-next" href="/vihaco/guide/execution" rel="next"> <span class="section-pager-dir">Next →</span> <span class="section-pager-label">Executing one instruction</span> </a> </nav> </div> <details class="page-toc page-toc--right side-nav" aria-label="On this page"> <summary class="page-toc-label">On this page</summary> <ol> <li><a href="#declare-the-devices" data-toc-link="#declare-the-devices">Declare the devices</a></li><li><a href="#route-to-direct-or-nested-devices" data-toc-link="#route-to-direct-or-nested-devices">Route to direct or nested devices</a></li><li><a href="#generated-instruction-sets-and-dispatch" data-toc-link="#generated-instruction-sets-and-dispatch">Generated instruction sets and dispatch</a></li><li><a href="#the-enclosing-composite-owns-the-policy" data-toc-link="#the-enclosing-composite-owns-the-policy">The enclosing composite owns the policy</a></li> </ol> </details> </div> </main> <script>
+<p>Next, follow <a href="/vihaco/guide/execution">one instruction through execution</a>.</p> </article>  <nav class="section-pager" aria-label="Section navigation"> <a class="section-pager-link section-pager-prev" href="/vihaco/guide/stack" rel="prev"> <span class="section-pager-dir">← Previous</span> <span class="section-pager-label">Stack inputs and outputs</span> </a> <a class="section-pager-link section-pager-next" href="/vihaco/guide/execution" rel="next"> <span class="section-pager-dir">Next →</span> <span class="section-pager-label">Executing one instruction</span> </a> </nav> </div> <details class="page-toc page-toc--right side-nav" aria-label="On this page"> <summary class="page-toc-label">On this page</summary> <ol> <li><a href="#declare-the-devices" data-toc-link="#declare-the-devices">Declare the devices</a></li><li><a href="#route-to-direct-or-nested-devices" data-toc-link="#route-to-direct-or-nested-devices">Route to direct or nested devices</a></li><li><a href="#generated-instruction-sets-and-dispatch" data-toc-link="#generated-instruction-sets-and-dispatch">Generated instruction sets and dispatch</a></li><li><a href="#nested-composites-reuse-their-steps" data-toc-link="#nested-composites-reuse-their-steps">Nested composites reuse their steps</a></li> </ol> </details> </div> </main> <script>
         // Scroll-spy: mark the TOC link for the section currently in view.
         (() => {
           const links = Array.from(document.querySelectorAll(".page-toc [data-toc-link]"));
