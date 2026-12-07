@@ -16,16 +16,20 @@
 <a href=#16 id=16 data-nosnippet>16</a><span class="attr">#[path = <span class="string">"program_cpu.rs"</span>]
 <a href=#17 id=17 data-nosnippet>17</a></span><span class="kw">mod </span>data;
 <a href=#18 id=18 data-nosnippet>18</a>
-<a href=#19 id=19 data-nosnippet>19</a><span class="kw">pub mod </span>word;
-<a href=#20 id=20 data-nosnippet>20</a>
-<a href=#21 id=21 data-nosnippet>21</a><span class="kw">pub use </span>data::CPU;
-<a href=#22 id=22 data-nosnippet>22</a><span class="attr">#[doc(hidden)]
-<a href=#23 id=23 data-nosnippet>23</a></span><span class="kw">pub use </span>data::{__vihaco_fields_CPU, __vihaco_inventory_CPU};
-<a href=#24 id=24 data-nosnippet>24</a><span class="kw">pub use </span>dialect::cpu;
-<a href=#25 id=25 data-nosnippet>25</a><span class="kw">pub use </span>word::{
-<a href=#26 id=26 data-nosnippet>26</a>    Word, decode_bool, decode_f32, decode_f64, decode_function_ref, decode_heap_ref, decode_i32,
-<a href=#27 id=27 data-nosnippet>27</a>    decode_i64, decode_string_id, decode_u32, decode_u64, encode_bool, encode_f32, encode_f64,
-<a href=#28 id=28 data-nosnippet>28</a>    encode_function_ref, encode_heap_ref, encode_i32, encode_i64, encode_string_id, encode_u32,
-<a href=#29 id=29 data-nosnippet>29</a>    encode_u64,
-<a href=#30 id=30 data-nosnippet>30</a>};
+<a href=#19 id=19 data-nosnippet>19</a><span class="kw">pub mod </span>field;
+<a href=#20 id=20 data-nosnippet>20</a><span class="kw">mod </span>layout;
+<a href=#21 id=21 data-nosnippet>21</a><span class="kw">pub mod </span>word;
+<a href=#22 id=22 data-nosnippet>22</a>
+<a href=#23 id=23 data-nosnippet>23</a><span class="kw">pub use </span>layout::{FieldSlot, StructLayout};
+<a href=#24 id=24 data-nosnippet>24</a>
+<a href=#25 id=25 data-nosnippet>25</a><span class="kw">pub use </span>data::CPU;
+<a href=#26 id=26 data-nosnippet>26</a><span class="attr">#[doc(hidden)]
+<a href=#27 id=27 data-nosnippet>27</a></span><span class="kw">pub use </span>data::{__vihaco_fields_CPU, __vihaco_inventory_CPU};
+<a href=#28 id=28 data-nosnippet>28</a><span class="kw">pub use </span>dialect::cpu;
+<a href=#29 id=29 data-nosnippet>29</a><span class="kw">pub use </span>word::{
+<a href=#30 id=30 data-nosnippet>30</a>    Word, decode_bool, decode_f32, decode_f64, decode_function_ref, decode_heap_ref, decode_i32,
+<a href=#31 id=31 data-nosnippet>31</a>    decode_i64, decode_string_id, decode_u32, decode_u64, encode_bool, encode_f32, encode_f64,
+<a href=#32 id=32 data-nosnippet>32</a>    encode_function_ref, encode_heap_ref, encode_i32, encode_i64, encode_string_id, encode_u32,
+<a href=#33 id=33 data-nosnippet>33</a>    encode_u64,
+<a href=#34 id=34 data-nosnippet>34</a>};
 </code></pre></div></section></main></body></html>

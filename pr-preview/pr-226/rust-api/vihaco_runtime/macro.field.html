@@ -2,14 +2,15 @@
 <p>Write <code>field!(Machine::controller::cpu)</code> with the composite declaration name
 first, followed by Rust field names. The generated namespace must be in scope;
 renamed composite imports and root type aliases are not discovered automatically.
-For generic roots, supply their arguments: <code>field!(Machine&lt;T&gt;::controller::cpu)</code>.
-The macro checks the route through CheckedRoute before resolving to its
-unchanged nominal marker type. An unused type alias may defer that check.
-Name device fields and ordinary state by their Rust identifiers. Nested
-syntax traverses device fields to reach any named field in the child
-composite. Use <a href="struct.FieldPath.html" title="struct vihaco_runtime::FieldPath"><code>FieldPath</code></a> to combine markers when an intermediate
-field is ordinary state. Each segment must be visible to the caller.
-<code>Field::SOURCE</code> describes the final field and includes its device aliases.</p>
+Use the declaration name for generic roots too. The same marker applies to
+every instantiation, and the macro accepts only declaration and field names.
+Nested routes compose nominal markers. <code>Field</code> checks that a machine type
+supports the route and exposes the final child. <code>Field::SOURCE</code> describes
+the final field and its aliases.
+Use Rust field names for both devices and ordinary state. A nested route
+can traverse device fields. Use <a href="struct.FieldPath.html" title="struct vihaco_runtime::FieldPath"><code>FieldPath</code></a> to compose a route through
+an intermediate field that holds ordinary state. Each segment must be
+visible to the caller.</p>
 <p>Child namespaces follow their authored type paths. Alternate type spellings
 need matching companion namespace reexports. Inventory generation requires
 a named child declaration; it cannot infer bare generic or associated children.</p>
