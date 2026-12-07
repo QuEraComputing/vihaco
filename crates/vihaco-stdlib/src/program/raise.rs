@@ -103,8 +103,6 @@ raise_literal! {
     ConstF64 => word::decode_f64, word::encode_f64, "f64", F64Literal;
     ConstU32 => word::decode_u32, word::encode_u32, "u32", std::convert::identity;
     ConstBool => word::decode_bool, word::encode_bool, "bool", std::convert::identity;
-    ConstHeapRef => word::decode_heap_ref, word::encode_heap_ref, "heap reference",
-        std::convert::identity;
 }
 
 #[cfg(test)]
@@ -129,6 +127,7 @@ mod tests {
             file: 0,
         };
         ProgramMetadata {
+            structs: vec![],
             strings: vec!["helper".into(), "main".into(), "hello".into()],
             functions: vec![function(0), function(1)],
             constants: vec![],
@@ -160,6 +159,7 @@ mod tests {
             file: 0,
         };
         LocalModule {
+            structs: vec![],
             code: vec![(); 6],
             functions: vec![function(0, 5, 6), function(1, 0, 5)],
             symbols: symbols(),
@@ -207,10 +207,7 @@ mod tests {
             program::ConstBool(word::encode_bool(true)),
             "const_bool true",
         )?;
-        round_trip(
-            program::ConstHeapRef(word::encode_heap_ref(3)),
-            "const_heap_ref 3",
-        )
+        Ok(())
     }
 
     #[test]

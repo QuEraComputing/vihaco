@@ -211,7 +211,7 @@ pub(crate) fn header_notes<V: ConstantValue, Ty: Clone, Info>(
                 };
                 vec![format!("constants[{index}]{}", target.unwrap_or_default())]
             }
-            ProgramDirective::SourceSymbol(_) => Vec::new(),
+            ProgramDirective::Struct(_) | ProgramDirective::SourceSymbol(_) => Vec::new(),
         })
         .collect()
 }

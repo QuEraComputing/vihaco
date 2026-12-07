@@ -171,19 +171,6 @@ impl<S> Execute<program::ConstFunctionRef> for ExecutionState<S> {
     }
 }
 
-impl<S> Execute<program::ConstHeapRef> for ExecutionState<S> {
-    type Message = NoMessage;
-    type Effect = ();
-    type Error = eyre::Report;
-
-    #[inline]
-    fn execute(&mut self, instruction: &program::ConstHeapRef, _: NoMessage) -> eyre::Result<()> {
-        self.ensure_running()?;
-        self.stack.push(instruction.0);
-        Ok(())
-    }
-}
-
 impl<S> Execute<program::LoadI32> for ExecutionState<S> {
     type Message = NoMessage;
     type Effect = ();

@@ -220,12 +220,14 @@ or string table is written by hand:
 |---|---|
 | `.file "path"` | The source file of the `.func` directives that follow, until the next `.file`. A `.func` before any `.file` belongs to the empty file `""`. |
 | `.func @name(param: type, ...) -> ret, locals N` | Declares a function. The return is omitted (no results), one type (`-> u64`), or a parenthesized list (`-> (u64, bool)`). `locals N` is the total number of reserved local slots, including parameters, and must be at least the parameter count; the loader does not infer extra locals. The function table is in `.func` order, and each name must match a `@name:` symbol in `.text` and be unique. |
+| `.struct @name(field: type, ...)` | Declares a struct and its fields in slot order. Structs are indexed in declaration order. |
 | `.entry @name` | Selects the entry function, by name. Optional; at most one. |
 | `.const <value>` | Appends to the constant pool; the pool is in `.const` order. `.const str "text"` is a string constant and `.const fn @name` a reference to a declared function. Other values use the value type's syntax: with standard `Value`, typed literals such as `u64 42`, `i64 -1`, `bool true`, `f64 -0.5`, or `f64_bits` followed by a decimal `u64` (and `f32_bits` with a `u32`) to preserve exact floating-point bits, including NaNs. A table index such as `str 3` or `fn 0` is rejected. |
 | `.source_symbol <index> "<name>"` | A source-level symbol. Indices are unique; agree with the consumer on their meaning. |
 
 Directives may appear in any order; their relative order matters only within a
-kind (`.func` order, `.const` order, and which `.file` precedes a `.func`). The
+kind (`.func`, `.struct`, and `.const` order, and which `.file` precedes a
+`.func`). The
 grammar leaves room for named constants (`.const @name <value>`) later.
 
 Parameter and symbol names contain no whitespace and none of
@@ -238,12 +240,14 @@ parentheses.
 
 - **functions**: one per `.func`, in order; `.entry` and `.const fn` resolve to
   these indices.
+- **structs**: one per `.struct`, in order, with each field in declaration order.
 - **constants**: one per `.const`, in order.
 - **source symbols**: one per `.source_symbol`, in order.
 - **strings**: each distinct string once, at its first occurrence, in this
   order: function names in `.func` order; then parameter names, by function and
   then by position; then file names in `.func` order; then `.const str`
-  literals in `.const` order. Lowering then appends the string literals that
+  literals in `.const` order, then struct and field names in declaration order.
+  Lowering appends the string literals that
   `.text` instructions intern, in address order. The same file always yields
   the same table.
 
@@ -267,6 +271,35 @@ its own result as the metadata's `extra`. These directives require an explicit
 agreement with the consuming loader. See
 [loading SST programs](/guide/parser-advanced) for declaration preparation and
 custom contexts.
+
+### Structs and arrays
+
+Declare a layout with `.struct @Point(x: u64, y: u64)`. In a signature,
+`struct 0` means the first struct declared in the section. Struct fields may
+reference other declared structs, including their own type. Array types use
+`array <element type>`, such as `array f64` or `array struct 0`. A type may
+contain up to 32 nested array levels.
+
+The standard CPU dialect provides these instructions. Prefix each mnemonic
+with the CPU's device route and dialect, for example
+`cpu::cpu::get_field @Point.y`.
+
+| Instruction | Operation |
+|---|---|
+| `struct_new @Point` | Consume the field values in declaration order and return a struct reference. A numeric struct index also works. |
+| `get_field @Point.y` | Consume a struct reference and return the field value. |
+| `set_field @Point.y` | Consume a struct reference and a value and replace that field. |
+| `array_new T, N` | Consume N elements and return an array reference. |
+| `array_reserve T` | Consume a capacity and return a reference to an empty array. |
+| `array_push T` | Consume an array reference and element, append within capacity, and return the reference. |
+| `array_get T` / `array_set T` | Read or replace a slot within the current length. Indices are `u64`. |
+| `array_len` | Consume an array reference and return its length. |
+| `heap_dealloc` | Consume and free a reference to any heap object. |
+
+Field instructions also accept a struct index and field slot, such as
+`get_field 0, 1`. Array instructions accept named struct element types, such
+as `array_new struct @Point, 4`. The CPU checks struct and array tags at
+runtime and rejects references to deallocated objects.
 
 ## Constants, strings, and symbol resolution
 
@@ -842,6 +875,7 @@ capabilities, in `vihaco::raising`, mirror the lowering ones:
 | `FunctionLookup::function_address(name)` | `FunctionNames::function_at(address)` | the function that starts there |
 | `FunctionLookup::function_index(name)` | `FunctionNames::function_name(index)` | the function's name |
 | `StringIntern::intern_string(text)` | `StringTable::string(index)` | the string's text |
+| `StructLookup::struct_field_count(index)` | `StructLayouts::struct_field_count(index)` | the number of fields in the struct layout |
 
 A raise only looks names up and never invents one: `RaiseContext` records each
 address it was asked to name but has no symbol for, and the disassembler

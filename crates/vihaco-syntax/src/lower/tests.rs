@@ -37,6 +37,7 @@ fn symbol(name: &str, address: u32) -> Symbol {
 
 fn one_function_metadata() -> ProgramMetadata {
     ProgramMetadata {
+        structs: vec![],
         functions: vec![decl(0, 2, 1)],
         constants: vec![],
         strings: vec!["main".into(), "test.sst".into()],
@@ -232,6 +233,7 @@ mod symbols {
 
     fn metadata() -> ProgramMetadata {
         ProgramMetadata {
+            structs: vec![],
             strings: vec![
                 "main".into(),
                 "helper".into(),

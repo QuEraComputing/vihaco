@@ -5,11 +5,15 @@
 
 use std::collections::BTreeSet;
 
-use vihaco_abi::{Type, Value};
+use vihaco_abi::{Raise, Type, Value};
 use vihaco_bytecode::{NoContext, SSTFile};
+use vihaco_cpu::{StructLayout, cpu};
 use vihaco_module::module::ProgramDirective;
+use vihaco_module::raising::StructLayouts;
 use vihaco_parser::{Parse, Print};
-use vihaco_runtime::{__private::capabilities, HasInstructionSet, chumsky::Parser as _, composite};
+use vihaco_runtime::{
+    __private::capabilities, HasInstructionSet, chumsky::Parser as _, composite, field,
+};
 use vihaco_syntax::{HeaderDeclarations, ParsedModule};
 
 #[composite]
@@ -128,6 +132,40 @@ struct Controller {
     cpu: vihaco_cpu::CPU,
 }
 
+#[test]
+fn cpu_composite_raises_struct_allocations_with_a_custom_context() -> eyre::Result<()> {
+    struct PointLayout;
+
+    impl StructLayouts for PointLayout {
+        fn struct_field_count(&self, index: u32) -> eyre::Result<u32> {
+            eyre::ensure!(index == 0, "unknown struct {index}");
+            Ok(2)
+        }
+    }
+
+    let builder = Controller::instruction_at::<field!(Controller::cpu)>();
+    let context: &dyn StructLayouts = &PointLayout;
+    let instruction = builder.build(cpu::StructNew(StructLayout {
+        struct_id: 0,
+        field_count: 2,
+    }));
+    assert_eq!(
+        instruction.raise(context)?.to_source()?,
+        "cpu::cpu::struct_new 0"
+    );
+
+    let mismatched = builder.build(cpu::StructNew(StructLayout {
+        struct_id: 0,
+        field_count: 1,
+    }));
+    let error = mismatched.raise(context).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "struct 0 has 2 fields, but the instruction allocates 1"
+    );
+    Ok(())
+}
+
 #[composite]
 struct RoutedMachine {
     #[device(2, alias = "ctl")]
@@ -140,12 +178,16 @@ struct RoutedMachine {
 }
 
 const CPU_LEAVES: &[&str] = &[
-    "heap_alloc 8",
-    "get_item",
+    "array_new u64, 8",
+    "array_get u64",
     "heap_dealloc",
-    "heap_reserve",
-    "heap_push",
-    "heap_len",
+    "array_reserve u64",
+    "array_push u64",
+    "array_len",
+    "array_set u64",
+    "struct_new @Point",
+    "get_field @Point.x",
+    "set_field 0, 1",
     "add_i32",
     "add_f32",
     "add_i64",
@@ -289,7 +331,6 @@ const PROGRAM_LEAVES: &[&str] = &[
     r#"const_string "tab\there \"quoted\" back\\slash\n""#,
     "const_fn_ref @main",
     "const_fn_ref 1",
-    "const_heap_ref 0",
 ];
 
 #[test]

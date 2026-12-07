@@ -18,7 +18,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::module::{
-    ConstantValue, FunctionDecl, FunctionInfo, LocalModule, NoInfo, SourceSymbolInfo, Symbol,
+    ConstantValue, FunctionDecl, FunctionInfo, LocalModule, NoInfo, SourceSymbolInfo, StructInfo,
+    StructTypeRef, Symbol,
 };
 use vihaco_abi::{Type, Value};
 
@@ -28,6 +29,7 @@ use vihaco_abi::{Type, Value};
 pub struct ProgramMetadata<V = Value, Ty = Type, Info = NoInfo> {
     pub strings: Vec<String>,
     pub functions: Vec<FunctionDecl<Ty>>,
+    pub structs: Vec<StructInfo<Ty>>,
     pub constants: Vec<V>,
     pub main_function: Option<u32>,
     pub source_symbols: Vec<SourceSymbolInfo>,
@@ -75,6 +77,7 @@ impl<V, Ty, Info> ProgramMetadata<V, Ty, Info> {
     ) -> ProgramMetadata<V, Ty, NewInfo> {
         ProgramMetadata {
             functions: self.functions,
+            structs: self.structs,
             constants: self.constants,
             strings: self.strings,
             main_function: self.main_function,
@@ -161,6 +164,27 @@ impl<V, Ty, Info> ProgramMetadata<V, Ty, Info> {
             starts.push(start);
         }
 
+        let mut struct_names = std::collections::BTreeSet::new();
+        for (index, info) in self.structs.iter().enumerate() {
+            let path = format!("metadata.structs[{index}]");
+            check_index(info.name, self.strings.len(), &format!("{path}.name"))?;
+            let name = &self.strings[info.name as usize];
+            eyre::ensure!(
+                struct_names.insert(name),
+                "{path}.name: duplicate struct `{name}`"
+            );
+            let mut field_names = std::collections::BTreeSet::new();
+            for (field_index, field) in info.fields.iter().enumerate() {
+                let field_path = format!("{path}.fields[{field_index}].name");
+                check_index(field.name, self.strings.len(), &field_path)?;
+                let field_name = &self.strings[field.name as usize];
+                eyre::ensure!(
+                    field_names.insert(field_name),
+                    "{field_path}: duplicate field `{field_name}` in struct `{name}`"
+                );
+            }
+        }
+
         let mut boundaries = starts.clone();
         boundaries.sort_unstable();
         boundaries.dedup();
@@ -197,7 +221,40 @@ impl<V, Ty, Info> ProgramMetadata<V, Ty, Info> {
     }
 }
 
-impl<Ty: Clone, Info> ProgramMetadata<Value, Ty, Info> {
+impl<V, Ty: StructTypeRef, Info> ProgramMetadata<V, Ty, Info> {
+    /// Check that every struct type in signatures and struct fields names an
+    /// entry of the struct table. Structs may refer to themselves or each other.
+    pub fn validate_struct_types(&self) -> eyre::Result<()> {
+        let check = |ty: &Ty, what: &dyn Fn() -> String| {
+            let mut result = Ok(());
+            ty.visit_struct_refs(&mut |index| {
+                if result.is_ok() {
+                    result = check_index(index, self.structs.len(), &what());
+                }
+            });
+            result
+        };
+        for (index, function) in self.functions.iter().enumerate() {
+            let path = format!("metadata.functions[{index}].signature");
+            for (param, parameter) in function.signature.params.iter().enumerate() {
+                check(&parameter.ty, &|| format!("{path}.params[{param}].ty"))?;
+            }
+            for (ret, ty) in function.signature.ret.iter().enumerate() {
+                check(ty, &|| format!("{path}.ret[{ret}]"))?;
+            }
+        }
+        for (index, info) in self.structs.iter().enumerate() {
+            for (field, info) in info.fields.iter().enumerate() {
+                check(&info.ty, &|| {
+                    format!("metadata.structs[{index}].fields[{field}].ty")
+                })?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl<Ty: Clone + StructTypeRef, Info> ProgramMetadata<Value, Ty, Info> {
     /// Assemble the standard value model, checking the supplied tables and
     /// constant references.
     ///
@@ -214,12 +271,13 @@ impl<Ty: Clone, Info> ProgramMetadata<Value, Ty, Info> {
     }
 }
 
-impl<V: ConstantValue, Ty: Clone, Info> ProgramMetadata<V, Ty, Info> {
+impl<V: ConstantValue, Ty: Clone + StructTypeRef, Info> ProgramMetadata<V, Ty, Info> {
     pub(crate) fn assemble_module<I>(
         self,
         code: Vec<I>,
         symbols: Vec<Symbol>,
     ) -> eyre::Result<LocalModule<I, V, Ty, Info>> {
+        self.validate_struct_types()?;
         let functions = self.resolve_functions(&symbols, code.len())?;
         for (index, constant) in self.constants.iter().enumerate() {
             if let Some(id) = constant.string_index() {
@@ -240,6 +298,7 @@ impl<V: ConstantValue, Ty: Clone, Info> ProgramMetadata<V, Ty, Info> {
         Ok(LocalModule {
             code,
             functions,
+            structs: self.structs,
             symbols,
             constants: self.constants,
             strings: self.strings,
