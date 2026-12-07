@@ -20,13 +20,12 @@ pub trait Apply<E> {
     fn apply(&mut self, effect: E) -> Result<Self::Effect, Self::Error>;
 }
 
-/// Start effect handling with a short borrow of the receiving field.
+/// Apply an effect asynchronously at its destination.
 ///
-/// The returned future owns the data it needs. It can finish after the
-/// caller releases the field borrow.
+/// The returned future may borrow the destination across suspension.
 pub trait AsyncApply<E> {
     /// The effect emitted after successful application.
-    type Effect: 'static;
+    type Effect;
     /// The failure reported by this destination.
     type Error;
 
@@ -36,8 +35,5 @@ pub trait AsyncApply<E> {
     ///
     /// The future reports validation or application errors. Mutations
     /// made before an error are retained.
-    fn apply(
-        &mut self,
-        effect: E,
-    ) -> impl Future<Output = Result<Self::Effect, Self::Error>> + 'static;
+    fn apply(&mut self, effect: E) -> impl Future<Output = Result<Self::Effect, Self::Error>>;
 }
