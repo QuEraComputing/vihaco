@@ -5,23 +5,28 @@
 
 use std::marker::PhantomData;
 
-use crate::{Apply, Execute, Field, ReusableMessageRecipe, eyre::Result};
+use crate::{
+    Apply, BuildMessage, Execute, Field, HandleEffect, ReusableMessageRecipe, eyre::Result,
+};
 
 use super::{
-    FuturePath, Route, RouteDeclaration, RoutePolicy, StaticPath, Topology,
+    CompiledTopology, FuturePath, Route, RouteDeclaration, RoutePolicy, StaticPath,
+    SynchronousPath, Topology,
     builder::TypeMarker,
-    compiled::Fragment,
-    inspection::{Describe, Incoming},
+    inspection::Inspect,
+    payload::{Entry, Payload},
 };
 
 pub use super::WorkHandle;
+pub use super::compiled::CompiledTag;
+
+pub trait Descriptor {
+    const TOPOLOGY: &'static CompiledTopology;
+}
 
 #[allow(async_fn_in_trait)]
-pub trait Body<M, I, C: ?Sized> {
+pub trait Body<M, I, C: ?Sized>: Descriptor {
     type Output;
-    const NODES: usize;
-    const EDGES: &'static [(usize, usize)];
-    const CONTROLS: &'static [(usize, usize)];
 
     async fn run<Q: RoutePolicy>(
         machine: &mut M,
@@ -31,17 +36,24 @@ pub trait Body<M, I, C: ?Sized> {
     ) -> Result<Self::Output>;
 }
 
-pub struct Declaration<D, B>(D, TypeMarker<B>);
+pub trait SyncBody<M, I, C: ?Sized>: Descriptor {
+    type Output;
+
+    fn run(machine: &mut M, instruction: &I, context: &C) -> Result<Self::Output>;
+}
+
+pub struct Declaration<D, B>(TypeMarker<(D, B)>);
 
 impl<D, B> Declaration<D, B> {
-    pub fn new(declaration: D, _: B) -> Self {
-        Self(declaration, PhantomData)
+    pub fn new(_: impl FnOnce() -> D, _: B) -> Self {
+        Self(PhantomData)
     }
 }
 
 impl<I, M, C: ?Sized, D, B> RouteDeclaration<I, M, C> for Declaration<D, B>
 where
     D: RouteDeclaration<I, M, C>,
+    B: Descriptor,
 {
     type Path = Path<D::Path, B>;
 
@@ -50,29 +62,25 @@ where
     }
 
     fn registered_topology(&self) -> Topology {
-        self.0.registered_topology()
+        B::TOPOLOGY.inspection(true)
     }
 }
 
 pub struct Path<P, B>(TypeMarker<(P, B)>);
 
-impl<P: Describe, B> Describe for Path<P, B> {
-    fn describe(
-        from: Incoming,
-        topology: &mut Topology,
-        names: &mut impl Iterator<Item = &'static str>,
-    ) -> usize {
-        P::describe(from, topology, names)
+impl<P, B: Descriptor> Inspect for Path<P, B> {
+    fn topology() -> Topology {
+        B::TOPOLOGY.inspection(false)
     }
 }
 
-impl<P: StaticPath, B> StaticPath for Path<P, B> {
-    const FRAGMENT: Fragment = P::FRAGMENT;
+impl<P, B: Descriptor> StaticPath for Path<P, B> {
+    const COMPILED: &'static CompiledTopology = B::TOPOLOGY;
 }
 
 impl<M, I, C: ?Sized, P, B> FuturePath<M, I, C> for Path<P, B>
 where
-    P: FuturePath<M, I, C>,
+    P: Payload<M, I, C, Entry>,
     B: Body<M, I, C, Output = P::Output>,
 {
     type Output = P::Output;
@@ -83,14 +91,20 @@ where
         context: &C,
         policy: &Q,
     ) -> Result<Self::Output> {
-        const {
-            P::COMPILED.verify_compiled_body(B::NODES, B::EDGES, B::CONTROLS);
-            assert!(
-                Q::ANNOTATED_SITES_ONLY,
-                "the compiled route requires a policy that gates only annotated sites"
-            );
-        }
         B::run(machine, instruction, context, policy).await
+    }
+}
+
+impl<M, I, C: ?Sized, P, B> SynchronousPath<M, I, C> for Path<P, B>
+where
+    P: Payload<M, I, C, Entry>,
+    B: SyncBody<M, I, C, Output = P::Output>,
+{
+    type Output = P::Output;
+
+    #[inline]
+    fn execute(machine: &mut M, instruction: &I, context: &C) -> Result<Self::Output> {
+        B::run(machine, instruction, context)
     }
 }
 
@@ -103,6 +117,28 @@ where
     Message: ReusableMessageRecipe<M, F, I, C>,
 {
     Message::prepare(machine, instruction, context)
+}
+
+pub fn build<M, F, I, C: ?Sized, Message>(
+    machine: &mut M,
+    instruction: &I,
+    context: &C,
+) -> Result<Message>
+where
+    M: BuildMessage<F, I, C, Message>,
+{
+    machine.build_message(instruction, context)
+}
+
+pub fn handle<M, Source, Dest, C: ?Sized, Input>(
+    machine: &mut M,
+    input: Input,
+    context: &C,
+) -> Result<<M as HandleEffect<Source, Dest, Input, C>>::Effect>
+where
+    M: HandleEffect<Source, Dest, Input, C>,
+{
+    machine.handle_effect(input, context)
 }
 
 pub fn execute<M, F, I, Message>(
@@ -134,14 +170,6 @@ where
 
 pub fn duplicate<T: Clone>(input: T) -> (T, T) {
     (input.clone(), input)
-}
-
-pub async fn admit(policy: &impl RoutePolicy, node: usize) {
-    std::future::poll_fn(|cx| policy.poll_stage(super::NodeId(node), cx)).await;
-}
-
-pub async fn deliver(policy: &impl RoutePolicy, edge: usize) {
-    std::future::poll_fn(|cx| policy.poll_delivery(super::EdgeId(edge), cx)).await;
 }
 
 pub use super::future::join_branches;

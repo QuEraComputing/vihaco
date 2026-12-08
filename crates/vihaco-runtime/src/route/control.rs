@@ -33,14 +33,14 @@ pub struct ControlEdge {
 #[derive(Clone, Copy)]
 pub(super) struct StageKey {
     id: TypeId,
-    name: &'static str,
+    name: fn() -> &'static str,
 }
 
 impl StageKey {
-    fn of<K: 'static>() -> Self {
+    pub(super) const fn of<K: 'static>() -> Self {
         Self {
             id: TypeId::of::<K>(),
-            name: type_name::<K>(),
+            name: type_name::<K>,
         }
     }
 }
@@ -83,6 +83,10 @@ pub(super) struct Stages {
 }
 
 impl Stages {
+    pub(super) fn add_key(&mut self, key: StageKey, node: NodeId) {
+        self.keys.push((key, node));
+    }
+
     pub(super) fn describe<K: DescribeKey, A: DescribePrerequisites>(&mut self, node: NodeId) {
         if let Some(key) = K::key() {
             self.keys.push((key, node));
@@ -95,11 +99,11 @@ impl Stages {
         let mut matches = self.keys.iter().filter(|(stage, _)| stage.id == key.id);
         let (_, node) = matches
             .next()
-            .ok_or_else(|| eyre!("unknown route stage key {}", key.name))?;
+            .ok_or_else(|| eyre!("unknown route stage key {}", (key.name)()))?;
         ensure!(
             matches.next().is_none(),
             "duplicate route stage key {}",
-            key.name
+            (key.name)()
         );
         Ok(*node)
     }
@@ -114,7 +118,7 @@ impl Stages {
             ensure!(
                 keys.insert(key.id, node).is_none(),
                 "duplicate route stage key {}",
-                key.name
+                (key.name)()
             );
         }
 
@@ -123,7 +127,7 @@ impl Stages {
             let prerequisite = keys.get(&key.id).copied().ok_or_else(|| {
                 eyre!(
                     "unknown route stage key {} required by node {}",
-                    key.name,
+                    (key.name)(),
                     dependent.0
                 )
             })?;
@@ -142,7 +146,7 @@ impl Stages {
     }
 }
 
-fn check_acyclic(
+pub(super) fn check_acyclic(
     node_count: usize,
     payload_edges: &[Link],
     control_edges: &[ControlEdge],

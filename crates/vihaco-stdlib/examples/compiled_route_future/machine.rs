@@ -19,7 +19,6 @@ use super::{
     backend::{
         ProgramContext,
         device::{Device, JobTicket},
-        simulator::TimingProfile,
     },
     route::{calibrate, run_job},
 };
@@ -153,7 +152,9 @@ pub(crate) type PublisherField = field!(Machine::publisher);
 pub(crate) type ValidatorField = field!(Machine::validator);
 pub(crate) type RecorderField = field!(Machine::recorder);
 
-impl<T: TimingProfile> Step<WorkerField, RunJob, ProgramContext<'_, Instruction, T>> for Machine {
+impl<T: vihaco_runtime::route::RoutePolicy>
+    Step<WorkerField, RunJob, ProgramContext<'_, Instruction, T>> for Machine
+{
     fn step(
         &mut self,
         instruction: &RunJob,
@@ -166,8 +167,8 @@ impl<T: TimingProfile> Step<WorkerField, RunJob, ProgramContext<'_, Instruction,
     }
 }
 
-impl<T: TimingProfile> Step<WorkerField, Calibrate, ProgramContext<'_, Instruction, T>>
-    for Machine
+impl<T: vihaco_runtime::route::RoutePolicy>
+    Step<WorkerField, Calibrate, ProgramContext<'_, Instruction, T>> for Machine
 {
     fn step(
         &mut self,

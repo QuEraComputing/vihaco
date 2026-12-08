@@ -13,7 +13,7 @@ use eyre::{Result, ensure, eyre};
 use super::{
     annotations::{Annotations, Metadata},
     builder::{Branch, DeliverFork, ForkJoin, Node, PreserveOrigin, Route, Sequence},
-    control::{ControlEdge, DescribeKey, DescribePrerequisites, Stage, Stages},
+    control::{ControlEdge, DescribeKey, DescribePrerequisites, Stage, Stages, check_acyclic},
 };
 
 impl<I, P, M, C: ?Sized> Route<I, P, M, C> {
@@ -23,9 +23,9 @@ impl<I, P, M, C: ?Sized> Route<I, P, M, C> {
     /// Resolve typed prerequisites at setup with [Topology::control_edges].
     pub fn topology(&self) -> Topology
     where
-        P: Describe,
+        P: Inspect,
     {
-        Topology::describe::<P>(&mut std::iter::empty())
+        P::topology()
     }
 }
 
@@ -65,7 +65,8 @@ pub struct Topology {
     /// Connections between occurrences in this projection.
     pub edges: Vec<Link>,
 
-    stages: Stages,
+    pub(super) stages: Stages,
+    pub(super) resolved_controls: Option<&'static [ControlEdge]>,
 }
 
 /// One operation occurrence or synthetic join in the projected graph.
@@ -126,6 +127,12 @@ impl Topology {
     /// Returns an error for duplicate or missing keys or a cycle involving
     /// control and payload edges.
     pub fn control_edges(&self) -> Result<Vec<ControlEdge>> {
+        if let Some(controls) = self.resolved_controls {
+            if !controls.is_empty() {
+                check_acyclic(self.nodes.len(), &self.edges, controls)?;
+            }
+            return Ok(controls.to_vec());
+        }
         self.stages.resolve(self.nodes.len(), &self.edges)
     }
 
@@ -191,6 +198,17 @@ fn named_index(
 
 /// Carries a predecessor and its edge properties into a path.
 pub type Incoming = Option<(usize, Metadata, Option<&'static str>)>;
+
+/// Projects the topology for a complete route.
+pub trait Inspect {
+    fn topology() -> Topology;
+}
+
+impl<P: Describe> Inspect for P {
+    fn topology() -> Topology {
+        Topology::describe::<P>(&mut std::iter::empty())
+    }
+}
 
 /// Appends a path to the topology and returns its exit node's index.
 pub trait Describe {

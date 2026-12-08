@@ -1,444 +1,199 @@
 // SPDX-FileCopyrightText: 2026 The vihaco Authors
 // SPDX-License-Identifier: MIT
 
-//! Const projection of the resolved route path.
+//! Static descriptors emitted by the route compiler.
 
-use std::any::{Any, TypeId};
+use std::any::{Any, TypeId, type_name};
 
 use super::{
-    annotations::{Annotated, Annotation, Named, Unannotated},
-    builder::{Branch, DeliverFork, ForkJoin, Node, PreserveOrigin, Sequence},
-    control::{After, Key, Stage, Unkeyed},
-    inspection::{EdgeId, Label, NodeId},
-    static_graph::{KeyNext, KeyZero},
+    Annotation, ControlEdge, EdgeId, NodeId, Topology,
+    annotations::{Metadata, MetadataEntry},
+    control::StageKey,
+    inspection::{Link, Vertex},
 };
 
-const MAX_NODES: usize = 32;
-const MAX_EDGES: usize = 64;
-const NO_KEY: usize = MAX_NODES;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CompiledEdge {
-    pub from: NodeId,
-    pub to: NodeId,
-}
-
-/// Tags carried by a compiled site without constructing an inspection graph.
-#[derive(Clone, Copy)]
-pub struct CompiledAnnotations(Option<&'static Tag>);
-
-impl CompiledAnnotations {
-    const EMPTY: Self = Self(None);
-
-    /// Checks the explicitly assigned key without comparing Rust type IDs.
-    pub const fn has_key(self, key: &str) -> bool {
-        let mut current = self.0;
-        while let Some(tag) = current {
-            if let Some(candidate) = tag.static_key
-                && same_key(candidate.as_bytes(), key.as_bytes())
-            {
-                return true;
-            }
-            current = tag.previous.0;
-        }
-        false
-    }
-
-    pub fn get<A: Annotation>(self) -> Option<&'static A::Value> {
-        let tag = std::iter::successors(self.0, |tag| tag.previous.0)
-            .find(|tag| tag.key == TypeId::of::<A>())?;
-        (tag.value as &dyn Any).downcast_ref()
-    }
-}
-
-const fn same_key(left: &[u8], right: &[u8]) -> bool {
-    if left.len() != right.len() {
-        return false;
-    }
-    let mut index = 0;
-    while index < left.len() {
-        if left[index] != right[index] {
-            return false;
-        }
-        index += 1;
-    }
-    true
-}
-
-struct Tag {
-    key: TypeId,
-    static_key: Option<&'static str>,
-    value: &'static (dyn Any + Sync),
-    previous: CompiledAnnotations,
-}
-
-trait StaticAnnotations {
-    const TAGS: CompiledAnnotations;
-}
-
-impl StaticAnnotations for Unannotated {
-    const TAGS: CompiledAnnotations = CompiledAnnotations::EMPTY;
-}
-
-impl<A: StaticAnnotations> StaticAnnotations for Named<A> {
-    const TAGS: CompiledAnnotations = A::TAGS;
-}
-
-impl<P: StaticAnnotations, A: Annotation> StaticAnnotations for Annotated<P, A> {
-    const TAGS: CompiledAnnotations = CompiledAnnotations(Some(&Tag {
-        key: TypeId::of::<A>(),
-        static_key: A::STATIC_KEY,
-        value: A::VALUE,
-        previous: P::TAGS,
-    }));
-}
-
-/// The compile-time graph. IDs use the same traversal as topology inspection.
-#[derive(Clone, Copy)]
+/// The immutable descriptor of a compiled route.
 pub struct CompiledTopology {
-    labels: [&'static str; MAX_NODES],
-    edges: [CompiledEdge; MAX_EDGES],
-    node_annotations: [CompiledAnnotations; MAX_NODES],
-    edge_annotations: [CompiledAnnotations; MAX_EDGES],
-    controls: [u32; MAX_NODES],
-    node_count: usize,
-    edge_count: usize,
+    nodes: &'static [CompiledNode],
+    edges: &'static [CompiledEdge],
+    controls: &'static [ControlEdge],
 }
 
 impl CompiledTopology {
-    pub const MAX_NODES: usize = MAX_NODES;
-    pub const MAX_EDGES: usize = MAX_EDGES;
+    #[doc(hidden)]
+    pub const fn new(
+        nodes: &'static [CompiledNode],
+        edges: &'static [CompiledEdge],
+        controls: &'static [ControlEdge],
+    ) -> Self {
+        Self {
+            nodes,
+            edges,
+            controls,
+        }
+    }
 
     pub const fn node_count(&self) -> usize {
-        self.node_count
+        self.nodes.len()
     }
 
     pub const fn edge_count(&self) -> usize {
-        self.edge_count
+        self.edges.len()
     }
 
-    pub fn nodes(&self) -> &[&'static str] {
-        &self.labels[..self.node_count]
+    pub fn nodes(&self) -> &[CompiledNode] {
+        self.nodes
     }
 
     pub fn edges(&self) -> &[CompiledEdge] {
-        &self.edges[..self.edge_count]
+        self.edges
     }
 
     pub const fn node_annotations(&self, node: NodeId) -> CompiledAnnotations {
-        self.node_annotations[node.0]
+        self.nodes[node.0].annotations
     }
 
     pub const fn edge_annotations(&self, edge: EdgeId) -> CompiledAnnotations {
-        self.edge_annotations[edge.0]
+        self.edges[edge.0].annotations
     }
 
-    pub(super) const fn verify_compiled_body(
-        &self,
-        nodes: usize,
-        edges: &[(usize, usize)],
-        controls: &[(usize, usize)],
-    ) {
-        assert!(
-            self.node_count == nodes,
-            "generated route stage count differs"
-        );
-        assert!(
-            self.edge_count == edges.len(),
-            "generated route edge count differs"
-        );
-        let mut index = 0;
-        while index < edges.len() {
-            let (from, to) = edges[index];
-            assert!(
-                self.edges[index].from.0 == from && self.edges[index].to.0 == to,
-                "generated route handoff differs"
-            );
-            index += 1;
-        }
-
-        let mut expected = [0; MAX_NODES];
-        index = 0;
-        while index < controls.len() {
-            let (from, to) = controls[index];
-            expected[to] |= 1 << from;
-            index += 1;
-        }
-        index = 0;
-        while index < nodes {
-            assert!(
-                self.controls[index] == expected[index],
-                "generated route control dependency differs"
-            );
-            index += 1;
-        }
+    pub fn control_prerequisites(&self, node: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+        self.controls
+            .iter()
+            .filter(move |edge| edge.dependent == node)
+            .map(|edge| edge.prerequisite)
     }
 
-    pub fn control_prerequisites(&self, node: NodeId) -> impl Iterator<Item = NodeId> {
-        let mut mask = self.control_mask(node);
-        std::iter::from_fn(move || {
-            if mask == 0 {
-                return None;
+    pub(super) fn inspection(&self, include_names: bool) -> Topology {
+        let mut topology = Topology {
+            nodes: self
+                .nodes
+                .iter()
+                .map(|node| Vertex {
+                    site_name: node.site_name.filter(|_| include_names),
+                    name: node.name,
+                    field: node.field.map(|name| name()),
+                    source_field: node.source_field.map(|name| name()),
+                    metadata: node.annotations.metadata(),
+                })
+                .collect(),
+            edges: self
+                .edges
+                .iter()
+                .map(|edge| Link {
+                    site_name: edge.site_name.filter(|_| include_names),
+                    from: edge.from.0,
+                    to: edge.to.0,
+                    metadata: edge.annotations.metadata(),
+                })
+                .collect(),
+            ..Topology::default()
+        };
+        for (index, node) in self.nodes.iter().enumerate() {
+            if let Some(key) = node.key {
+                topology.stages.add_key(key, NodeId(index));
             }
-            let prerequisite = NodeId(mask.trailing_zeros() as usize);
-            mask &= mask - 1;
-            Some(prerequisite)
-        })
-    }
-
-    pub(super) fn control_mask(&self, node: NodeId) -> u32 {
-        self.controls[node.0]
+        }
+        topology.resolved_controls = Some(self.controls);
+        topology
     }
 }
 
-const EMPTY_EDGE: CompiledEdge = CompiledEdge {
-    from: NodeId(0),
-    to: NodeId(0),
-};
-
-#[doc(hidden)]
-#[derive(Clone, Copy)]
-pub struct Fragment {
-    graph: CompiledTopology,
-    keys: [usize; MAX_NODES],
-    requests: [u32; MAX_NODES],
-    exit: usize,
+/// A stage occurrence in a compiled route.
+pub struct CompiledNode {
+    pub name: &'static str,
+    pub site_name: Option<&'static str>,
+    pub field: Option<fn() -> &'static str>,
+    pub source_field: Option<fn() -> &'static str>,
+    pub annotations: CompiledAnnotations,
+    key: Option<StageKey>,
 }
 
-impl Fragment {
-    const fn node(
-        label: &'static str,
-        key: usize,
-        requests: u32,
+impl CompiledNode {
+    #[doc(hidden)]
+    pub const fn new(
+        name: &'static str,
+        site_name: Option<&'static str>,
+        field: Option<fn() -> &'static str>,
+        source_field: Option<fn() -> &'static str>,
         annotations: CompiledAnnotations,
     ) -> Self {
-        let mut fragment = Self {
-            graph: CompiledTopology {
-                labels: [""; MAX_NODES],
-                edges: [EMPTY_EDGE; MAX_EDGES],
-                node_annotations: [CompiledAnnotations::EMPTY; MAX_NODES],
-                edge_annotations: [CompiledAnnotations::EMPTY; MAX_EDGES],
-                controls: [0; MAX_NODES],
-                node_count: 1,
-                edge_count: 0,
-            },
-            keys: [NO_KEY; MAX_NODES],
-            requests: [0; MAX_NODES],
-            exit: 0,
-        };
-        fragment.graph.labels[0] = label;
-        fragment.graph.node_annotations[0] = annotations;
-        fragment.keys[0] = key;
-        fragment.requests[0] = requests;
-        fragment
-    }
-
-    pub(super) const fn nodes(&self) -> usize {
-        self.graph.node_count
-    }
-
-    pub(super) const fn edges(&self) -> usize {
-        self.graph.edge_count
-    }
-
-    const fn edge(&mut self, from: usize, to: usize, annotations: CompiledAnnotations) {
-        assert!(
-            self.edges() < MAX_EDGES,
-            "prototype supports at most 64 payload edges"
-        );
-        self.graph.edges[self.edges()] = CompiledEdge {
-            from: NodeId(from),
-            to: NodeId(to),
-        };
-        self.graph.edge_annotations[self.edges()] = annotations;
-        self.graph.edge_count += 1;
-    }
-
-    const fn append(mut self, from: Option<(usize, CompiledAnnotations)>, tail: Self) -> Self {
-        let offset = self.nodes();
-        assert!(
-            offset + tail.nodes() <= MAX_NODES,
-            "prototype supports at most 32 nodes"
-        );
-        if let Some((from, annotations)) = from {
-            self.edge(from, offset, annotations);
+        Self {
+            name,
+            site_name,
+            field,
+            source_field,
+            annotations,
+            key: None,
         }
-        let mut index = 0;
-        while index < tail.edges() {
-            let edge = tail.graph.edges[index];
-            self.edge(
-                edge.from.0 + offset,
-                edge.to.0 + offset,
-                tail.graph.edge_annotations[index],
-            );
-            index += 1;
-        }
-        index = 0;
-        while index < tail.nodes() {
-            self.graph.labels[offset + index] = tail.graph.labels[index];
-            self.graph.node_annotations[offset + index] = tail.graph.node_annotations[index];
-            self.keys[offset + index] = tail.keys[index];
-            self.requests[offset + index] = tail.requests[index];
-            index += 1;
-        }
-        self.graph.node_count += tail.nodes();
-        self.exit = tail.exit + offset;
+    }
+
+    #[doc(hidden)]
+    pub const fn with_key<K: 'static>(mut self) -> Self {
+        self.key = Some(StageKey::of::<K>());
         self
     }
-
-    pub(super) const fn resolve(self) -> CompiledTopology {
-        let mut graph = self.graph;
-        let mut keyed_nodes = [NO_KEY; MAX_NODES];
-        let mut index = 0;
-        while index < self.nodes() {
-            let key = self.keys[index];
-            if key != NO_KEY {
-                assert!(keyed_nodes[key] == NO_KEY, "duplicate structural key");
-                keyed_nodes[key] = index;
-            }
-            index += 1;
-        }
-        index = 0;
-        while index < self.nodes() {
-            let mut requests = self.requests[index];
-            while requests != 0 {
-                let node = keyed_nodes[requests.trailing_zeros() as usize];
-                assert!(node != NO_KEY, "unresolved structural key");
-                graph.controls[index] |= 1 << node;
-                requests &= requests - 1;
-            }
-            index += 1;
-        }
-        graph
-    }
 }
 
-pub trait StaticPath {
-    #[doc(hidden)]
-    const FRAGMENT: Fragment;
-
-    /// Static scheduling information for this concrete route path.
-    const COMPILED: &'static CompiledTopology = &Self::FRAGMENT.resolve();
+/// A directed payload handoff in a compiled route.
+pub struct CompiledEdge {
+    pub from: NodeId,
+    pub to: NodeId,
+    pub site_name: Option<&'static str>,
+    pub annotations: CompiledAnnotations,
 }
 
-trait KeyIndex {
-    const INDEX: usize;
-}
-
-impl KeyIndex for KeyZero {
-    const INDEX: usize = 0;
-}
-
-impl<K: KeyIndex> KeyIndex for KeyNext<K> {
-    const INDEX: usize = K::INDEX + 1;
-}
-
-impl<K: KeyIndex> KeyIndex for Key<K> {
-    const INDEX: usize = {
-        assert!(
-            K::INDEX < MAX_NODES,
-            "prototype supports at most 32 stage keys"
-        );
-        K::INDEX
-    };
-}
-
-impl KeyIndex for Unkeyed {
-    const INDEX: usize = NO_KEY;
-}
-
-trait Requests {
-    const MASK: u32;
-}
-
-impl Requests for () {
-    const MASK: u32 = 0;
-}
-
-impl<K: KeyIndex, Tail: Requests> Requests for After<K, Tail> {
-    const MASK: u32 = (1 << Key::<K>::INDEX) | Tail::MASK;
-}
-
-impl<N: Label, A: StaticAnnotations, E, K: KeyIndex, D: Requests> StaticPath
-    for Node<N, A, E, PreserveOrigin, Stage<K, D>>
-{
-    const FRAGMENT: Fragment = Fragment::node(N::LABEL, K::INDEX, D::MASK, A::TAGS);
-}
-
-impl<L: StaticPath, E: StaticAnnotations, R: StaticPath> StaticPath for Sequence<L, E, R> {
-    const FRAGMENT: Fragment = L::FRAGMENT.append(Some((L::FRAGMENT.exit, E::TAGS)), R::FRAGMENT);
-}
-
-trait StaticBranches {
-    const FRAGMENTS: &'static [(Fragment, CompiledAnnotations)];
-}
-
-macro_rules! fragments {
-    ($(($branch:ident, $edge:ident, $value:ident, $index:tt)),+) => {
-        impl<$($branch: StaticPath, $edge: StaticAnnotations,)+> StaticBranches for ($(Branch<$edge, $branch>,)+) {
-            const FRAGMENTS: &'static [(Fragment, CompiledAnnotations)] = &[$(($branch::FRAGMENT, $edge::TAGS),)+];
-        }
-    };
-}
-for_each_branch_tuple!(fragments);
-
-const fn fork(
-    mut split: Fragment,
-    branches: &[(Fragment, CompiledAnnotations)],
-    joined: bool,
-) -> Fragment {
-    let source = split.exit;
-    let mut exits = [0; MAX_NODES];
-    let mut index = 0;
-    while index < branches.len() {
-        let (branch, tags) = branches[index];
-        split = split.append(Some((source, tags)), branch);
-        exits[index] = split.exit;
-        index += 1;
-    }
-    if joined {
-        split = split.append(
-            None,
-            Fragment::node("join results", NO_KEY, 0, CompiledAnnotations::EMPTY),
-        );
-        let join = split.exit;
-        index = 0;
-        while index < branches.len() {
-            split.edge(exits[index], join, CompiledAnnotations::EMPTY);
-            index += 1;
-        }
-    } else {
-        split.exit = source;
-    }
-    split
-}
-
-impl<S: StaticPath, B: StaticBranches> StaticPath for ForkJoin<S, B> {
-    const FRAGMENT: Fragment = fork(S::FRAGMENT, B::FRAGMENTS, true);
-}
-
-impl<S: StaticPath, B: StaticBranches> StaticPath for DeliverFork<S, B> {
-    const FRAGMENT: Fragment = fork(S::FRAGMENT, B::FRAGMENTS, false);
-}
-
+/// Tags carried by a compiled site.
 #[derive(Clone, Copy)]
-pub(super) struct Cursor {
-    pub node: NodeId,
-    pub edge: EdgeId,
+pub struct CompiledAnnotations(&'static [CompiledTag]);
+
+impl CompiledAnnotations {
+    #[doc(hidden)]
+    pub const fn new(tags: &'static [CompiledTag]) -> Self {
+        Self(tags)
+    }
+
+    pub fn get<A: Annotation>(self) -> Option<&'static A::Value> {
+        let tag = self
+            .0
+            .iter()
+            .rev()
+            .find(|tag| tag.id == TypeId::of::<A>())?;
+        (tag.value as &dyn Any).downcast_ref()
+    }
+
+    fn metadata(self) -> Metadata {
+        Metadata(
+            self.0
+                .iter()
+                .map(|tag| MetadataEntry {
+                    tag: tag.id,
+                    name: (tag.name)(),
+                    value: tag.value,
+                })
+                .collect(),
+        )
+    }
 }
 
-impl Cursor {
-    pub(super) const fn after<P: StaticPath>(self) -> Self {
-        Self {
-            node: NodeId(self.node.0 + P::FRAGMENT.nodes()),
-            edge: EdgeId(self.edge.0 + P::FRAGMENT.edges()),
-        }
-    }
+#[doc(hidden)]
+pub struct CompiledTag {
+    id: TypeId,
+    name: fn() -> &'static str,
+    value: &'static (dyn Any + Sync),
+}
 
-    pub(super) const fn through_edge(self) -> Self {
+impl CompiledTag {
+    pub const fn of<A: Annotation>() -> Self {
         Self {
-            node: self.node,
-            edge: EdgeId(self.edge.0 + 1),
+            id: TypeId::of::<A>(),
+            name: type_name::<A>,
+            value: A::VALUE,
         }
     }
+}
+
+/// Static scheduling information for a concrete route path.
+pub trait StaticPath {
+    const COMPILED: &'static CompiledTopology;
 }

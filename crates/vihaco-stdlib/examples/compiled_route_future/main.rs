@@ -10,18 +10,15 @@ mod route;
 
 use vihaco_stdlib::{Image, Loadable};
 
-use backend::{
-    Backend,
-    simulator::{Timing, TimingProfile},
-};
+use backend::{Backend, simulator::Timing};
 use machine::{Instruction, Machine, Record};
-use route::{OutputTransfer, Validation};
+use vihaco_runtime::route::RoutePolicy;
 
-fn simulator(stage_delay: u64, edge_delay: u64) -> Backend<Timing<Validation, OutputTransfer>> {
-    Backend::new(Timing::new(stage_delay, edge_delay), 10)
+fn simulator(stage_delay: u64, edge_delay: u64) -> Backend<Timing> {
+    Backend::new(10, |clock| Timing::new(clock, stage_delay, edge_delay))
 }
 
-fn run<T: TimingProfile>(
+fn run<T: RoutePolicy>(
     image: Image<Instruction>,
     backend: &Backend<T>,
 ) -> eyre::Result<Loadable<Image<Instruction>, Machine>> {
@@ -40,7 +37,7 @@ fn main() -> eyre::Result<()> {
         });
     let image = program::load(&std::fs::read_to_string(path)?)?;
     let simulated = simulator(3, 5);
-    let immediate = Backend::new((), 0);
+    let immediate = Backend::new(0, |_| ());
     let scheduled = run(image.clone(), &simulated)?;
     let direct = run(image, &immediate)?;
     let records: &[Record] = scheduled.machine().records();
@@ -65,7 +62,7 @@ mod tests {
     #[test]
     fn dispatch_runs_the_lowered_program_under_both_policies() -> eyre::Result<()> {
         let image = program::load(JOBS)?;
-        let direct = Backend::new((), 0);
+        let direct = Backend::new(0, |_| ());
         let timed = simulator(3, 5);
         let scheduled = run(image.clone(), &timed)?;
         let immediate = run(image, &direct)?;
@@ -95,7 +92,7 @@ mod tests {
             "execution::program::halt",
             "execution::program::const_u64 7\n    execution::program::halt",
         );
-        let backend = Backend::new((), 0);
+        let backend = Backend::new(0, |_| ());
         let loaded = run(program::load(&source)?, &backend)?;
         assert!(loaded.machine().program().is_halted());
         assert_eq!(loaded.machine().program().pc(), 6);
@@ -113,23 +110,8 @@ mod tests {
     }
 
     #[test]
-    fn a_profile_can_select_just_one_gate() -> eyre::Result<()> {
-        use vihaco_runtime::route::Annotation;
-
-        struct EdgeOnly;
-        impl TimingProfile for EdgeOnly {
-            const STAGE: Option<&'static str> = None;
-            const EDGE: Option<&'static str> = OutputTransfer::STATIC_KEY;
-
-            fn stage_delay(&self) -> u64 {
-                0
-            }
-            fn edge_delay(&self) -> u64 {
-                5
-            }
-        }
-
-        let timed = Backend::new(EdgeOnly, 10);
+    fn delivery_can_be_the_only_timed_hook() -> eyre::Result<()> {
+        let timed = simulator(0, 5);
         let loaded = run(program::load(JOBS)?, &timed)?;
         assert_eq!(loaded.machine().records().len(), 2);
         assert_eq!(timed.tick(), 30);

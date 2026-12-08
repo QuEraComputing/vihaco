@@ -26,7 +26,6 @@ impl Annotation for Validation {
 }
 
 #[static_route(compile)]
-#[vihaco(crate = ::vihaco_runtime)]
 pub(crate) fn run_job()
 -> impl RouteDeclaration<RunJob, Machine, (), Path: FuturePath<Machine, RunJob, (), Output = Record>>
 {

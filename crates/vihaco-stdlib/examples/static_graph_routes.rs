@@ -15,8 +15,8 @@ use vihaco_runtime::{
     eyre::{Result, ensure},
     field,
     route::{
-        Annotation, InlinePath, RouteDeclaration, apply_effect_at, duplicate, edge,
-        execute_instruction_at, fork_join, prepare_message_at, step_graph,
+        Annotation, RouteDeclaration, SynchronousPath, apply_effect_at, duplicate, edge,
+        execute_instruction_at, fork_join, prepare_message_at, static_route, step_graph,
     },
 };
 use vihaco_stdlib::{ExecutionState, Image, Loadable, program::program};
@@ -135,11 +135,13 @@ type DacField = field!(Machine::dac);
 type MonitorField = field!(Machine::monitor);
 type DeliveryField = field!(Machine::deliveries);
 
+#[static_route(sync)]
+#[vihaco(crate = ::vihaco_runtime)]
 fn waveform_route() -> impl RouteDeclaration<
     ops::Fire,
     Machine,
     Program,
-    Path: InlinePath<Machine, ops::Fire, Program, Output = ()>,
+    Path: SynchronousPath<Machine, ops::Fire, Program, Output = ()>,
 > {
     step_graph::<ops::Fire>()
         .begin(prepare_message_at::<SourceField, NoMessage>())
@@ -166,8 +168,25 @@ impl Step<SourceField, ops::Fire, Program> for Machine {
     fn step(&mut self, instruction: &ops::Fire, program: &Program) -> Result<()> {
         waveform_route()
             .finish()
-            .run_inline(self, instruction, program)
+            .run_sync(self, instruction, program)
     }
+}
+
+#[static_route(sync)]
+#[vihaco(crate = ::vihaco_runtime)]
+fn control_route<I>()
+-> impl RouteDeclaration<I, Machine, Program, Path: SynchronousPath<Machine, I, Program, Output = ()>>
+where
+    ExecutionState: Execute<I, Effect = (), Error = eyre::Report>,
+    <ExecutionState as Execute<I>>::Message:
+        ReusableMessageRecipe<Machine, ExecutionField, I, Program>,
+{
+    step_graph::<I>()
+        .begin(prepare_message_at::<
+            ExecutionField,
+            <ExecutionState as Execute<I>>::Message,
+        >())
+        .then(execute_instruction_at::<ExecutionField>())
 }
 
 impl<I> Step<ExecutionField, I, Program> for Machine
@@ -177,14 +196,9 @@ where
         ReusableMessageRecipe<Machine, ExecutionField, I, Program>,
 {
     fn step(&mut self, instruction: &I, program: &Program) -> Result<()> {
-        step_graph::<I>()
-            .begin(prepare_message_at::<
-                ExecutionField,
-                <ExecutionState as Execute<I>>::Message,
-            >())
-            .then(execute_instruction_at::<ExecutionField>())
-            .finish::<Self, Program>()
-            .run_inline(self, instruction, program)
+        control_route::<I>()
+            .finish()
+            .run_sync(self, instruction, program)
     }
 }
 

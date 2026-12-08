@@ -23,18 +23,18 @@ pub trait Annotation: 'static {
     /// The static value shared by every occurrence of this annotation.
     const VALUE: &'static Self::Value;
 
-    /// Optional namespaced key for a backend to select this annotation in const
-    /// evaluation. Keys identify policy sites within the backend's vocabulary.
+    /// Optional namespaced key a backend can use to match this annotation in
+    /// const evaluation.
     const STATIC_KEY: Option<&'static str> = None;
 }
 
 /// Stores one projected annotation with its tag identity and printable name.
 ///
 /// The value's concrete type can be recovered through a typed lookup.
-struct MetadataEntry {
-    tag: TypeId,
-    name: &'static str,
-    value: &'static (dyn Any + Sync),
+pub(super) struct MetadataEntry {
+    pub(super) tag: TypeId,
+    pub(super) name: &'static str,
+    pub(super) value: &'static (dyn Any + Sync),
 }
 
 /// Holds the annotations for one node or edge in attachment order.
@@ -42,7 +42,7 @@ struct MetadataEntry {
 /// Inspection can look up an exact tag. Drivers can look up a value type,
 /// such as execution ticks, across several tags.
 #[derive(Default)]
-pub struct Metadata(Vec<MetadataEntry>);
+pub struct Metadata(pub(super) Vec<MetadataEntry>);
 
 impl Metadata {
     /// Returns the most recently attached value for this annotation tag.
@@ -80,7 +80,7 @@ pub struct Named<A>(PhantomData<fn() -> A>);
 
 /// Materializes annotation entries from their type-level list.
 ///
-/// Both topology inspection and the annotated execution hook use this projection.
+/// Used by inspection of uncompiled builder declarations.
 pub trait Annotations {
     const NAMED: bool = false;
 

@@ -11,7 +11,7 @@
 use super::{
     annotations::{Annotated, Annotation, Named, Unannotated},
     control::{After, Key, Stage, Unkeyed},
-    inspection::{Describe, Topology},
+    inspection::{Describe, Inspect, Topology},
     payload::{Entry, Payload},
 };
 use std::marker::PhantomData;
@@ -498,7 +498,7 @@ impl<L: CollectNames, E: CollectNames, R: CollectNames> CollectNames for (L, E, 
 /// the same declaration.
 pub trait RouteDeclaration<I, M, C: ?Sized> {
     /// Resolved route path.
-    type Path: Describe;
+    type Path: Inspect;
 
     /// Finishes the declaration as a zero-sized route.
     ///

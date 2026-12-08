@@ -8,8 +8,7 @@
 //! and returns a zero-sized route. [StepBuilder::registered_topology] projects
 //! the same path with its authored names for host configuration.
 //!
-//! Calling [Route::run_inline] selects the inline interpreter for a finished
-//! synchronous route and runs it under the current machine borrow.
+//! Compiled routes execute through [Route::run_sync] or [Route::run_future].
 //! Async operations and [await_work] mark where a route may park. The route
 //! declaration checks the payloads across those stages. A runtime backend
 //! provides storage and drives suspended work.
@@ -73,7 +72,6 @@ mod control;
 mod future;
 #[doc(hidden)]
 pub mod generated;
-mod inline;
 mod inspection;
 mod operations;
 mod payload;
@@ -84,10 +82,9 @@ pub use builder::{
     Edge, Fork, Plan, Route, RouteDeclaration, Start, StepBuilder, edge, fork_join, split_with,
     step_graph,
 };
-pub use compiled::{CompiledAnnotations, CompiledEdge, CompiledTopology, StaticPath};
+pub use compiled::{CompiledAnnotations, CompiledEdge, CompiledNode, CompiledTopology, StaticPath};
 pub use control::ControlEdge;
-pub use future::{FuturePath, RoutePolicy};
-pub use inline::InlinePath;
+pub use future::{FuturePath, RoutePolicy, SynchronousPath};
 pub use inspection::{EdgeId, Link, NodeId, Topology, Vertex};
 pub use operations::{
     WorkHandle, apply_effect_at, async_apply_effect_at, async_build_message_at,

@@ -468,7 +468,7 @@ impl HandleEffect<CpuField, RelayField, BorrowedEffect, str> for Machine {
 }
 
 #[test]
-fn inline_route_passes_the_original_instruction_and_context_to_hooks() -> Result<()> {
+fn compiled_route_passes_the_original_instruction_and_context_to_hooks() -> Result<()> {
     let mut machine = Machine {
         cpu: support::Cpu,
         relay: support::Relay,
@@ -476,13 +476,25 @@ fn inline_route_passes_the_original_instruction_and_context_to_hooks() -> Result
     };
     let instruction = BorrowedInstruction(7);
     let context = String::from("borrowed context");
-    let route = step_graph::<BorrowedInstruction>()
-        .begin(build_message_at::<CpuField, InstructionMessage>())
-        .then(execute_instruction_at::<CpuField>())
-        .then(handle_effect_at::<RelayField>())
-        .finish::<Machine, str>();
+    #[static_route(sync)]
+    fn borrowed() -> impl RouteDeclaration<
+        BorrowedInstruction,
+        Machine,
+        str,
+        Path: SynchronousPath<Machine, BorrowedInstruction, str, Output = u32>,
+    > {
+        step_graph::<BorrowedInstruction>()
+            .begin(build_message_at::<CpuField, InstructionMessage>())
+            .then(execute_instruction_at::<CpuField>())
+            .then(handle_effect_at::<RelayField>())
+    }
 
-    assert_eq!(route.run_inline(&mut machine, &instruction, &context)?, 7);
+    assert_eq!(
+        borrowed()
+            .finish()
+            .run_sync(&mut machine, &instruction, &context)?,
+        7
+    );
     Ok(())
 }
 
@@ -505,24 +517,33 @@ impl HandleEffect<RelayField, SinkField, u8, Cell<u8>> for Machine {
 }
 
 #[test]
-fn inline_terminal_fork_runs_without_a_join() -> Result<()> {
+fn compiled_terminal_fork_runs_without_a_join() -> Result<()> {
     let mut machine = Machine {
         cpu: support::Cpu,
         relay: support::Relay,
         sink: support::Sink,
     };
-    let route = step_graph::<Issue>()
-        .begin(prepare_message_at::<CpuField, NoMessage>())
-        .then(execute_instruction_at::<CpuField>())
-        .then(
-            split_with(apply_effect_at::<RelayField>())
-                .then(handle_effect_at::<SinkField>())
-                .then(handle_effect_at::<SinkField>()),
-        )
-        .finish::<Machine, Cell<u8>>();
+    #[static_route(sync)]
+    fn terminal() -> impl RouteDeclaration<
+        Issue,
+        Machine,
+        Cell<u8>,
+        Path: SynchronousPath<Machine, Issue, Cell<u8>, Output = ()>,
+    > {
+        step_graph::<Issue>()
+            .begin(prepare_message_at::<CpuField, NoMessage>())
+            .then(execute_instruction_at::<CpuField>())
+            .then(
+                split_with(apply_effect_at::<RelayField>())
+                    .then(handle_effect_at::<SinkField>())
+                    .then(handle_effect_at::<SinkField>()),
+            )
+    }
 
     let deliveries = Cell::new(0);
-    route.run_inline(&mut machine, &Issue, &deliveries)?;
+    terminal()
+        .finish()
+        .run_sync(&mut machine, &Issue, &deliveries)?;
     assert_eq!(deliveries.get(), 2);
     Ok(())
 }

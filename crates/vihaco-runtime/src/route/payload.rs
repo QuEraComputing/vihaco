@@ -9,7 +9,7 @@ use super::builder::{Branch, DeliverFork, ForkJoin, Node, PreserveOrigin, Sequen
 pub struct Entry;
 
 /// Prepared message associated with the route's instruction.
-pub struct Prepared<Message>(pub(super) Message);
+pub struct Prepared<Message>(std::marker::PhantomData<fn() -> Message>);
 
 /// Computes a node's or path's output for a given input type.
 pub trait Payload<M, I, C: ?Sized, Input> {

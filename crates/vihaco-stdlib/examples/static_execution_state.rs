@@ -12,8 +12,8 @@ use vihaco_module::module::{FunctionInfo, LocalModule, Signature};
 use vihaco_runtime::{
     Apply, Execute, HasInstructionSet, ReusableMessageRecipe, Step, composite, field,
     route::{
-        InlinePath, RouteDeclaration, apply_effect_at, execute_instruction_at, prepare_message_at,
-        step_graph,
+        RouteDeclaration, SynchronousPath, apply_effect_at, execute_instruction_at,
+        prepare_message_at, static_route, step_graph,
     },
 };
 use vihaco_stdlib::{ExecutionState, Image, Loadable, program::program};
@@ -32,8 +32,10 @@ type Program = LocalModule<Instruction, Value, Type>;
 type ExecutionField = field!(Machine::execution);
 type CpuField = field!(Machine::cpu);
 
+#[static_route(sync)]
+#[vihaco(crate = ::vihaco_runtime)]
 fn control_route<I>()
--> impl RouteDeclaration<I, Machine, Program, Path: InlinePath<Machine, I, Program, Output = ()>>
+-> impl RouteDeclaration<I, Machine, Program, Path: SynchronousPath<Machine, I, Program, Output = ()>>
 where
     ExecutionState: Execute<I, Effect = (), Error = eyre::Report>,
     <ExecutionState as Execute<I>>::Message:
@@ -47,8 +49,10 @@ where
         .then(execute_instruction_at::<ExecutionField>())
 }
 
+#[static_route(sync)]
+#[vihaco(crate = ::vihaco_runtime)]
 fn cpu_route<I>()
--> impl RouteDeclaration<I, Machine, Program, Path: InlinePath<Machine, I, Program, Output = ()>>
+-> impl RouteDeclaration<I, Machine, Program, Path: SynchronousPath<Machine, I, Program, Output = ()>>
 where
     CPU: Execute<I, Error = eyre::Report>,
     <CPU as Execute<I>>::Message: ReusableMessageRecipe<Machine, CpuField, I, Program>,
@@ -70,7 +74,7 @@ where
     fn step(&mut self, instruction: &I, module: &Program) -> Result<()> {
         control_route::<I>()
             .finish()
-            .run_inline(self, instruction, module)
+            .run_sync(self, instruction, module)
     }
 }
 
@@ -83,7 +87,7 @@ where
     fn step(&mut self, instruction: &I, module: &Program) -> Result<()> {
         cpu_route::<I>()
             .finish()
-            .run_inline(self, instruction, module)
+            .run_sync(self, instruction, module)
     }
 }
 

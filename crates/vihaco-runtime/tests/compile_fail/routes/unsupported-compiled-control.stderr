@@ -1,0 +1,5 @@
+error: unsupported compiled control dependency
+  --> tests/compile_fail/routes/unsupported-compiled-control.rs:15:15
+   |
+15 |         .then(execute_instruction_at::<support::CpuField>().after::<Prepared>())
+   |               ^^^^^^^^^^^^^^^^^^^^^^
