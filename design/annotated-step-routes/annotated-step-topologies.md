@@ -11,6 +11,15 @@ bookkeeping, and task scheduling separate. Warehouse and the portable
 digitizer use the same implementation of that split.
 [Canonical runtime structure](route-drivers.md#canonical-runtime-structure)
 
+## Compiled route prototype
+
+The prototype compiles native Rust route builders into a static dependency
+descriptor and an executable body. The async body emits backend waits at
+typed annotations. The SST example uses generated `Dispatch` to reach the
+authored `Step`, which hands its compiled route to the backend.
+[Prototype branch](https://github.com/QuEraComputing/vihaco/tree/rob/static-route-compiler-prototype) ·
+[Compiled route guide](https://github.com/QuEraComputing/vihaco/blob/rob/static-route-compiler-prototype/docs/compiled-route-guide.md)
+
 ## Where behavior lives
 
 Routes describe where payloads go and when execution waits. A field-targeted
