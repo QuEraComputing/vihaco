@@ -68,7 +68,11 @@ macro_rules! for_each_branch_tuple {
 
 mod annotations;
 mod builder;
+mod compiled;
 mod control;
+mod future;
+#[doc(hidden)]
+pub mod generated;
 mod inline;
 mod inspection;
 mod operations;
@@ -80,7 +84,9 @@ pub use builder::{
     Edge, Fork, Plan, Route, RouteDeclaration, Start, StepBuilder, edge, fork_join, split_with,
     step_graph,
 };
+pub use compiled::{CompiledAnnotations, CompiledEdge, CompiledTopology, StaticPath};
 pub use control::ControlEdge;
+pub use future::{FuturePath, RoutePolicy};
 pub use inline::InlinePath;
 pub use inspection::{EdgeId, Link, NodeId, Topology, Vertex};
 pub use operations::{

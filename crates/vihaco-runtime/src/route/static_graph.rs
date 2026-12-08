@@ -114,6 +114,12 @@ trait TracePath<Incoming, Rows> {
     type Result;
 }
 
+impl<P: TracePath<Incoming, Rows>, B, Incoming, Rows> TracePath<Incoming, Rows>
+    for super::generated::Path<P, B>
+{
+    type Result = P::Result;
+}
+
 impl<N, A, E, D, Incoming, Rows> TracePath<Incoming, Rows>
     for Node<N, A, E, PreserveOrigin, Stage<Unkeyed, D>>
 where

@@ -1,0 +1,5 @@
+error: expected a visible step_graph builder chain
+ --> tests/compile_fail/routes/compiled-opaque-builder.rs:3:5
+  |
+3 |     build_route()
+  |     ^^^^^^^^^^^^^

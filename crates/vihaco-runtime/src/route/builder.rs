@@ -17,7 +17,7 @@ use super::{
 use std::marker::PhantomData;
 
 /// Carries a type in a declaration without storing or owning a value of that type.
-type TypeMarker<T> = PhantomData<fn() -> T>;
+pub(super) type TypeMarker<T> = PhantomData<fn() -> T>;
 
 /// Describes a connection before it is attached to a path.
 ///
@@ -556,4 +556,7 @@ impl<I, P, Names> StepBuilder<I, P, Names> {
 /// A checked, zero-sized declaration for one instruction step.
 ///
 /// The type records the instruction, resolved path, machine, and context.
-pub struct Route<I, P, M, C: ?Sized>(TypeMarker<(I, P, M)>, PhantomData<fn(&C)>);
+pub struct Route<I, P, M, C: ?Sized>(
+    pub(super) TypeMarker<(I, P, M)>,
+    pub(super) PhantomData<fn(&C)>,
+);

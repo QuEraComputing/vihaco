@@ -22,6 +22,10 @@ pub trait Annotation: 'static {
 
     /// The static value shared by every occurrence of this annotation.
     const VALUE: &'static Self::Value;
+
+    /// Optional namespaced key for a backend to select this annotation in const
+    /// evaluation. Keys identify policy sites within the backend's vocabulary.
+    const STATIC_KEY: Option<&'static str> = None;
 }
 
 /// Stores one projected annotation with its tag identity and printable name.
