@@ -8,7 +8,7 @@
 //! and returns a zero-sized route. [StepBuilder::registered_topology] projects
 //! the same path with its authored names for host configuration.
 //!
-//! Compiled routes execute through [Route::run_sync] or [Route::run_future].
+//! Compiled routes execute through [Route::run_future].
 //! Async operations and [await_work] mark where a route may park. The route
 //! declaration checks the payloads across those stages. A runtime backend
 //! provides storage and drives suspended work.
@@ -84,7 +84,7 @@ pub use builder::{
 };
 pub use compiled::{CompiledAnnotations, CompiledEdge, CompiledNode, CompiledTopology, StaticPath};
 pub use control::ControlEdge;
-pub use future::{FuturePath, RoutePolicy, SynchronousPath};
+pub use future::{FuturePath, RoutePolicy};
 pub use inspection::{EdgeId, Link, NodeId, Topology, Vertex};
 pub use operations::{
     WorkHandle, apply_effect_at, async_apply_effect_at, async_build_message_at,

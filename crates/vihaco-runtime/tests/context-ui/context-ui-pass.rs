@@ -56,9 +56,28 @@ where
     }
 }
 
+struct Offset(u32);
+
+impl Step<Route, ops::Run, Offset, u32> for Machine<u32> {
+    fn step(&mut self, _: &ops::Run, context: &Offset) -> eyre::Result<u32> {
+        Ok(self.backend + context.0)
+    }
+}
+
+#[composite]
+struct Parent {
+    #[device(0)]
+    child: Machine<u32>,
+}
+
 fn main() {
     let mut machine = Machine { device: Device(false), backend: 42_u32 };
     let instruction = Machine::<u32>::instruction_at::<Route>().build(ops::Run);
     machine.dispatch(&instruction, &42).unwrap();
     assert!(machine.device.0);
+
+    type ParentInstruction = <Parent as HasInstructionSet>::Runtime;
+    let mut parent = Parent { child: machine };
+    let run = ParentInstruction::V_child__device__ops__Run(ops::Run);
+    assert_eq!(parent.dispatch(&run, &Offset(7)).unwrap(), 49);
 }

@@ -141,7 +141,7 @@ share a traversal of the collected route.
 
 | Pass | Input | Output and checks |
 | --- | --- | --- |
-| **Read the route and resolve label syntax** | The function marked `#[static_route]`, including its return signature and builder calls | The attribute selects validation, sync emission, or async emission. It establishes route-local Rust key types for bare labels used by `.stage` and `.after`. Labels can refer to a later branch. Unknown labels get a diagnostic. |
+| **Read the route and resolve label syntax** | The annotated function, including its return signature and builder calls | The attribute establishes route-local Rust key types for bare labels used by `.stage` and `.after`. Labels can refer to a later branch. Unknown labels get a diagnostic. |
 | **Collect the builder structure** | The visible tail expression that starts with `step_graph().begin(...)` | A compiler-side representation of operation chains, forks, handoffs, names, and annotations. Each repeated operation is a distinct occurrence. The emitter recognizes supported builder shapes and reports unsupported shapes at compile time. |
 | **Check the typed route** | The original builder expression, the machine type, instruction type, and hook context | Rust checks the builder expression carried by the expansion. The builder checks the one-instruction execution count, field and effect origins, and payload compatibility. Static route bounds check stage-key uniqueness and control dependency cycles. The generated body's result type must agree with the checked path's payload output. |
 | **Lower and emit both views** | The collected route structure and its supported dependencies | The emitter assigns node and edge positions, resolves the `RunJob` prerequisite to the validator occurrence, and emits the descriptor arrays and executable Rust together. Linear edges become value bindings. The cross-branch dependency becomes a scoped async join and a direct publisher call. Rust type-checks the generated operations and lowers the async body to a future. |
@@ -306,8 +306,8 @@ a wake if it suspends and retain any in-flight registration until it
 completes or is dropped. The scheduler polls whole invocations. The
 generated body retains locals, evaluates its prerequisites, and resumes
 inside the appropriate wait. [Policy trait](../crates/vihaco-runtime/src/route/future.rs) ·
-[Clock and timers](../crates/vihaco-stdlib/examples/compiled_route_future/backend/simulator.rs) ·
-[Polling loop](../crates/vihaco-stdlib/examples/compiled_route_future/backend/scheduler.rs) ·
+[Clock and timers](../crates/vihaco-stdlib/examples/support/clock.rs) ·
+[Polling loop](../crates/vihaco-stdlib/examples/support/scheduler.rs) ·
 [Device ticket](../crates/vihaco-stdlib/examples/compiled_route_future/backend/device.rs)
 
 ### Follow one invocation on the clock
@@ -327,31 +327,92 @@ waiting for validation. The example tests both orders and verifies that a
 validation fault leaves the PC on the originating instruction and prevents
 publication of that job. [Execution tests](../crates/vihaco-stdlib/examples/compiled_route_future/main.rs)
 
-## 5. Choose an execution mode
+## 5. Drive the same future with different backends
 
-| Attribute | Use | Entry point |
-| --- | --- | --- |
-| `#[static_route]` | Keep a checked builder declaration for static validation and inspection. | Inspect the declaration or finished handle. |
-| `#[static_route(sync)]` | Emit a direct synchronous body and descriptor. Synchronous fork arms execute in declaration order. Annotations remain available for inspection. | `Route::run_sync(...)` via `SynchronousPath`. |
-| `#[static_route(compile)]` | Emit the async body and descriptor, with typed policy waits on annotated stages and handoffs. | `Route::run_future(...)` via `FuturePath`. |
+`#[static_route(compile)]` emits a concrete future and a static descriptor.
+The backend starts an invocation with `Route::run_future` and supplies its
+policy. A synchronous driver can pin the future and poll once when it
+expects every operation and policy hook to be ready. A scheduler can keep
+the same future pinned and poll it again when a wait wakes it.
+[`run_future`](../crates/vihaco-runtime/src/route/future.rs) ·
+[One-poll example driver](../crates/vihaco-stdlib/examples/support/immediate.rs)
 
-The emitter currently expects a builder expression visible in the annotated
-function, with constant authored names. The async slice supports
-straight-line routes and the illustrated two-arm, single-operation-per-arm
-join where the first arm requires the second to succeed. Synchronous
-examples also exercise ordinary joined forks and terminal forks. Opaque
-builder helpers and additional dependency shapes need new lowering rules.
+The compiler expects a visible builder expression and constant authored
+names. Ordinary joined and terminal fork arms run in declaration order.
+The illustrated two-arm join supports a dependency from the right arm to
+the left. Bare `#[static_route]` checks and exposes the builder declaration
+for inspection. Opaque builder helpers and more dependency shapes need
+additional lowering rules to become executable.
 
-The SST simulator currently completes each route while synchronous
-`Dispatch` is active. A backend that advances several independent streams
-would need to retain a pending invocation across scheduler turns. That
-requires a resumable dispatch boundary and a way to retain the machine and
-instruction borrows for each live future. It would also need to schedule
-device work that can outlive the instruction that issued it. Those
-responsibilities belong to the backend and remain open in this prototype.
-[Synchronous fork example](../crates/vihaco-stdlib/examples/static_graph_routes.rs) ·
+The job example completes each route while synchronous `Dispatch` is
+active. Its backend pins and polls one route future at a time.
+[Joined fork with a one-poll driver](../crates/vihaco-stdlib/examples/static_graph_routes.rs) ·
 [Terminal fork test](../crates/vihaco-runtime/tests/routes.rs) ·
-[Current driver](../crates/vihaco-stdlib/examples/compiled_route_future/backend/mod.rs)
+[Job example driver](../crates/vihaco-stdlib/examples/compiled_route_future/backend/mod.rs)
+
+## Queued playback across instruction boundaries
+
+The [async playback example](../crates/vihaco-stdlib/examples/async_playback/main.rs)
+runs a requester and a worker in separate SST sections, each with its own
+machine and both sharing a clock. The requester submits a playback request
+and waits for a result. The worker reads a sample and doubles its value.
+`Play` completes on its first poll after accepting the request. The requester
+can then execute another instruction at the same tick while the backend
+delivers the scheduled samples.
+
+`ReadSample` and `Recv` use compiled async routes that await typed mailbox
+handles. `ProcessSample` awaits its result, publishes a reply, then
+awaits a separate completion handle. The example therefore distinguishes
+publication, instruction retirement, and playback completion.
+
+| Tick | Event |
+| --- | --- |
+| 0 | The requester's `Play` retires after acceptance. The requester runs `Mark` at the same tick. |
+| 10 | Playback delivers a sample, waking the worker. |
+| 15 | The worker publishes the reply. The requester receives it and halts. |
+| 20 | The worker's `ProcessSample` retires and the worker halts. |
+| 30 | The backend finishes playback and returns. |
+
+`fetch_instruction` keeps a borrow into the image together with the original
+and next PC. `Machine::get_route_for` takes that checked fetch and returns
+an async callable. The backend passes the machine and a separate backend
+borrow, then pins the resulting future inline. The port emits typed requests
+and holds the current sample. The compiled route uses `handle_effect_at` to
+turn requests into backend operations or wait handles through the invocation
+context. A match on the generated instruction type borrows each port
+instruction into its compiled route. For program-control instructions,
+generated `Dispatch` invokes stdlib's reusable `execution_state::control_route`
+with the composite's execution-state field and program module. The checked
+runner gives branches and halts their standard PC rules.
+
+On `Pending`, the backend records a deferred event and lets the other
+stream continue. For a compiled route, the originating PC stays in place
+until the checked runner installs the saved next PC on success.
+[Checked dispatch and retirement](../crates/vihaco-stdlib/src/execution_state/runner.rs) ·
+[Playback SST](../crates/vihaco-stdlib/examples/async_playback/playback.sst) ·
+[Playback port](../crates/vihaco-stdlib/examples/async_playback/port.rs) ·
+[Machine and dispatch](../crates/vihaco-stdlib/examples/async_playback/machine.rs) ·
+[Playback routes](../crates/vihaco-stdlib/examples/async_playback/route.rs) ·
+[Playback backend](../crates/vihaco-stdlib/examples/async_playback/backend.rs)
+
+```sh
+cargo run --release -p vihaco-stdlib --example async_playback
+```
+
+Pass `--realtime` to run the same SST and compiled routes with one dedicated
+OS thread per instruction stream. The requester and worker each own a machine
+and poll its futures on a current-thread Tokio runtime. The caller's thread
+drives playback on a third runtime. The threads share the playback queue and
+mailboxes. One SST tick is one millisecond, and deadlines use a shared
+monotonic clock. Playback drains after the streams halt. The trace shows the
+worker thread IDs and elapsed milliseconds, which can vary with OS scheduling
+and timer resolution. Either mode accepts an optional path to a two-section
+SST file.
+[Tokio driver](../crates/vihaco-stdlib/examples/async_playback/backend/realtime.rs)
+
+```sh
+cargo run --release -p vihaco-stdlib --example async_playback -- --realtime
+```
 
 ## Run the example
 

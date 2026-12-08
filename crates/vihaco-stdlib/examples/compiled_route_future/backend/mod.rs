@@ -4,7 +4,6 @@
 //! Backend author code. Dispatches a program and drives whichever route its Step selects.
 
 pub(crate) mod device;
-mod scheduler;
 pub(crate) mod simulator;
 
 use std::{ops::ControlFlow, rc::Rc};
@@ -13,14 +12,13 @@ use vihaco_abi::{Type, Value};
 use vihaco_module::module::LocalModule;
 use vihaco_runtime::{
     Dispatch, HasProgram,
-    eyre::Result,
+    eyre::{Result, eyre},
     route::{FuturePath, Route, RoutePolicy},
 };
 use vihaco_stdlib::{ExecutionState, Image, Loadable, execution_state};
 
+use crate::{clock::Clock, scheduler::Scheduler};
 use device::Device;
-use scheduler::Scheduler;
-use simulator::Clock;
 
 pub(crate) struct Backend<T> {
     clock: Rc<Clock>,
@@ -88,7 +86,14 @@ impl<T: RoutePolicy> Backend<T> {
     ) -> Result<P::Output> {
         self.scheduler.drive(
             route.run_future(machine, instruction, hook_context, &self.policy),
-            || self.clock.advance(),
+            || {
+                let tick = self
+                    .clock
+                    .next_deadline()
+                    .ok_or_else(|| eyre!("parked route has no scheduled event"))?;
+                self.clock.advance_to(tick);
+                Ok(())
+            },
         )?
     }
 }

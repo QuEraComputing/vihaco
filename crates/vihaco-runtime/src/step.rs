@@ -13,8 +13,9 @@ use crate::{Composite, Field};
 /// defaults to `()`, and is forwarded by dispatch; the Step decides how to use it.
 /// A composite with a `#[program]` execution-state device
 /// supplies operand storage. Steps remain authored; program execution handles
-/// running checks and PC progression outside this trait.
-pub trait Step<F, I, Context: ?Sized = ()>
+/// running checks and PC progression outside this trait. The step output
+/// defaults to `()` and is forwarded by dispatch.
+pub trait Step<F, I, Context: ?Sized = (), Output = ()>
 where
     Self: Composite + Field<F>,
 {
@@ -27,5 +28,5 @@ where
     /// execution errors into [`eyre::Report`], including `Infallible`, or to
     /// propagate existing reports unchanged. Returning an error does not roll
     /// back state changes or effects already applied.
-    fn step(&mut self, instruction: &I, context: &Context) -> eyre::Result<()>;
+    fn step(&mut self, instruction: &I, context: &Context) -> eyre::Result<Output>;
 }

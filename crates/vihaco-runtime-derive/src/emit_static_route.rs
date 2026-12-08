@@ -10,7 +10,7 @@ use syn::{
     ReturnType, Stmt, Type, TypeParamBound,
 };
 
-pub(crate) fn emit(route: &mut ItemFn, root: &Path, sync: bool) -> Result<()> {
+pub(crate) fn emit(route: &mut ItemFn, root: &Path) -> Result<()> {
     let Some(Stmt::Expr(declaration, None)) = route.block.stmts.last_mut() else {
         return Err(Error::new_spanned(
             &route.block,
@@ -18,7 +18,7 @@ pub(crate) fn emit(route: &mut ItemFn, root: &Path, sync: bool) -> Result<()> {
         ));
     };
     let path = read_route(declaration)?;
-    let (instruction, machine, context, output) = signature(&route.sig.output, sync)?;
+    let (instruction, machine, context, output) = signature(&route.sig.output)?;
     let body = Ident::new("__VihacoRouteBody", Span::mixed_site());
     let policy_type = Ident::new("__VihacoRoutePolicy", Span::mixed_site());
     let api = quote!(#root::runtime::route);
@@ -40,7 +40,6 @@ pub(crate) fn emit(route: &mut ItemFn, root: &Path, sync: bool) -> Result<()> {
     let mut emitter = Emitter {
         api: &api,
         runtime: &runtime,
-        sync,
         nodes: Vec::new(),
         edges: Vec::new(),
         controls: Vec::new(),
@@ -49,40 +48,20 @@ pub(crate) fn emit(route: &mut ItemFn, root: &Path, sync: bool) -> Result<()> {
     let nodes = &emitter.nodes;
     let edges = &emitter.edges;
     let controls = &emitter.controls;
-    let execution = if sync {
-        quote! {
-            impl #impl_generics #runtime::SyncBody<#machine, #instruction, #context>
-                for #body #ty_generics #where_clause
-            {
-                type Output = #output;
+    let execution = quote! {
+        impl #impl_generics #runtime::Body<#machine, #instruction, #context>
+            for #body #ty_generics #where_clause
+        {
+            type Output = #output;
 
-                #[inline]
-                fn run(
-                    machine: &mut #machine,
-                    instruction: &#instruction,
-                    _context: &#context,
-                ) -> #root::runtime::eyre::Result<Self::Output> {
-                    #code
-                    Ok(value)
-                }
-            }
-        }
-    } else {
-        quote! {
-            impl #impl_generics #runtime::Body<#machine, #instruction, #context>
-                for #body #ty_generics #where_clause
-            {
-                type Output = #output;
-
-                async fn run<#policy_type: #api::RoutePolicy>(
-                    machine: &mut #machine,
-                    instruction: &#instruction,
-                    _context: &#context,
-                    policy: &#policy_type,
-                ) -> #root::runtime::eyre::Result<Self::Output> {
-                    #code
-                    Ok(value)
-                }
+            async fn run<#policy_type: #api::RoutePolicy>(
+                machine: &mut #machine,
+                instruction: &#instruction,
+                _context: &#context,
+                policy: &#policy_type,
+            ) -> #root::runtime::eyre::Result<Self::Output> {
+                #code
+                Ok(value)
             }
         }
     };
@@ -102,12 +81,7 @@ pub(crate) fn emit(route: &mut ItemFn, root: &Path, sync: bool) -> Result<()> {
     Ok(())
 }
 
-fn signature(output: &ReturnType, sync: bool) -> Result<(&Type, &Type, &Type, &Type)> {
-    let path_trait = if sync {
-        "SynchronousPath"
-    } else {
-        "FuturePath"
-    };
+fn signature(output: &ReturnType) -> Result<(&Type, &Type, &Type, &Type)> {
     let ReturnType::Type(_, ty) = output else {
         return Err(Error::new_spanned(
             output,
@@ -134,7 +108,7 @@ fn signature(output: &ReturnType, sync: bool) -> Result<(&Type, &Type, &Type, &T
                 for bound in &path.bounds {
                     if let TypeParamBound::Trait(bound) = bound
                         && let Some(segment) = bound.path.segments.last()
-                        && segment.ident == path_trait
+                        && segment.ident == "FuturePath"
                         && let syn::PathArguments::AngleBracketed(args) = &segment.arguments
                     {
                         for arg in &args.args {
@@ -151,9 +125,7 @@ fn signature(output: &ReturnType, sync: bool) -> Result<(&Type, &Type, &Type, &T
     }
     Err(Error::new_spanned(
         output,
-        format!(
-            "compiled routes require RouteDeclaration<I, M, C, Path: {path_trait}<M, I, C, Output = T>>"
-        ),
+        "compiled routes require RouteDeclaration<I, M, C, Path: FuturePath<M, I, C, Output = T>>",
     ))
 }
 
@@ -395,7 +367,6 @@ struct Output<'a> {
 struct Emitter<'a> {
     api: &'a TokenStream,
     runtime: &'a TokenStream,
-    sync: bool,
     nodes: Vec<TokenStream>,
     edges: Vec<TokenStream>,
     controls: Vec<TokenStream>,
@@ -435,10 +406,15 @@ impl<'a> Emitter<'_> {
                 } => {
                     let source =
                         self.operation(split, predecessor.and_then(|out| out.origin), &mut code)?;
-                    if self.sync {
-                        self.sync_fork(source, arms, *joined, &mut code)?
+                    let has_arm_dependency = arms.iter().any(|(_, chain)| {
+                        chain.iter().any(|(_, region)| {
+                            matches!(region, Region::Operation(op) if op.after.is_some())
+                        })
+                    });
+                    if has_arm_dependency {
+                        self.dependent_fork(source, arms, *joined, &mut code)?
                     } else {
-                        self.await_fork(source, arms, *joined, &mut code)?
+                        self.sequential_fork(source, arms, *joined, &mut code)?
                     }
                 }
             };
@@ -457,10 +433,8 @@ impl<'a> Emitter<'_> {
             site_name: #name,
             annotations: #annotations,
         }));
-        if !self.sync {
-            let tags = &site.annotations;
-            code.extend(quote!(#(policy.deliver::<#tags>().await;)*));
-        }
+        let tags = &site.annotations;
+        code.extend(quote!(#(policy.deliver::<#tags>().await;)*));
     }
 
     fn annotations(&self, site: &Site<'_>) -> TokenStream {
@@ -538,18 +512,12 @@ impl<'a> Emitter<'_> {
                 )
             }
             "attribute_to" => ("attribute payload", None, field, quote!(value)),
-            "await_work" if !self.sync => (
+            "await_work" => (
                 "await completion",
                 None,
                 origin,
                 quote!(#runtime::WorkHandle::wait(value).await?),
             ),
-            "await_work" => {
-                return Err(Error::new_spanned(
-                    op.name,
-                    "await_work requires an asynchronous compiled route",
-                ));
-            }
             "duplicate" => (
                 "duplicate payload",
                 None,
@@ -559,10 +527,8 @@ impl<'a> Emitter<'_> {
             _ => unreachable!("operation checked while collecting the route"),
         };
         let node = self.node(label, &op.site, field, source, op.stage);
-        if !self.sync {
-            let tags = &op.site.annotations;
-            code.extend(quote!(#(policy.admit::<#tags>().await;)*));
-        }
+        let tags = &op.site.annotations;
+        code.extend(quote!(#(policy.admit::<#tags>().await;)*));
         code.extend(quote!(let value = #expression;));
         Ok(Output {
             node,
@@ -570,7 +536,7 @@ impl<'a> Emitter<'_> {
         })
     }
 
-    fn sync_fork(
+    fn sequential_fork(
         &mut self,
         source: Output<'a>,
         arms: &[(Site<'a>, Chain<'a>)],
@@ -607,7 +573,7 @@ impl<'a> Emitter<'_> {
         }
     }
 
-    fn await_fork(
+    fn dependent_fork(
         &mut self,
         source: Output<'a>,
         arms: &[(Site<'a>, Chain<'a>)],
@@ -617,7 +583,7 @@ impl<'a> Emitter<'_> {
         let [(left_edge, left), (right_edge, right)] = arms else {
             return Err(Error::new(
                 Span::call_site(),
-                "compiled async forks require two branches",
+                "compiled forks with control dependencies require two branches",
             ));
         };
         let ([(_, Region::Operation(publish))], [(_, Region::Operation(validate))]) =
@@ -625,17 +591,17 @@ impl<'a> Emitter<'_> {
         else {
             return Err(Error::new(
                 Span::call_site(),
-                "compiled async forks require one operation per arm",
+                "compiled forks with control dependencies require one operation per arm",
             ));
         };
-        if !joined
-            || publish.after.is_none()
-            || publish.after != validate.stage
-            || validate.after.is_some()
-        {
+        let has_dependency = matches!(
+            (publish.after, validate.stage),
+            (Some(after), Some(stage)) if quote!(#after).to_string() == quote!(#stage).to_string()
+        );
+        if !joined || !has_dependency || validate.after.is_some() {
             return Err(Error::new_spanned(
                 publish.name,
-                "compiled async fork requires the first arm to depend on the second",
+                "compiled fork requires a joined first arm that depends on the second",
             ));
         }
 

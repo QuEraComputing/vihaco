@@ -149,21 +149,116 @@ pub fn execute_instruction_with_context<M, I, V, Ty, Info, S, C: ?Sized>(
 where
     M: HasProgram<Program = ExecutionState<S>> + Dispatch<C, Instruction = I>,
 {
-    let program = machine.program_mut();
+    fetch_instruction(module, machine, instruction_override)?.dispatch_current(machine, context)
+}
+
+/// A checked borrow of an instruction and its sequential PC.
+#[must_use]
+pub struct FetchedInstruction<'a, I> {
+    pc: u32,
+    next_pc: u32,
+    instruction: &'a I,
+}
+
+impl<'a, I> FetchedInstruction<'a, I> {
+    /// Borrow the instruction from the program image or its override.
+    pub fn instruction(&self) -> &'a I {
+        self.instruction
+    }
+
+    /// Execute via generated dispatch. Program instructions see the next PC and
+    /// can replace it with their own control flow.
+    ///
+    /// # Errors
+    /// Rejects a stale fetch and propagates dispatch errors.
+    pub fn dispatch<M, S, C: ?Sized>(self, machine: &mut M, context: &C) -> eyre::Result<()>
+    where
+        M: HasProgram<Program = ExecutionState<S>> + Dispatch<C, Instruction = I>,
+    {
+        self.ensure_current(machine)?;
+        self.dispatch_current(machine, context)
+    }
+
+    fn dispatch_current<M, S, C: ?Sized>(self, machine: &mut M, context: &C) -> eyre::Result<()>
+    where
+        M: HasProgram<Program = ExecutionState<S>> + Dispatch<C, Instruction = I>,
+    {
+        machine.program_mut().pc = self.next_pc;
+        let result = machine.dispatch(self.instruction, context);
+        let program = machine.program_mut();
+        if result.is_err() || !matches!(program.run_state, RunState::Runnable) {
+            program.pc = self.pc;
+        }
+        result
+    }
+
+    /// Run an instruction route and install the sequential PC on success.
+    ///
+    /// The route must preserve the PC and runnable state. The original PC stays
+    /// visible while the future is pending.
+    ///
+    /// # Errors
+    /// Rejects a stale fetch or changes to the program control state and
+    /// propagates errors from the route.
+    pub async fn run_route<M, S, T>(
+        self,
+        machine: &mut M,
+        run: impl AsyncFnOnce(&mut M) -> eyre::Result<T>,
+    ) -> eyre::Result<T>
+    where
+        M: HasProgram<Program = ExecutionState<S>>,
+    {
+        self.ensure_current(machine)?;
+        let result = run(machine).await;
+        let program = machine.program_mut();
+        let unchanged = program.pc == self.pc && matches!(program.run_state, RunState::Runnable);
+        program.pc = self.pc;
+        let output = result?;
+        eyre::ensure!(unchanged, "instruction route changed program control state");
+        program.pc = self.next_pc;
+        Ok(output)
+    }
+
+    fn ensure_current<M, S>(&self, machine: &M) -> eyre::Result<()>
+    where
+        M: HasProgram<Program = ExecutionState<S>>,
+    {
+        let program = machine.program();
+        program.ensure_running()?;
+        eyre::ensure!(
+            program.pc == self.pc,
+            "fetched instruction is at a different PC"
+        );
+        Ok(())
+    }
+}
+
+/// Borrow the instruction at the current PC and compute its sequential PC.
+/// An optional override replaces the payload at that position.
+///
+/// # Errors
+/// Rejects a non-runnable invocation, missing frame, invalid fetch, or PC overflow.
+pub fn fetch_instruction<'a, M, I, V, Ty, Info, S>(
+    module: &'a LocalModule<I, V, Ty, Info>,
+    machine: &M,
+    instruction_override: Option<&'a I>,
+) -> eyre::Result<FetchedInstruction<'a, I>>
+where
+    M: HasProgram<Program = ExecutionState<S>>,
+{
+    let program = machine.program();
     program.ensure_running()?;
-    let position = program.pc;
-    let fetched = module
+    let pc = program.pc;
+    let instruction = module
         .code
-        .get(position as usize)
-        .ok_or_else(|| instruction_out_of_bounds(position, module.code.len()))?;
-    let instruction = instruction_override.unwrap_or(fetched);
-    program.pc = position
+        .get(pc as usize)
+        .ok_or_else(|| instruction_out_of_bounds(pc, module.code.len()))?;
+    let next_pc = pc
         .checked_add(1)
         .ok_or_else(|| eyre::eyre!("program counter overflow"))?;
-    let result = machine.dispatch(instruction, context);
-    let program = machine.program_mut();
-    if result.is_err() || !matches!(program.run_state, RunState::Runnable) {
-        program.pc = position;
-    }
-    result
+    Ok(FetchedInstruction {
+        pc,
+        next_pc,
+        instruction: instruction_override.unwrap_or(instruction),
+    })
 }

@@ -467,6 +467,20 @@ impl HandleEffect<CpuField, RelayField, BorrowedEffect, str> for Machine {
     }
 }
 
+fn poll_immediate<T>(future: impl Future<Output = Result<T>>) -> Result<T> {
+    use std::{
+        pin::pin,
+        task::{Context, Poll, Waker},
+    };
+
+    match pin!(future).poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(result) => result,
+        Poll::Pending => {
+            panic!("an invocation with no pending work must complete on the first poll")
+        }
+    }
+}
+
 #[test]
 fn compiled_route_passes_the_original_instruction_and_context_to_hooks() -> Result<()> {
     let mut machine = Machine {
@@ -476,12 +490,12 @@ fn compiled_route_passes_the_original_instruction_and_context_to_hooks() -> Resu
     };
     let instruction = BorrowedInstruction(7);
     let context = String::from("borrowed context");
-    #[static_route(sync)]
+    #[static_route(compile)]
     fn borrowed() -> impl RouteDeclaration<
         BorrowedInstruction,
         Machine,
         str,
-        Path: SynchronousPath<Machine, BorrowedInstruction, str, Output = u32>,
+        Path: FuturePath<Machine, BorrowedInstruction, str, Output = u32>,
     > {
         step_graph::<BorrowedInstruction>()
             .begin(build_message_at::<CpuField, InstructionMessage>())
@@ -490,9 +504,11 @@ fn compiled_route_passes_the_original_instruction_and_context_to_hooks() -> Resu
     }
 
     assert_eq!(
-        borrowed()
-            .finish()
-            .run_sync(&mut machine, &instruction, &context)?,
+        poll_immediate(
+            borrowed()
+                .finish()
+                .run_future(&mut machine, &instruction, &context, &())
+        )?,
         7
     );
     Ok(())
@@ -523,12 +539,12 @@ fn compiled_terminal_fork_runs_without_a_join() -> Result<()> {
         relay: support::Relay,
         sink: support::Sink,
     };
-    #[static_route(sync)]
+    #[static_route(compile)]
     fn terminal() -> impl RouteDeclaration<
         Issue,
         Machine,
         Cell<u8>,
-        Path: SynchronousPath<Machine, Issue, Cell<u8>, Output = ()>,
+        Path: FuturePath<Machine, Issue, Cell<u8>, Output = ()>,
     > {
         step_graph::<Issue>()
             .begin(prepare_message_at::<CpuField, NoMessage>())
@@ -541,9 +557,11 @@ fn compiled_terminal_fork_runs_without_a_join() -> Result<()> {
     }
 
     let deliveries = Cell::new(0);
-    terminal()
-        .finish()
-        .run_sync(&mut machine, &Issue, &deliveries)?;
+    poll_immediate(
+        terminal()
+            .finish()
+            .run_future(&mut machine, &Issue, &deliveries, &()),
+    )?;
     assert_eq!(deliveries.get(), 2);
     Ok(())
 }

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The vihaco Authors
 // SPDX-License-Identifier: MIT
 
-//! Execution contracts for generated futures and synchronous routes.
+//! Execution contracts for generated route futures.
 
 use std::{future::poll_fn, pin::pin, task::Poll};
 
@@ -38,14 +38,6 @@ pub trait FuturePath<M, I, C: ?Sized>: StaticPath {
     ) -> Result<Self::Output>;
 }
 
-/// A compiled route whose operations execute synchronously.
-pub trait SynchronousPath<M, I, C: ?Sized>: StaticPath {
-    type Output;
-
-    #[doc(hidden)]
-    fn execute(machine: &mut M, instruction: &I, context: &C) -> Result<Self::Output>;
-}
-
 impl<I, P: StaticPath, M, C: ?Sized> Route<I, P, M, C> {
     /// Read the compile-time dependency descriptor.
     pub fn compiled_topology(&self) -> &'static CompiledTopology {
@@ -63,14 +55,6 @@ impl<I, P: FuturePath<M, I, C>, M, C: ?Sized> Route<I, P, M, C> {
         policy: &Q,
     ) -> Result<P::Output> {
         P::drive(machine, instruction, context, policy).await
-    }
-}
-
-impl<I, P: SynchronousPath<M, I, C>, M, C: ?Sized> Route<I, P, M, C> {
-    /// Execute the generated synchronous body with the current invocation inputs.
-    #[inline]
-    pub fn run_sync(&self, machine: &mut M, instruction: &I, context: &C) -> Result<P::Output> {
-        P::execute(machine, instruction, context)
     }
 }
 

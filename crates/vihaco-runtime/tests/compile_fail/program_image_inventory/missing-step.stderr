@@ -9,7 +9,7 @@ help: the trait `vihaco_runtime::Step<cpu, arithmetic::Add>` is not implemented 
    |
  8 | #[composite] struct Machine { #[device(1)] cpu: Cpu }
    |              ^^^^^^^^^^^^^^
-help: the trait `Dispatch<__VihacoExecutionContext>` is conditionally implemented for `Machine`
+help: the trait `Dispatch<__VihacoExecutionContext, __VihacoExecutionOutput>` is conditionally implemented for `Machine`
   --> tests/compile_fail/program_image_inventory/missing-step.rs:2:1
    |
  2 | #[dialect] mod arithmetic { #[instruction] pub struct Add(pub i64); }

@@ -27,7 +27,7 @@ note: required for `Machine` to implement `vihaco_runtime::Field<FieldPath<child
 note: required by a bound in `vihaco_runtime::Step`
   --> src/step.rs
    |
-   | pub trait Step<F, I, Context: ?Sized = ()>
+   | pub trait Step<F, I, Context: ?Sized = (), Output = ()>
    |           ---- required by a bound in this trait
    | where
    |     Self: Composite + Field<F>,

@@ -12,12 +12,11 @@ use syn::{
 use crate::common::{resolve_root, strip_vihaco_attrs};
 
 pub(crate) fn expand(attribute: TokenStream, item: TokenStream) -> Result<TokenStream> {
-    let sync = attribute.to_string() == "sync";
     let compile = attribute.to_string() == "compile";
-    if !attribute.is_empty() && !compile && !sync {
+    if !attribute.is_empty() && !compile {
         return Err(syn::Error::new_spanned(
             attribute,
-            "expected #[static_route], #[static_route(sync)], or #[static_route(compile)]",
+            "expected #[static_route] or #[static_route(compile)]",
         ));
     }
 
@@ -36,8 +35,8 @@ pub(crate) fn expand(attribute: TokenStream, item: TokenStream) -> Result<TokenS
         key = quote!(#root::runtime::route::KeyNext<#binding>);
     }
     route.block.stmts.splice(..0, bindings);
-    if compile || sync {
-        crate::emit_static_route::emit(&mut route, &root, sync)?;
+    if compile {
+        crate::emit_static_route::emit(&mut route, &root)?;
     }
     Ok(quote!(#route))
 }

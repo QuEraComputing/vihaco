@@ -9,5 +9,5 @@ error[E0308]: mismatched types
 note: method defined here
   --> src/dispatch.rs
    |
-   |     fn dispatch(&mut self, instruction: &Self::Instruction, context: &Context) -> eyre::Result<()>;
+   |     fn dispatch(
    |        ^^^^^^^^

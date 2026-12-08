@@ -7,8 +7,9 @@ use crate::Composite;
 ///
 /// Implementations
 /// select a field route and leaf instruction type from the aggregate instruction
-/// and forward the shared context to its authored Step. `Context` defaults to `()`.
-pub trait Dispatch<Context: ?Sized = ()>: Composite {
+/// and forward the shared context to its authored Step. The context and
+/// dispatch output default to `()`.
+pub trait Dispatch<Context: ?Sized = (), Output = ()>: Composite {
     /// The aggregate instruction type accepted by this composite.
     type Instruction;
 
@@ -19,5 +20,9 @@ pub trait Dispatch<Context: ?Sized = ()>: Composite {
     /// Returns the selected step's error unchanged. State changes and effects
     /// already applied by the step are not rolled back; recovery or termination
     /// is the caller's responsibility.
-    fn dispatch(&mut self, instruction: &Self::Instruction, context: &Context) -> eyre::Result<()>;
+    fn dispatch(
+        &mut self,
+        instruction: &Self::Instruction,
+        context: &Context,
+    ) -> eyre::Result<Output>;
 }

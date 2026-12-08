@@ -49,8 +49,8 @@ pub fn require_inventory<C: HasInventory<Provider = P>, P>() {}
 ///
 /// A slot selects a path in the child's inventory, including repeated leaf
 /// types at different destinations. This contract exposes no field borrow.
-pub trait DispatchLeaf<const SLOT: usize, I, Context: ?Sized> {
-    fn dispatch_leaf(&mut self, instruction: &I, context: &Context) -> eyre::Result<()>;
+pub trait DispatchLeaf<const SLOT: usize, I, Context: ?Sized, Output = ()> {
+    fn dispatch_leaf(&mut self, instruction: &I, context: &Context) -> eyre::Result<Output>;
 }
 
 pub use crate::capability::{InstructionCapability, capabilities};

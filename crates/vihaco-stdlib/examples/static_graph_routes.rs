@@ -15,11 +15,18 @@ use vihaco_runtime::{
     eyre::{Result, ensure},
     field,
     route::{
-        Annotation, RouteDeclaration, SynchronousPath, apply_effect_at, duplicate, edge,
+        Annotation, FuturePath, RouteDeclaration, apply_effect_at, duplicate, edge,
         execute_instruction_at, fork_join, prepare_message_at, static_route, step_graph,
     },
 };
-use vihaco_stdlib::{ExecutionState, Image, Loadable, program::program};
+use vihaco_stdlib::{
+    ExecutionState, Image, Loadable, execution_state::control_route, program::program,
+};
+
+#[path = "support/immediate.rs"]
+mod immediate;
+
+use immediate::complete_immediately;
 
 #[dialect]
 #[vihaco(crate = ::vihaco_runtime)]
@@ -135,13 +142,13 @@ type DacField = field!(Machine::dac);
 type MonitorField = field!(Machine::monitor);
 type DeliveryField = field!(Machine::deliveries);
 
-#[static_route(sync)]
+#[static_route(compile)]
 #[vihaco(crate = ::vihaco_runtime)]
 fn waveform_route() -> impl RouteDeclaration<
     ops::Fire,
     Machine,
     Program,
-    Path: SynchronousPath<Machine, ops::Fire, Program, Output = ()>,
+    Path: FuturePath<Machine, ops::Fire, Program, Output = ()>,
 > {
     step_graph::<ops::Fire>()
         .begin(prepare_message_at::<SourceField, NoMessage>())
@@ -166,27 +173,12 @@ impl Step<SourceField, ops::Fire, Program> for Machine {
     // Inline the waveform route into the checked dispatch loop.
     #[inline]
     fn step(&mut self, instruction: &ops::Fire, program: &Program) -> Result<()> {
-        waveform_route()
-            .finish()
-            .run_sync(self, instruction, program)
+        complete_immediately(
+            waveform_route()
+                .finish()
+                .run_future(self, instruction, program, &()),
+        )
     }
-}
-
-#[static_route(sync)]
-#[vihaco(crate = ::vihaco_runtime)]
-fn control_route<I>()
--> impl RouteDeclaration<I, Machine, Program, Path: SynchronousPath<Machine, I, Program, Output = ()>>
-where
-    ExecutionState: Execute<I, Effect = (), Error = eyre::Report>,
-    <ExecutionState as Execute<I>>::Message:
-        ReusableMessageRecipe<Machine, ExecutionField, I, Program>,
-{
-    step_graph::<I>()
-        .begin(prepare_message_at::<
-            ExecutionField,
-            <ExecutionState as Execute<I>>::Message,
-        >())
-        .then(execute_instruction_at::<ExecutionField>())
 }
 
 impl<I> Step<ExecutionField, I, Program> for Machine
@@ -196,9 +188,11 @@ where
         ReusableMessageRecipe<Machine, ExecutionField, I, Program>,
 {
     fn step(&mut self, instruction: &I, program: &Program) -> Result<()> {
-        control_route::<I>()
-            .finish()
-            .run_sync(self, instruction, program)
+        complete_immediately(
+            control_route::<Self, ExecutionField, I, Program, _>()
+                .finish()
+                .run_future(self, instruction, program, &()),
+        )
     }
 }
 
@@ -247,6 +241,59 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn joined_fork_can_suspend_at_an_annotated_handoff() -> Result<()> {
+        use std::{
+            cell::Cell,
+            future::poll_fn,
+            pin::pin,
+            task::{Context, Poll, Waker},
+        };
+        use vihaco_runtime::route::RoutePolicy;
+
+        #[derive(Default)]
+        struct PauseFirstDelivery(Cell<u8>);
+
+        impl RoutePolicy for PauseFirstDelivery {
+            async fn deliver<A: Annotation>(&self) {
+                let deliveries = self.0.get();
+                self.0.set(deliveries + 1);
+                if deliveries == 0 {
+                    let mut yielded = false;
+                    poll_fn(|cx| {
+                        if yielded {
+                            Poll::Ready(())
+                        } else {
+                            yielded = true;
+                            cx.waker().wake_by_ref();
+                            Poll::Pending
+                        }
+                    })
+                    .await;
+                }
+            }
+        }
+
+        let mut machine = Machine::default();
+        let route = waveform_route().finish();
+        let program = Program::default();
+        let policy = PauseFirstDelivery::default();
+        let mut cx = Context::from_waker(Waker::noop());
+        {
+            let mut invocation =
+                pin!(route.run_future(&mut machine, &ops::Fire(10), &program, &policy));
+            assert!(invocation.as_mut().poll(&mut cx).is_pending());
+            assert_eq!(policy.0.get(), 1);
+            let Poll::Ready(result) = invocation.as_mut().poll(&mut cx) else {
+                panic!("the delivery should resume on the second poll");
+            };
+            result?;
+        }
+        assert_eq!(policy.0.get(), 2);
+        assert_eq!(machine.deliveries.0, [([-4, 0, 4], [-10, 0, 10])]);
+        Ok(())
+    }
 
     #[test]
     fn program_delivers_joined_receipts_in_instruction_and_branch_order() -> Result<()> {

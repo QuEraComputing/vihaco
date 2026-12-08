@@ -110,13 +110,20 @@
 use crate::program::program;
 use vihaco_abi::{frame::Frame, word::Word};
 use vihaco_module::module::LocalModule;
+use vihaco_runtime::{
+    Execute, Field, ReusableMessageRecipe,
+    route::{FuturePath, execute_instruction_at, prepare_message_at, static_route, step_graph},
+};
 
 mod execution;
 mod messages;
 pub(crate) mod runner;
 mod storage;
 
-pub use runner::{execute, execute_instruction, execute_instruction_with_context, resume, run};
+pub use runner::{
+    FetchedInstruction, execute, execute_instruction, execute_instruction_with_context,
+    fetch_instruction, resume, run,
+};
 
 /// No custom execution state is available. By using this for the
 /// default in [`RunState`], we can get exhaustive pattern matching
@@ -144,6 +151,29 @@ pub struct ExecutionState<S = NoCustomState> {
     pc: u32,
     run_state: RunState<S>,
     executing: bool,
+}
+
+/// Build the standard compiled route for an execution-state instruction.
+///
+/// `F` identifies the execution-state field on the downstream composite and
+/// `C` supplies the instruction's message context, typically its program
+/// module. Run this route through checked dispatch so program-control
+/// instructions see the sequential PC and can update it.
+#[static_route(compile)]
+#[vihaco(crate = ::vihaco_runtime)]
+pub fn control_route<M, F, I, C, S>()
+-> impl vihaco_runtime::route::RouteDeclaration<I, M, C, Path: FuturePath<M, I, C, Output = ()>>
+where
+    M: Field<F, Child = ExecutionState<S>>,
+    ExecutionState<S>: Execute<I, Effect = (), Error = eyre::Report>,
+    <ExecutionState<S> as Execute<I>>::Message: ReusableMessageRecipe<M, F, I, C>,
+{
+    step_graph::<I>()
+        .begin(prepare_message_at::<
+            F,
+            <ExecutionState<S> as Execute<I>>::Message,
+        >())
+        .then(execute_instruction_at::<F>())
 }
 
 impl<S> Default for ExecutionState<S> {

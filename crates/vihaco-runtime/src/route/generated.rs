@@ -10,8 +10,7 @@ use crate::{
 };
 
 use super::{
-    CompiledTopology, FuturePath, Route, RouteDeclaration, RoutePolicy, StaticPath,
-    SynchronousPath, Topology,
+    CompiledTopology, FuturePath, Route, RouteDeclaration, RoutePolicy, StaticPath, Topology,
     builder::TypeMarker,
     inspection::Inspect,
     payload::{Entry, Payload},
@@ -34,12 +33,6 @@ pub trait Body<M, I, C: ?Sized>: Descriptor {
         context: &C,
         policy: &Q,
     ) -> Result<Self::Output>;
-}
-
-pub trait SyncBody<M, I, C: ?Sized>: Descriptor {
-    type Output;
-
-    fn run(machine: &mut M, instruction: &I, context: &C) -> Result<Self::Output>;
 }
 
 pub struct Declaration<D, B>(TypeMarker<(D, B)>);
@@ -92,19 +85,6 @@ where
         policy: &Q,
     ) -> Result<Self::Output> {
         B::run(machine, instruction, context, policy).await
-    }
-}
-
-impl<M, I, C: ?Sized, P, B> SynchronousPath<M, I, C> for Path<P, B>
-where
-    P: Payload<M, I, C, Entry>,
-    B: SyncBody<M, I, C, Output = P::Output>,
-{
-    type Output = P::Output;
-
-    #[inline]
-    fn execute(machine: &mut M, instruction: &I, context: &C) -> Result<Self::Output> {
-        B::run(machine, instruction, context)
     }
 }
 

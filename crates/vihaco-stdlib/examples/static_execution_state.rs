@@ -12,11 +12,18 @@ use vihaco_module::module::{FunctionInfo, LocalModule, Signature};
 use vihaco_runtime::{
     Apply, Execute, HasInstructionSet, ReusableMessageRecipe, Step, composite, field,
     route::{
-        RouteDeclaration, SynchronousPath, apply_effect_at, execute_instruction_at,
-        prepare_message_at, static_route, step_graph,
+        FuturePath, RouteDeclaration, apply_effect_at, execute_instruction_at, prepare_message_at,
+        static_route, step_graph,
     },
 };
-use vihaco_stdlib::{ExecutionState, Image, Loadable, program::program};
+use vihaco_stdlib::{
+    ExecutionState, Image, Loadable, execution_state::control_route, program::program,
+};
+
+#[path = "support/immediate.rs"]
+mod immediate;
+
+use immediate::complete_immediately;
 
 #[composite]
 struct Machine {
@@ -32,27 +39,10 @@ type Program = LocalModule<Instruction, Value, Type>;
 type ExecutionField = field!(Machine::execution);
 type CpuField = field!(Machine::cpu);
 
-#[static_route(sync)]
-#[vihaco(crate = ::vihaco_runtime)]
-fn control_route<I>()
--> impl RouteDeclaration<I, Machine, Program, Path: SynchronousPath<Machine, I, Program, Output = ()>>
-where
-    ExecutionState: Execute<I, Effect = (), Error = eyre::Report>,
-    <ExecutionState as Execute<I>>::Message:
-        ReusableMessageRecipe<Machine, ExecutionField, I, Program>,
-{
-    step_graph::<I>()
-        .begin(prepare_message_at::<
-            ExecutionField,
-            <ExecutionState as Execute<I>>::Message,
-        >())
-        .then(execute_instruction_at::<ExecutionField>())
-}
-
-#[static_route(sync)]
+#[static_route(compile)]
 #[vihaco(crate = ::vihaco_runtime)]
 fn cpu_route<I>()
--> impl RouteDeclaration<I, Machine, Program, Path: SynchronousPath<Machine, I, Program, Output = ()>>
+-> impl RouteDeclaration<I, Machine, Program, Path: FuturePath<Machine, I, Program, Output = ()>>
 where
     CPU: Execute<I, Error = eyre::Report>,
     <CPU as Execute<I>>::Message: ReusableMessageRecipe<Machine, CpuField, I, Program>,
@@ -72,9 +62,11 @@ where
         ReusableMessageRecipe<Machine, ExecutionField, I, Program>,
 {
     fn step(&mut self, instruction: &I, module: &Program) -> Result<()> {
-        control_route::<I>()
-            .finish()
-            .run_sync(self, instruction, module)
+        complete_immediately(
+            control_route::<Self, ExecutionField, I, Program, _>()
+                .finish()
+                .run_future(self, instruction, module, &()),
+        )
     }
 }
 
@@ -85,9 +77,11 @@ where
     ExecutionState: Apply<<CPU as Execute<I>>::Effect, Effect = (), Error: Into<eyre::Report>>,
 {
     fn step(&mut self, instruction: &I, module: &Program) -> Result<()> {
-        cpu_route::<I>()
-            .finish()
-            .run_sync(self, instruction, module)
+        complete_immediately(
+            cpu_route::<I>()
+                .finish()
+                .run_future(self, instruction, module, &()),
+        )
     }
 }
 

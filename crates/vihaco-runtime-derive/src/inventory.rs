@@ -550,10 +550,14 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
     let phase_parameter = fresh_aggregate_ident("__VihacoPhase", authored.clone());
     let context_parameter = fresh_aggregate_ident("__VihacoLoader", authored);
     let execution_context = fresh_aggregate_ident("__VihacoExecutionContext", quote!(#root #item));
+    let execution_output = fresh_aggregate_ident("__VihacoExecutionOutput", quote!(#root #item));
     let mut leaf_generics = item.generics.clone();
     leaf_generics
         .params
         .push(syn::parse_quote!(#execution_context: ?Sized));
+    leaf_generics
+        .params
+        .push(syn::parse_quote!(#execution_output));
     let field_module = crate::field::module_ident(name);
     let mut dispatch_generics = leaf_generics.clone();
     let mut arms = Vec::new();
@@ -564,8 +568,7 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
         let (bound, body) = if entry.record.segments.len() > 1 {
             let child_slot = LitInt::new(&entry.record.slot.to_string(), entry.record.leaf.span());
             let child = quote!(<Self as #root::Field<#field>>::Child);
-            let dispatch_leaf =
-                quote!(#root::__private::DispatchLeaf<#child_slot, #ty, #execution_context>);
+            let dispatch_leaf = quote!(#root::__private::DispatchLeaf<#child_slot, #ty, #execution_context, #execution_output>);
             (
                 syn::parse_quote!(#child: #dispatch_leaf),
                 quote! {
@@ -576,8 +579,8 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
             )
         } else {
             (
-                syn::parse_quote!(Self: #root::Step<#field, #ty, #execution_context>),
-                quote!(<Self as #root::Step<#field, #ty, #execution_context>>::step(self, instruction, context)),
+                syn::parse_quote!(Self: #root::Step<#field, #ty, #execution_context, #execution_output>),
+                quote!(<Self as #root::Step<#field, #ty, #execution_context, #execution_output>>::step(self, instruction, context)),
             )
         };
         let bound: syn::WherePredicate = bound;
@@ -593,13 +596,13 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
         generics.make_where_clause().predicates.push(bound);
         let (impl_generics, _, where_clause) = generics.split_for_impl();
         leaf_dispatch_impls.push(quote! {
-            impl #impl_generics #root::__private::DispatchLeaf<#slot, #ty, #execution_context>
+            impl #impl_generics #root::__private::DispatchLeaf<#slot, #ty, #execution_context, #execution_output>
                 for #name #type_generics #where_clause
             {
                 #[inline]
                 fn dispatch_leaf(
                     &mut self, instruction: &#ty, context: &#execution_context,
-                ) -> #root::eyre::Result<()> {
+                ) -> #root::eyre::Result<#execution_output> {
                     #body
                 }
             }
@@ -788,10 +791,10 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
         #lowering
         impl #root::SurfaceInstruction for #syntax {}
 
-        impl #dispatch_impl_generics #root::Dispatch<#execution_context> for #name #type_generics #dispatch_where_clause {
+        impl #dispatch_impl_generics #root::Dispatch<#execution_context, #execution_output> for #name #type_generics #dispatch_where_clause {
             type Instruction = #runtime;
             #[inline(always)]
-            fn dispatch(&mut self, instruction: &#runtime, context: &#execution_context) -> #root::eyre::Result<()> {
+            fn dispatch(&mut self, instruction: &#runtime, context: &#execution_context) -> #root::eyre::Result<#execution_output> {
                 #dispatch_body
             }
         }
@@ -865,7 +868,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn dispatch_preserves_original_type_arguments_and_adds_execution_context() {
+    fn dispatch_preserves_original_type_arguments_and_adds_execution_context_and_output() {
         let root = syn::parse_quote!(framework);
         let item: ItemStruct = syn::parse_quote!(
             struct Machine<T: Clone>
@@ -917,7 +920,7 @@ mod tests {
         assert!(
             matches!(&arguments.args[0], syn::GenericArgument::Type(Type::Path(ty)) if ty.path.is_ident("T"))
         );
-        assert_eq!(implementation.generics.params.len(), 2);
+        assert_eq!(implementation.generics.params.len(), 3);
         let syn::GenericParam::Type(parameter) = &implementation.generics.params[0] else {
             panic!("original parameter")
         };

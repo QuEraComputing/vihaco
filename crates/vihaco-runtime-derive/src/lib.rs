@@ -31,15 +31,13 @@ pub fn observe(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// Write a bare identifier in `stage::<Label>()` and `after::<Label>()` in
 /// the function body. The attribute supplies the corresponding key types and
 /// requires the checked form of the declaration, including for unused routes.
-/// Use `#[static_route(sync)]` to emit synchronous Rust and a static descriptor
-/// from a visible builder chain. The return bound specifies its output through
-/// `SynchronousPath`. It executes fork arms in declaration order.
 ///
-/// Use `#[static_route(compile)]` for the async form with `FuturePath`. It
-/// supports straight-line routes and a two-arm join in which the first arm
-/// depends on the second. The generated body calls typed backend waits for
-/// stage and handoff annotations.
-/// In both forms, expressions passed to `named` must be constant.
+/// Use `#[static_route(compile)]` to emit a static descriptor and a concrete
+/// future from a visible builder chain. Specify its output through the
+/// `FuturePath` return bound. Ordinary fork arms run in declaration order.
+/// A two-arm join can make its first arm depend on the second. The generated
+/// future calls typed backend waits for stage and handoff annotations.
+/// Expressions passed to `named` in a compiled route must be constant.
 /// An `after` label can refer to a `stage` written later in the same function.
 ///
 /// ```ignore

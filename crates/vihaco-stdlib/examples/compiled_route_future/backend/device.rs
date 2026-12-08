@@ -5,7 +5,7 @@
 
 use std::{cell::Cell, rc::Rc};
 
-use super::simulator::Clock;
+use crate::clock::Clock;
 
 pub(crate) struct Device {
     clock: Rc<Clock>,

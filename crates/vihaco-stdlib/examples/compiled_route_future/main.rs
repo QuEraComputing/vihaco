@@ -4,9 +4,13 @@
 //! Application wiring. Loads an SST program and runs it on two backends.
 
 mod backend;
+#[path = "../support/clock.rs"]
+mod clock;
 mod machine;
 mod program;
 mod route;
+#[path = "../support/scheduler.rs"]
+mod scheduler;
 
 use vihaco_stdlib::{Image, Loadable};
 
