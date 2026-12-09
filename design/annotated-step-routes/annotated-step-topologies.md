@@ -18,7 +18,11 @@ descriptor and an executable body. The async body emits backend waits at
 typed annotations. The SST example uses generated `Dispatch` to reach the
 authored `Step`, which hands its compiled route to the backend.
 [Prototype branch](https://github.com/QuEraComputing/vihaco/tree/rob/static-route-compiler-prototype) ·
-[Compiled route guide](https://github.com/QuEraComputing/vihaco/blob/rob/static-route-compiler-prototype/docs/compiled-route-guide.md)
+[Compiled route guide](https://github.com/QuEraComputing/vihaco/blob/ad3e6ab361d6dbbe3dfc93b48c916a395d1db1d6/docs/compiled-route-guide.md) ·
+[Decision records and branch history](https://github.com/QuEraComputing/vihaco/blob/ad3e6ab361d6dbbe3dfc93b48c916a395d1db1d6/docs/route-prototype-decisions.md) ·
+[Prototype feedback log](https://github.com/QuEraComputing/vihaco/blob/ad3e6ab361d6dbbe3dfc93b48c916a395d1db1d6/docs/route-prototype-feedback.md) ·
+[Route and simulation glossary](https://github.com/QuEraComputing/vihaco/blob/ad3e6ab361d6dbbe3dfc93b48c916a395d1db1d6/CONTEXT.md) ·
+[Simulator plan](https://github.com/QuEraComputing/vihaco/blob/ad3e6ab361d6dbbe3dfc93b48c916a395d1db1d6/docs/simulator-plan.md)
 
 ## Where behavior lives
 
