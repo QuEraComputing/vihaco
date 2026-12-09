@@ -41,4 +41,4 @@ identities, and alternative schedule exploration are follow-up work.
 [Simulator implementation](https://github.com/QuEraComputing/vihaco/commit/85ea1928) ·
 [Stepwise API](../../crates/vihaco-stdlib/src/simulation/stepwise.rs) ·
 [Playback integration](../../crates/vihaco-stdlib/examples/async_playback/backend.rs) ·
-[Simulator plan](../simulator-plan.md)
+[Simulator plan](simulator-plan.md)

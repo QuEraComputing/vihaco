@@ -1,7 +1,7 @@
 # Route future prototype feedback
 
 This log collects feedback from the first Part 4 branch through the
-stepwise simulator prototype. The [decision index](route-prototype-decisions.md)
+stepwise simulator prototype. The [decision index](README.md)
 gives the commit history and rationale. The [compiled route guide](compiled-route-guide.md)
 shows the implementation.
 
@@ -78,7 +78,7 @@ shows the implementation.
   advances it.
 - Provide the standard program-control builder alongside `ExecutionState`.
   A downstream composite supplies its execution-state field and message
-  context. [Borrowed invocation decision](adr/0005-borrow-route-invocations.md)
+  context. [Borrowed invocation decision](0005-borrow-route-invocations.md)
 
 ## Playback and independently scheduled tasks
 
@@ -96,7 +96,14 @@ shows the implementation.
   delays it.
 - Use virtual ticks for deadlines and per-participant Lamport stamps for
   causal traces. Keep machine-specific event eligibility in the device
-  model or adapter. [Stepwise simulation decision](adr/0006-stepwise-simulation.md)
+  model or adapter. [Stepwise simulation decision](0006-stepwise-simulation.md)
+
+## Instruction completion
+
+- Require `Output = ()` for every complete instruction route. The future
+  completes with `Result<()>` after the route has delivered all effects.
+  A joined arm can pass a typed value to its join.
+  [Route compilation semantics](route-compilation-semantics.md)
 
 ## Follow-up feedback
 

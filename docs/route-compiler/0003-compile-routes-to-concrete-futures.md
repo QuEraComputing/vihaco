@@ -39,5 +39,5 @@ the static validator accepts.
 
 [First compiler prototype](https://github.com/QuEraComputing/vihaco/commit/ee45049d) ·
 [Interpreter removal](https://github.com/QuEraComputing/vihaco/commit/aa6eb7b7) ·
-[Compiler walkthrough](../compiled-route-guide.md#3-follow-the-compiler-passes) ·
+[Compiler walkthrough](compiled-route-guide.md#3-follow-the-compiler-passes) ·
 [DFIR architecture](https://hydro.run/docs/dfir/architecture/)

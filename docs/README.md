@@ -4,6 +4,9 @@ Astro site for the vihaco documentation. Deployed to the `gh-pages`
 branch by `.github/workflows/docs.yml`; PRs that touch this directory get
 a per-PR preview deploy.
 
+The [route compiler and simulator design notes](route-compiler/README.md)
+collect the prototype decisions, feedback, and implementation references.
+
 ## Quick reference
 
 From this directory:
