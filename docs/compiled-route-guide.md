@@ -1,5 +1,8 @@
 # Compiled instruction routes
 
+See the [prototype decisions](route-prototype-decisions.md) for the branch
+history and the alternatives behind the current design.
+
 A route describes what happens inside **one instruction invocation**. The
 machine author writes a native Rust builder expression that connects message
 preparation, instruction execution, and any subsequent waits or effect
