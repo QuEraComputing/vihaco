@@ -306,8 +306,8 @@ a wake if it suspends and retain any in-flight registration until it
 completes or is dropped. The scheduler polls whole invocations. The
 generated body retains locals, evaluates its prerequisites, and resumes
 inside the appropriate wait. [Policy trait](../crates/vihaco-runtime/src/route/future.rs) ·
-[Clock and timers](../crates/vihaco-stdlib/examples/support/clock.rs) ·
-[Polling loop](../crates/vihaco-stdlib/examples/support/scheduler.rs) ·
+[Clock and timers](../crates/vihaco-stdlib/src/simulation/clock.rs) ·
+[Simulator polling loop](../crates/vihaco-stdlib/src/simulation/mod.rs) ·
 [Device ticket](../crates/vihaco-stdlib/examples/compiled_route_future/backend/device.rs)
 
 ### Follow one invocation on the clock
@@ -394,6 +394,14 @@ until the checked runner installs the saved next PC on success.
 [Machine and dispatch](../crates/vihaco-stdlib/examples/async_playback/machine.rs) ·
 [Playback routes](../crates/vihaco-stdlib/examples/async_playback/route.rs) ·
 [Playback backend](../crates/vihaco-stdlib/examples/async_playback/backend.rs)
+
+The virtual backend uses the stepwise `vihaco_stdlib::simulation::Simulator`
+to drive the same route futures. Each step delivers one device event, fires
+one timer, or polls one stream. The stream yields after retiring an
+instruction so the simulator can choose the next action.
+The trace also prints Lamport stamps for accepted requests, sample and reply
+transfers, and playback completion. Those stamps capture causal order, while
+the virtual tick column tracks durations. [Simulator plan](simulator-plan.md)
 
 ```sh
 cargo run --release -p vihaco-stdlib --example async_playback

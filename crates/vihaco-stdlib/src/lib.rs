@@ -5,6 +5,7 @@ pub mod program;
 
 pub mod clock;
 pub mod observer;
+pub mod simulation;
 
 pub mod debugger;
 

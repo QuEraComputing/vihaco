@@ -5,16 +5,16 @@
 
 use std::{cell::Cell, rc::Rc};
 
-use crate::clock::Clock;
+use vihaco_stdlib::{clock::GlobalTick, simulation::SimClock};
 
 pub(crate) struct Device {
-    clock: Rc<Clock>,
+    clock: SimClock,
     delay: u64,
     busy: Cell<bool>,
 }
 
 impl Device {
-    pub(super) fn new(clock: Rc<Clock>, delay: u64) -> Self {
+    pub(super) fn new(clock: SimClock, delay: u64) -> Self {
         Self {
             clock,
             delay,
@@ -30,7 +30,7 @@ impl Device {
         JobTicket {
             device: device.clone(),
             sample,
-            deadline: device.clock.now().saturating_add(device.delay),
+            deadline: device.clock.now().0.saturating_add(device.delay),
         }
     }
 }
@@ -43,7 +43,10 @@ pub(crate) struct JobTicket {
 
 impl JobTicket {
     pub(crate) async fn receive(self) -> i64 {
-        self.device.clock.sleep_until(self.deadline).await;
+        self.device
+            .clock
+            .sleep_until(GlobalTick(self.deadline))
+            .await;
         self.sample
     }
 }

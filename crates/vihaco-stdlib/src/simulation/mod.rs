@@ -1,0 +1,139 @@
+// SPDX-FileCopyrightText: 2026 The vihaco Authors
+// SPDX-License-Identifier: MIT
+
+//! An owner-local backend for running concrete route futures in virtual time.
+
+mod clock;
+mod lamport;
+mod stepwise;
+
+use std::{
+    pin::pin,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    task::{Context, Poll, Wake, Waker},
+};
+
+use eyre::{Result, ensure, eyre};
+
+use crate::clock::GlobalTick;
+
+pub use clock::{SimClock, TimerId};
+pub use lamport::{LamportClock, LamportTime, Stamped};
+pub use stepwise::{Action, Candidate, Simulation, StepOutcome, Task, TaskId, TaskStatus, Timed};
+
+#[derive(Default)]
+struct Notification(AtomicBool);
+
+impl Wake for Notification {
+    fn wake(self: Arc<Self>) {
+        self.0.store(true, Ordering::Release);
+    }
+}
+
+/// Drives a future and virtual events on its calling thread.
+#[derive(Default)]
+pub struct Simulator {
+    clock: SimClock,
+}
+
+impl Simulator {
+    /// Drive futures and devices that share this clock.
+    pub fn new(clock: SimClock) -> Self {
+        Self { clock }
+    }
+
+    /// Get a clock handle for waits in the simulated program or device.
+    pub fn clock(&self) -> SimClock {
+        self.clock.clone()
+    }
+
+    /// Run a future whose only external wakeups come from virtual timers.
+    ///
+    /// # Errors
+    /// Returns an error if the future parks without a scheduled event.
+    pub fn run<F: Future>(&self, future: F) -> Result<F::Output> {
+        self.run_with_events(future, || None, |_| Ok(()))
+    }
+
+    /// Run a future with virtual timers and an optional external event source.
+    ///
+    /// At quiescence, advance to the earliest timer or device deadline.
+    /// For equal deadlines, timers become ready and the device delivers its
+    /// event before the future is polled again. The caller handles ordering
+    /// among device events at the same tick.
+    ///
+    /// After delivery the device must consume its event or return an error.
+    /// Use only when wakeups are controlled by this simulation.
+    ///
+    /// # Errors
+    /// Returns an error if there is no scheduled event, the device reports an
+    /// event in the past, or event delivery fails.
+    pub fn run_with_events<F: Future>(
+        &self,
+        future: F,
+        mut next_event: impl FnMut() -> Option<GlobalTick>,
+        mut deliver: impl FnMut(GlobalTick) -> Result<()>,
+    ) -> Result<F::Output> {
+        let notification = Arc::new(Notification::default());
+        let waker = Waker::from(notification.clone());
+        let mut cx = Context::from_waker(&waker);
+        let mut future = pin!(future);
+
+        loop {
+            notification.0.store(false, Ordering::Release);
+            if let Poll::Ready(output) = future.as_mut().poll(&mut cx) {
+                return Ok(output);
+            }
+            if notification.0.load(Ordering::Acquire) {
+                continue;
+            }
+            let device = next_event();
+            let next = self
+                .clock
+                .next_deadline()
+                .into_iter()
+                .chain(device)
+                .min()
+                .ok_or_else(|| eyre!("simulation is parked with no scheduled event"))?;
+            ensure!(next >= self.clock.now(), "device event is in the past");
+            self.clock.advance_to(next);
+            self.clock.fire_due();
+            if device == Some(next) {
+                deliver(next)?;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn delivers_device_work_before_repolling_an_equal_time_timer() -> Result<()> {
+        let simulator = Simulator::default();
+        let clock = simulator.clock();
+        let delivered = Cell::new(false);
+        let deadline = GlobalTick(5);
+
+        let observed = simulator.run_with_events(
+            async {
+                clock.sleep_until(deadline).await;
+                delivered.get()
+            },
+            || (!delivered.get()).then_some(deadline),
+            |tick| {
+                assert_eq!(tick, deadline);
+                assert_eq!(clock.now(), deadline);
+                delivered.set(true);
+                Ok(())
+            },
+        )?;
+        assert!(observed);
+        Ok(())
+    }
+}

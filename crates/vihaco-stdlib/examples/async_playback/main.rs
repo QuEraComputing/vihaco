@@ -5,16 +5,12 @@
 //! Run with cargo run -p vihaco-stdlib --example async_playback -- --realtime.
 
 mod backend;
-#[path = "../support/clock.rs"]
-mod clock;
 #[path = "../support/immediate.rs"]
 mod immediate;
 mod machine;
 mod port;
 mod program;
 mod route;
-#[path = "../support/scheduler.rs"]
-mod scheduler;
 
 use vihaco_runtime::eyre::{Result, ensure};
 
@@ -45,8 +41,17 @@ fn main() -> Result<()> {
     } else {
         (run(source)?, "")
     };
-    for Trace { tick, event } in trace {
-        println!("{tick:>2}{unit}  {event:?}");
+    for Trace {
+        tick,
+        event,
+        lamport,
+    } in trace
+    {
+        if let Some(time) = lamport {
+            println!("{tick:>2}{unit}  L={:<3} {event:?}", time.0);
+        } else {
+            println!("{tick:>2}{unit}        {event:?}");
+        }
     }
     Ok(())
 }
@@ -83,7 +88,7 @@ mod tests {
         let mut trace_iter = trace.iter();
         for (tick, event) in expected {
             assert!(
-                trace_iter.any(|entry| *entry == Trace { tick, event }),
+                trace_iter.any(|entry| entry.tick == tick && entry.event == event),
                 "missing or out-of-order event {event:?} at tick {tick} in {trace:?}"
             );
         }
@@ -107,26 +112,47 @@ mod tests {
     }
 
     #[test]
+    fn simulated_playback_repeats_its_trace_and_preserves_causality() -> Result<()> {
+        use Event::*;
+        use vihaco_runtime::eyre::eyre;
+
+        let trace = run(PLAYBACK)?;
+        assert_eq!(trace, run(PLAYBACK)?);
+        let stamp = |event| {
+            trace
+                .iter()
+                .find(|entry| entry.event == event)
+                .and_then(|entry| entry.lamport)
+                .ok_or_else(|| eyre!("missing Lamport stamp for {event:?}"))
+        };
+        let chain = [
+            stamp(Accepted { start: 0, end: 30 })?,
+            stamp(Sample(42))?,
+            stamp(SampleRead(42))?,
+            stamp(ReplySent(84))?,
+            stamp(ReplyRead(84))?,
+        ];
+        assert!(chain.windows(2).all(|pair| pair[0] < pair[1]));
+        Ok(())
+    }
+
+    #[test]
     fn a_second_claim_queues_without_advancing_instruction_time() -> Result<()> {
         let source = PLAYBACK.replace(
             "    port::playback::mark",
             "    port::playback::play 20, 99\n    port::playback::mark",
         );
         let trace = run(&source)?;
-        assert!(trace.contains(&Trace {
-            tick: 0,
-            event: Event::Accepted { start: 30, end: 50 },
-        }));
-        assert!(trace.contains(&Trace {
-            tick: 40,
-            event: Event::Sample(99)
-        }));
+        let contains = |tick, event| {
+            trace
+                .iter()
+                .any(|entry| entry.tick == tick && entry.event == event)
+        };
+        assert!(contains(0, Event::Accepted { start: 30, end: 50 }));
+        assert!(contains(40, Event::Sample(99)));
         assert_eq!(
-            trace.last(),
-            Some(&Trace {
-                tick: 50,
-                event: Event::PlaybackFinished
-            })
+            trace.last().map(|entry| (entry.tick, entry.event)),
+            Some((50, Event::PlaybackFinished))
         );
         Ok(())
     }
@@ -145,9 +171,7 @@ mod tests {
         let run = machine::Machine::get_route_for(fetched, &image.module);
         assert_eq!(machine.program().pc(), 0);
         let backend = Backend::new();
-        let result = scheduler::Scheduler::default().drive(run(machine, &backend), || {
-            unreachable!("processing without a sample fails on its first poll")
-        })?;
+        let result = vihaco_stdlib::simulation::Simulator::default().run(run(machine, &backend))?;
         assert_eq!(
             result.unwrap_err().to_string(),
             "processing requires a sample"

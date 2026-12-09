@@ -67,15 +67,17 @@ pub(crate) fn process_sample() -> impl RouteDeclaration<
 }
 
 #[static_route(compile)]
-pub(crate) fn recv()
--> impl RouteDeclaration<Recv, Machine, Backend, Path: FuturePath<Machine, Recv, Backend, Output = ()>>
-{
+pub(crate) fn recv() -> impl RouteDeclaration<
+    Recv,
+    Machine,
+    Backend,
+    Path: FuturePath<Machine, Recv, Backend, Output = Reply>,
+> {
     step_graph::<Recv>()
         .begin(prepare_message_at::<PortField, NoMessage>())
         .then(execute_instruction_at::<PortField>())
         .then(handle_effect_at::<PortField>())
         .then(await_work())
-        .then(handle_effect_at::<PortField>())
 }
 
 // Match the generated instruction aggregate and lend each leaf to its route.
@@ -91,7 +93,7 @@ macro_rules! get_route_for {
                         $(instruction_pat!(port::playback::$instruction(instruction) in Instruction) => {
                             fetched.run_route(machine, async |machine| {
                                 $route().finish().run_future(machine, instruction, backend, &()).await
-                            }).await
+                            }).await.map(|_| ())
                         }),+
                         _ => fetched.dispatch(machine, program),
                     }
@@ -157,7 +159,7 @@ impl HandleEffect<PortField, PortField, ProcessedSample, Backend> for Machine {
         backend: &Backend,
     ) -> Result<Self::Effect> {
         let cleanup = backend.after(5, ())?;
-        backend.send_reply(value);
+        backend.send_reply(value)?;
         Ok(cleanup)
     }
 }
@@ -167,14 +169,5 @@ impl HandleEffect<PortField, PortField, ReadReply, Backend> for Machine {
 
     fn handle_effect(&mut self, _: ReadReply, backend: &Backend) -> Result<Self::Effect> {
         Ok(backend.receive_reply())
-    }
-}
-
-impl HandleEffect<PortField, PortField, Reply, Backend> for Machine {
-    type Effect = ();
-
-    fn handle_effect(&mut self, Reply(value): Reply, backend: &Backend) -> Result<()> {
-        backend.record(Event::ReplyRead(value));
-        Ok(())
     }
 }

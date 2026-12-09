@@ -3,24 +3,21 @@
 
 //! Timed policy and timer service for the simulated backend.
 
-use std::rc::Rc;
+use vihaco_stdlib::{clock::GlobalTick, simulation::SimClock};
 
 use vihaco_runtime::route::{Annotation, RoutePolicy};
 
-use crate::{
-    clock::Clock,
-    route::{OutputTransfer, Validation},
-};
+use crate::route::{OutputTransfer, Validation};
 
 /// This backend interprets two annotation types as simulated delays.
 pub(crate) struct Timing {
-    clock: Rc<Clock>,
+    clock: SimClock,
     validation_delay: u64,
     transfer_delay: u64,
 }
 
 impl Timing {
-    pub(crate) fn new(clock: Rc<Clock>, validation_delay: u64, transfer_delay: u64) -> Self {
+    pub(crate) fn new(clock: SimClock, validation_delay: u64, transfer_delay: u64) -> Self {
         Self {
             clock,
             validation_delay,
@@ -30,7 +27,7 @@ impl Timing {
 
     async fn sleep(&self, ticks: u64) {
         self.clock
-            .sleep_until(self.clock.now().saturating_add(ticks))
+            .sleep_until(GlobalTick(self.clock.now().0.saturating_add(ticks)))
             .await;
     }
 }
@@ -82,14 +79,14 @@ mod tests {
             task::{Context, Waker},
         };
 
-        let clock = Clock::default();
+        let clock = SimClock::default();
         {
-            let mut future = pin!(clock.sleep_until(5));
+            let mut future = pin!(clock.sleep_until(GlobalTick(5)));
             let mut cx = Context::from_waker(Waker::noop());
             assert!(future.as_mut().poll(&mut cx).is_pending());
         }
         assert_eq!(clock.next_deadline(), None);
-        assert_eq!(clock.now(), 0);
+        assert_eq!(clock.now(), GlobalTick::ZERO);
     }
 
     #[test]

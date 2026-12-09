@@ -12,19 +12,19 @@ use vihaco_abi::{Type, Value};
 use vihaco_module::module::LocalModule;
 use vihaco_runtime::{
     Dispatch, HasProgram,
-    eyre::{Result, eyre},
+    eyre::Result,
     route::{FuturePath, Route, RoutePolicy},
 };
 use vihaco_stdlib::{ExecutionState, Image, Loadable, execution_state};
 
-use crate::{clock::Clock, scheduler::Scheduler};
 use device::Device;
+use vihaco_stdlib::simulation::{SimClock, Simulator};
 
 pub(crate) struct Backend<T> {
-    clock: Rc<Clock>,
+    clock: SimClock,
     device: Rc<Device>,
     policy: T,
-    scheduler: Scheduler,
+    scheduler: Simulator,
 }
 
 pub(crate) struct ProgramContext<'a, I, T> {
@@ -33,13 +33,14 @@ pub(crate) struct ProgramContext<'a, I, T> {
 }
 
 impl<T: RoutePolicy> Backend<T> {
-    pub(crate) fn new(device_delay: u64, policy: impl FnOnce(Rc<Clock>) -> T) -> Self {
-        let clock = Rc::new(Clock::default());
+    pub(crate) fn new(device_delay: u64, policy: impl FnOnce(SimClock) -> T) -> Self {
+        let scheduler = Simulator::default();
+        let clock = scheduler.clock();
         Self {
             device: Rc::new(Device::new(clock.clone(), device_delay)),
             policy: policy(clock.clone()),
             clock,
-            scheduler: Scheduler::default(),
+            scheduler,
         }
     }
 
@@ -48,7 +49,7 @@ impl<T: RoutePolicy> Backend<T> {
     }
 
     pub(crate) fn tick(&self) -> u64 {
-        self.clock.now()
+        self.clock.now().0
     }
 
     pub(crate) fn execute<M, I>(&self, loaded: &mut Loadable<Image<I>, M>) -> Result<()>
@@ -84,16 +85,7 @@ impl<T: RoutePolicy> Backend<T> {
         instruction: &I,
         hook_context: &C,
     ) -> Result<P::Output> {
-        self.scheduler.drive(
-            route.run_future(machine, instruction, hook_context, &self.policy),
-            || {
-                let tick = self
-                    .clock
-                    .next_deadline()
-                    .ok_or_else(|| eyre!("parked route has no scheduled event"))?;
-                self.clock.advance_to(tick);
-                Ok(())
-            },
-        )?
+        self.scheduler
+            .run(route.run_future(machine, instruction, hook_context, &self.policy))?
     }
 }
