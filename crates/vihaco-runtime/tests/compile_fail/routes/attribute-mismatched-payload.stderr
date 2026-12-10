@@ -1,0 +1,36 @@
+error[E0277]: the trait bound `support::Sink: Apply<(u16, u8)>` is not satisfied
+  --> tests/compile_fail/routes/attribute-mismatched-payload.rs:8:22
+   |
+ 8 |   fn unused_route() -> impl RouteDeclaration<Issue, Machine, str> {
+   |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+ 9 | /     step_graph::<Issue>()
+10 | |         .begin(prepare_message_at::<CpuField, NoMessage>())
+11 | |         .then(execute_instruction_at::<CpuField>())
+12 | |         .then(apply_effect_at::<RelayField>())
+13 | |         .then(apply_effect_at::<SinkField>())
+   | |_____________________________________________- return type was inferred to be `StepBuilder<Issue, vihaco_runtime::route::builder::Sequence<vihaco_runtime::route::builder::Sequence<vihaco_runtime::route::builder::Sequence<vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::PrepareAt<cpu, NoMessage>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::NoInstruction>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::ExecuteAt<cpu>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::OneInstruction, vihaco_runtime::route::builder::EmitsFrom<cpu>>>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::ApplyAt<relay>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::NoInstruction, vihaco_runtime::route::builder::EmitsFrom<relay>>>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::ApplyAt<sink>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::NoInstruction, vihaco_runtime::route::builder::EmitsFrom<sink>>>, ((((), (), ()), (), ()), (), ())>` here
+   |
+help: the trait `Apply<(u16, u8)>` is not implemented for `support::Sink`
+  --> tests/compile_fail/routes/../../support/routes.rs
+   |
+   | pub struct Sink;
+   | ^^^^^^^^^^^^^^^
+help: `support::Sink` implements trait `Apply<E>`
+  --> tests/compile_fail/routes/../../support/routes.rs
+   |
+   |         $(impl Apply<$payload> for Sink {
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |           |
+   |           `Apply<()>`
+   |           `Apply<u16>`
+   |           `Apply<u32>`
+   |           `Apply<u8>`
+...
+   | consume!(u32, u16, u8, ());
+   | -------------------------- in this macro invocation
+   = note: required for `vihaco_runtime::route::operations::ApplyAt<sink>` to implement `vihaco_runtime::route::payload::Payload<Machine, Issue, str, (u16, u8)>`
+   = note: 2 redundant requirements hidden
+   = note: required for `vihaco_runtime::route::builder::Sequence<vihaco_runtime::route::builder::Sequence<vihaco_runtime::route::builder::Sequence<vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::PrepareAt<cpu, NoMessage>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::NoInstruction>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::ExecuteAt<cpu>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::OneInstruction>>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::ApplyAt<relay>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::NoInstruction>>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::ApplyAt<sink>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::NoInstruction>>` to implement `vihaco_runtime::route::payload::Payload<Machine, Issue, str, vihaco_runtime::route::payload::Entry>`
+   = note: required for `StepBuilder<Issue, vihaco_runtime::route::builder::Sequence<vihaco_runtime::route::builder::Sequence<vihaco_runtime::route::builder::Sequence<vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::PrepareAt<cpu, NoMessage>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::NoInstruction>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::ExecuteAt<cpu>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::OneInstruction, vihaco_runtime::route::builder::EmitsFrom<cpu>>>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::ApplyAt<relay>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::NoInstruction, vihaco_runtime::route::builder::EmitsFrom<relay>>>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::ApplyAt<sink>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::NoInstruction, vihaco_runtime::route::builder::EmitsFrom<sink>>>, ((((), (), ()), (), ()), (), ())>` to implement `RouteDeclaration<Issue, Machine, str>`
+   = note: required for `StepBuilder<Issue, vihaco_runtime::route::builder::Sequence<vihaco_runtime::route::builder::Sequence<vihaco_runtime::route::builder::Sequence<vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::PrepareAt<cpu, NoMessage>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::NoInstruction>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::ExecuteAt<cpu>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::OneInstruction, vihaco_runtime::route::builder::EmitsFrom<cpu>>>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::ApplyAt<relay>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::NoInstruction, vihaco_runtime::route::builder::EmitsFrom<relay>>>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::ApplyAt<sink>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::NoInstruction, vihaco_runtime::route::builder::EmitsFrom<sink>>>, ((((), (), ()), (), ()), (), ())>` to implement `StaticRouteDeclaration<Issue, Machine, str>`
+   = note: this error originates in the macro `consume` (in Nightly builds, run with -Z macro-backtrace for more info)

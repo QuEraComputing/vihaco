@@ -175,9 +175,8 @@ fn split_payloads_join_in_order_and_attribute_the_join_result() {
 struct Issued;
 struct MonitorRecorded;
 
-fn checked_waveform() -> impl StaticRouteDeclaration<Issue, Machine, str> {
-    type AcquisitionIssued = KeyZero;
-    type RawWaveformRecorded = KeyNext<AcquisitionIssued>;
+#[route]
+fn checked_waveform() -> impl RouteDeclaration<Issue, Machine, str> {
     step_graph::<Issue>()
         .begin(prepare_message_at::<CpuField, NoMessage>())
         .then(

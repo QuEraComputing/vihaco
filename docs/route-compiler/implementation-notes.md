@@ -41,3 +41,15 @@ denied, the SPDX check, and a runtime build without default features passed.
 
 The next planned commit adds `#[route]` and resolves named stage references.
 Root output closure and scoped fragment composition follow it in PR 1.
+
+## PR 1, step 2 — Check named route declarations
+
+The `#[route]` attribute resolves bare stage labels across the function body,
+including forward sibling references. It supplies structural key aliases and
+requires the actual returned builder to satisfy the static declaration proof.
+Nested items have their own label scope. The implementation uses the validation
+experiment's visitor and the public spelling specified for the PR stack.
+
+The waveform test now uses named labels. Two additional unused declarations
+exercise source-spanned diagnostics for missing labels and a payload mismatch
+in an otherwise well-formed route. All 15 route tests passed, including trybuild.

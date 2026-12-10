@@ -86,3 +86,5 @@ pub use operations::{
     prepare_message_at,
 };
 pub use static_graph::{KeyNext, KeyZero, StaticRouteDeclaration};
+#[cfg(feature = "derive")]
+pub use vihaco_runtime_derive::route;
