@@ -4,11 +4,10 @@
 //! Machine author code. Playback acceptance and the later waits are separate routes.
 
 use vihaco_runtime::{HandleEffect, NoMessage, eyre::Result, route::*};
-use vihaco_stdlib::instruction_routes;
 
 use super::{
     backend::{After, Backend, Event, Receive},
-    machine::{Machine, PortField, execute_control},
+    machine::{Machine, PortField},
     port::{
         Mark, MarkReached, Play, PlayRequest, ProcessRequest, ProcessSample, ReadReply, ReadSample,
         Recv, Reply, Sample, SampleRequest,
@@ -60,18 +59,6 @@ pub(crate) fn recv() -> impl RouteDeclaration<Recv, Machine, Backend> {
         .then(handle_effect_at::<PortField>())
         .then(await_work())
         .then(handle_effect_at::<PortField>())
-}
-
-instruction_routes! {
-    for super::machine::Machine {
-        context = Backend;
-        port::playback::Play => play,
-        port::playback::Mark => mark,
-        port::playback::ReadSample => read_sample,
-        port::playback::ProcessSample => process_sample,
-        port::playback::Recv => recv,
-        control execution::* => execute_control,
-    }
 }
 
 pub(crate) struct ProcessedSample(u64);

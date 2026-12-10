@@ -213,7 +213,7 @@ impl<'a, I, V, Ty, Info> FetchedInstruction<'a, I, V, Ty, Info> {
     where
         M: HasProgram<Program = ExecutionState<S>>,
     {
-        self.ensure_current(machine)?;
+        ensure_current(self.pc, machine)?;
         self.control_current(machine, run)
     }
 
@@ -242,37 +242,49 @@ impl<'a, I, V, Ty, Info> FetchedInstruction<'a, I, V, Ty, Info> {
     /// # Errors
     /// Rejects a stale fetch or changes to the program control state and
     /// propagates errors from the route.
-    pub async fn run_route<M, S>(
+    pub fn run_route<M, S>(
         self,
         machine: &mut M,
         run: impl AsyncFnOnce(&mut M) -> eyre::Result<()>,
-    ) -> eyre::Result<()>
+    ) -> impl Future<Output = eyre::Result<()>>
     where
         M: HasProgram<Program = ExecutionState<S>>,
     {
-        self.ensure_current(machine)?;
-        let result = run(machine).await;
-        let program = machine.program_mut();
-        let unchanged = program.pc == self.pc && matches!(program.run_state, RunState::Runnable);
-        program.pc = self.pc;
-        result?;
-        eyre::ensure!(unchanged, "instruction route changed program control state");
-        program.pc = self.next_pc;
-        Ok(())
+        // Only the two PCs participate in retirement. Extract them before
+        // creating the future so neither the instruction nor its module
+        // occupies a second slot across a device wait.
+        run_sequential(self.pc, self.next_pc, machine, run)
     }
+}
 
-    fn ensure_current<M, S>(&self, machine: &M) -> eyre::Result<()>
-    where
-        M: HasProgram<Program = ExecutionState<S>>,
-    {
-        let program = machine.program();
-        program.ensure_running()?;
-        eyre::ensure!(
-            program.pc == self.pc,
-            "fetched instruction is at a different PC"
-        );
-        Ok(())
-    }
+async fn run_sequential<M, S>(
+    pc: u32,
+    next_pc: u32,
+    machine: &mut M,
+    run: impl AsyncFnOnce(&mut M) -> eyre::Result<()>,
+) -> eyre::Result<()>
+where
+    M: HasProgram<Program = ExecutionState<S>>,
+{
+    ensure_current(pc, machine)?;
+    let result = run(machine).await;
+    let program = machine.program_mut();
+    let unchanged = program.pc == pc && matches!(program.run_state, RunState::Runnable);
+    program.pc = pc;
+    result?;
+    eyre::ensure!(unchanged, "instruction route changed program control state");
+    program.pc = next_pc;
+    Ok(())
+}
+
+fn ensure_current<M, S>(pc: u32, machine: &M) -> eyre::Result<()>
+where
+    M: HasProgram<Program = ExecutionState<S>>,
+{
+    let program = machine.program();
+    program.ensure_running()?;
+    eyre::ensure!(program.pc == pc, "fetched instruction is at a different PC");
+    Ok(())
 }
 
 /// Borrow the instruction at the current PC and compute its sequential PC.

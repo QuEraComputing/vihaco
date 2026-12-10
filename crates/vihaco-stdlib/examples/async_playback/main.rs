@@ -5,6 +5,7 @@
 //! Run with cargo run -p vihaco-stdlib --example async_playback -- --realtime.
 
 mod backend;
+mod bindings;
 #[path = "../support/clock.rs"]
 mod clock;
 mod machine;

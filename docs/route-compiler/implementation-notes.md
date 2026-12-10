@@ -325,3 +325,38 @@ The checked-issue tests include a taken branch, call and return through
 the fetched module, halt, a debugger override, a stale fetch and a device
 fault at the original PC. The two-stream tests verify deferred worker
 instructions, same-turn reply consumption and playback completion after halt.
+
+## PR 4, step 5 — Compare public playback dispatch with handwritten Rust
+
+Run `sh crates/vihaco-stdlib/examples/async_playback/cost/compare.sh` on
+Apple Silicon with rustc 1.99.0, target aarch64-apple-darwin. Each variant
+loads the same two SST streams. The handwritten mapping invokes the five
+port instructions, their handlers and waits directly. Both mappings use the
+checked PC rules and standard program control callback. Two additional
+builds pass the module separately at lookup.
+
+| Release build | Fetch | Callable | Invocation | Issue | Stream |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Generated, checked module | 24 | 24 | 344 | 456 | 928 |
+| Handwritten, checked module | 24 | 24 | 344 | 456 | 928 |
+| Generated, separate module | 16 | 24 | 344 | 456 | 928 |
+| Handwritten, separate module | 16 | 24 | 344 | 456 | 928 |
+
+Sizes are bytes. The first paired build matched generated to handwritten
+but retained the entire fetch inside sequential retirement, making the
+module-carrying stream 16 bytes larger than the separate-module control.
+Extracting the originating and sequential PCs before building that future
+removed the excess storage. The stale-PC check still runs on the first poll.
+Absolute sizes differ from the prototype's 912-byte reference on this build.
+
+Stock playback, branch and call/return traces agree between variants. The
+worker without a sample faults in both. Generated and handwritten replay
+each allocate 13 times and poll issued invocations 14 times. Rust inlines
+the dispatch poll into the stream poll on this target. Its linked code is
+16,296 bytes for each implementation, and each executes 3,380 instructions
+in that function over one replay. Timing includes its callees. A 24-pair
+run with 20,000 replays per sample measured medians of 1,029 and 1,037 ns
+for generated and handwritten, with a paired geometric mean ratio of 1.0002
+and a 95% bootstrap interval of 0.9848 to 1.0174.
+An independent run of the final script measured 988 and 983 ns, ratio
+1.0098 (95% interval 0.9861 to 1.0433). Both intervals include parity.
