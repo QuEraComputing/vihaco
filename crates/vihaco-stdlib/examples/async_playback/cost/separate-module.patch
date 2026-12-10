@@ -100,17 +100,17 @@
                  -> impl ::core::ops::AsyncFnOnce(&mut Self, &#context) -> #stdlib::__runtime::eyre::Result<()> + 'a
              {
                  #[allow(unused_imports)]
---- a/crates/vihaco-stdlib/examples/async_playback/backend.rs
-+++ b/crates/vihaco-stdlib/examples/async_playback/backend.rs
-@@ -451,7 +451,7 @@
-             fetched.instruction(),
-             instruction_pat!(port::playback::Recv(_) in Instruction)
-         );
--    Ok((needs_reply, Machine::get_route_for(fetched)))
-+    Ok((needs_reply, Machine::get_route_for(fetched, program)))
+--- a/crates/vihaco-stdlib/src/instruction_stream.rs
++++ b/crates/vihaco-stdlib/src/instruction_stream.rs
+@@ -120,7 +120,7 @@
+         Ok(Prepared {
+             pc: fetched.pc(),
+             admission,
+-            run: M::get_route_for(fetched),
++            run: M::get_route_for(fetched, self.program),
+         })
+     }
  }
- 
- async fn yield_turn() {
 --- a/crates/vihaco-stdlib/examples/async_playback/cost/handwritten.rs
 +++ b/crates/vihaco-stdlib/examples/async_playback/cost/handwritten.rs
 @@ -12,7 +12,7 @@

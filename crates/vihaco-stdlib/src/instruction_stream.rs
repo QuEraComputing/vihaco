@@ -3,6 +3,7 @@
 
 use crate::{ExecutionState, GetRouteFor, fetch_instruction};
 use eyre::Result;
+use std::{future::poll_fn, pin::pin};
 use vihaco_abi::{Type, Value};
 use vihaco_module::module::{LocalModule, NoInfo};
 use vihaco_runtime::{HasInstructionSet, HasProgram};
@@ -29,6 +30,15 @@ pub struct Retirement {
     pub halted: bool,
 }
 
+/// Observation points for a backend tracing a stream step.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum IssueEvent {
+    /// Admission completed and the invocation is about to receive its first poll.
+    Issued(u32),
+    /// The first poll returned pending. Later polls resume the same invocation.
+    Deferred(u32),
+}
+
 /// Drive a started machine against the program that supplied its active frame.
 /// The caller owns scheduling and chooses when to issue the next instruction.
 pub struct InstructionStream<'m, 'p, M: HasInstructionSet, V = Value, Ty = Type, Info = NoInfo> {
@@ -50,7 +60,26 @@ impl<'m, 'p, M: HasInstructionSet, V, Ty, Info> InstructionStream<'m, 'p, M, V, 
     /// Issue one checked invocation and wait for retirement. An error
     /// propagates to the caller at the originating PC. Dropping a pending
     /// invocation cancels the step; already accepted device work may continue.
-    pub async fn step<C: ?Sized, S>(&mut self, context: &C) -> Result<Retirement>
+    pub fn step<'s, C: ?Sized, S>(
+        &'s mut self,
+        context: &'s C,
+    ) -> impl Future<Output = Result<Retirement>>
+    where
+        M: GetRouteFor<C, V, Ty, Info>
+            + InstructionAdmission<C>
+            + HasProgram<Program = ExecutionState<S>>,
+    {
+        self.step_with(context, |_| {})
+    }
+
+    /// Drive the same step with synchronous notifications at issue and first
+    /// suspension. Admission waits precede both notifications. The caller can
+    /// record retirement from the return value and schedule its next turn.
+    pub async fn step_with<C: ?Sized, S>(
+        &mut self,
+        context: &C,
+        mut observe: impl FnMut(IssueEvent),
+    ) -> Result<Retirement>
     where
         M: GetRouteFor<C, V, Ty, Info>
             + InstructionAdmission<C>
@@ -58,7 +87,22 @@ impl<'m, 'p, M: HasInstructionSet, V, Ty, Info> InstructionStream<'m, 'p, M, V, 
     {
         let Prepared { pc, admission, run } = self.prepare::<C, S>(context)?;
         admission.await?;
-        run(self.machine, context).await?;
+        observe(IssueEvent::Issued(pc));
+        {
+            // The step owns the pinned invocation across polls. Keeping the
+            // first poll here also lets an immediately ready route retire in
+            // the very turn that admitted it.
+            let mut invocation = pin!(run(self.machine, context));
+            let mut first_poll = true;
+            poll_fn(|cx| {
+                let result = invocation.as_mut().poll(cx);
+                if std::mem::take(&mut first_poll) && result.is_pending() {
+                    observe(IssueEvent::Deferred(pc));
+                }
+                result
+            })
+            .await?;
+        }
         Ok(Retirement {
             pc,
             halted: self.machine.program().is_halted(),

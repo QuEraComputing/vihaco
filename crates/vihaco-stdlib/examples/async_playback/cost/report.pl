@@ -22,7 +22,7 @@ my (%bytes, %instructions);
 for my $v ('generated', 'handwritten') {
     (undef, $bytes{$v}) = split /\s+/, contents("$out/$v.code");
     ($instructions{$v}) = metric("$out/$v.count.bin");
-    print "$v stream poll: $bytes{$v} native bytes, $instructions{$v} instructions per replay\n";
+    print "$v checked step poll: $bytes{$v} native bytes, $instructions{$v} instructions per replay\n";
 }
 
 # Alternate the order inside each pair to distribute drift across variants.
@@ -66,9 +66,9 @@ my @bootstrap = sort {$a <=> $b} map {
 } 1..5000;
 for my $v (qw(generated handwritten)) {
     my @sorted = sort {$a <=> $b} @{$samples{$v}};
-    printf "%s median %.2f ns in stream poll per replay\n", $v, ($sorted[11]+$sorted[12])/2;
+    printf "%s median %.2f ns in checked step poll per replay\n", $v, ($sorted[11]+$sorted[12])/2;
 }
 printf "paired geometric mean ratio %.4f, bootstrap 95%% interval [%.4f, %.4f]\n",
     exp(sum(@ratios)/@ratios), $bootstrap[125], $bootstrap[4874];
-die "generated stream poll exceeds handwritten native size" if $bytes{generated} > $bytes{handwritten};
-die "generated stream poll executes more instructions" if $instructions{generated} > $instructions{handwritten};
+die "generated checked step poll exceeds handwritten native size" if $bytes{generated} > $bytes{handwritten};
+die "generated checked step poll executes more instructions" if $instructions{generated} > $instructions{handwritten};

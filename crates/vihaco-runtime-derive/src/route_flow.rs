@@ -257,7 +257,11 @@ impl Program<'_> {
             let child = |field: &Type| quote!(<_ as #rt::Field<#field>>::get_mut(machine));
             let hook = |sync, asynchronous, flag| if flag { asynchronous } else { sync };
             let wait = |flag: bool| flag.then(|| quote!(.await));
-            let error = quote!(.map_err(::core::convert::Into::<#rt::eyre::Report>::into)?);
+            let error = quote!(.map_err(::core::convert::Into::<#rt::eyre::Report>::into));
+            let mut fallible = !matches!(
+                step.operation,
+                Operation::Move | Operation::Duplicate | Operation::Join
+            );
             let mut expr = match &step.operation {
                 Operation::Recipe(field, msg, a) => {
                     let tr = hook(
@@ -269,7 +273,7 @@ impl Program<'_> {
                     quote!(<#msg as #rt::#tr<_,#field,_,_>>::prepare(machine,instruction,context)#w #error)
                 }
                 Operation::Build(field, msg) => {
-                    quote!(<_ as #rt::BuildMessage<#field,_,_,#msg>>::build_message(machine,instruction,context)?)
+                    quote!(<_ as #rt::BuildMessage<#field,_,_,#msg>>::build_message(machine,instruction,context))
                 }
                 Operation::AsyncBuild(field) => {
                     quote!(<_ as #rt::AsyncBuildMessage<#field,_,_>>::build_message(machine,instruction,context).await #error)
@@ -289,18 +293,28 @@ impl Program<'_> {
                 Operation::Handle(src, dest, a) => {
                     let tr = hook(quote!(HandleEffect), quote!(AsyncHandleEffect), *a);
                     let w = wait(*a);
-                    quote!(<_ as #rt::#tr<#src,#dest,_,_>>::handle_effect(machine,#arg,context)#w?)
+                    quote!(<_ as #rt::#tr<#src,#dest,_,_>>::handle_effect(machine,#arg,context)#w)
                 }
                 Operation::Move => arg,
                 Operation::Duplicate => quote!((::core::clone::Clone::clone(&#arg), #arg)),
-                Operation::Wait => quote!(#rt::route::WorkHandle::wait(#arg).await?),
+                Operation::Wait => quote!(#rt::route::WorkHandle::wait(#arg).await),
                 Operation::Join => quote!((#(#args,)*)),
             };
             for _ in &step.waits {
-                expr = quote!(#rt::route::WorkHandle::wait(#expr).await?);
+                let propagate = fallible.then(|| quote!(?));
+                expr = quote!(#rt::route::WorkHandle::wait(#expr #propagate).await);
+                fallible = true;
             }
+            let enter =
+                quote!(#delivery #(#rt::route::RoutePolicy::admit::<#admission>(_policy).await;)*);
+            // The typed witness requires every terminal path to yield unit.
+            // Return its final Result directly, including errors from fused waits.
+            if fallible && index + 1 == self.steps.len() {
+                return Ok(quote_spanned!(step.span=> { #(#code)* #enter #expr }));
+            }
+            let propagate = fallible.then(|| quote!(?));
             let output = variable(step.output());
-            code.push(quote_spanned!(step.span=> #delivery #(#rt::route::RoutePolicy::admit::<#admission>(_policy).await;)* let #output = #expr;));
+            code.push(quote_spanned!(step.span=> #enter let #output = #expr #propagate;));
         }
         Ok(quote!({ #(#code)* ::core::result::Result::<(), #rt::eyre::Report>::Ok(()) }))
     }

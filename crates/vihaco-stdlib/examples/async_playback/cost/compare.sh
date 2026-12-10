@@ -33,7 +33,10 @@ chmod +x "$out/probe-link"
 # backend and program images and the optimizer must preserve its trace.
 sed '/^fn main() -> Result<()> {/r '"$cost"'/replays.inc' "$example/main.rs" > "$out/main.rs"
 cp "$out/main.rs" "$example/main.rs"
-cp "$example/backend.rs" "$out/backend.rs"
+driver=crates/vihaco-stdlib/src/instruction_stream.rs
+library=crates/vihaco-stdlib/src/lib.rs
+cp "$driver" "$out/driver.rs"
+cp "$library" "$out/library.rs"
 sed '/^    port::playback::read_sample$/d' "$example/playback.sst" > "$out/fault.sst"
 sed '/^    port::playback::mark$/i\
     execution::program::br @resume\
@@ -100,14 +103,16 @@ for variant in $variants; do
     if std::env::var_os("PLAYBACK_COUNT").is_some() { return metrics::replay(); }
         ' "$out/main.rs" > "$example/main.rs"
         sed '/let result = invocation.as_mut().poll(cx);/i\
-            crate::metrics::poll();
-        ' "$out/backend.rs" > "$example/backend.rs"
+            crate::PLAYBACK_POLLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        ' "$out/driver.rs" > "$driver"
+        echo 'pub static PLAYBACK_POLLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);' >> "$library"
         cargo +"$toolchain" build --locked --release --target "$target" -p vihaco-stdlib --example async_playback
         PLAYBACK_COUNT=1 "$exe/async_playback" > "$out/$variant.metrics"
         cat "$out/$variant.metrics"
         diff -u "$out/generated.metrics" "$out/$variant.metrics"
         cp "$out/main.rs" "$example/main.rs"
-        cp "$out/backend.rs" "$example/backend.rs"
+        cp "$out/driver.rs" "$driver"
+        cp "$out/library.rs" "$library"
     fi
 done
 if [ "${1:-}" = --traces ]; then

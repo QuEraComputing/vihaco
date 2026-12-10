@@ -59,7 +59,7 @@ pub(crate) struct ReadReply;
 #[vihaco(crate = ::vihaco_runtime)]
 #[instructions { playback }]
 pub(crate) struct Port {
-    stream: Stream,
+    pub(super) stream: Stream,
     sample: Option<u64>,
 }
 

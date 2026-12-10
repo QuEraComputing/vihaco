@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: MIT
 
 # Instrument the emitted Apple Silicon function containing instruction dispatch.
-# rustc inlines issue, the exhaustive instruction match and its route polls into
-# run_stream. Keep the scheduler, device handlers and callees outside the count.
+# The step_with poll contains the exhaustive match and its route polls. Keep
+# the outer stream loop, scheduler and separately compiled callees outside the count.
 use strict;
 use warnings;
 
@@ -12,8 +12,8 @@ my ($mode, $input) = @ARGV;
 open my $file, '<', $input or die "$input: $!";
 local $/;
 my $assembly = <$file>;
-my ($symbol, $body) = $assembly =~ /^( __RNCNvMs\w*?7backend\w*?7Backend10run_stream0\w* ):\n(.*?^\s*\.cfi_endproc)/msx
-    or die "missing stream poll symbol";
+my ($symbol, $body) = $assembly =~ /^( __RNCINv\w*?18instruction_stream\w*?9step_with\w* ):\n(.*?^\s*\.cfi_endproc)/msx
+    or die "missing checked step dispatch poll symbol";
 my $counter = 'Lplayback_metric';
 my @lines = split /\n/, $body;
 my $native = grep /^\s+[a-z][a-z.0-9]*(?:\s|$)/, @lines;

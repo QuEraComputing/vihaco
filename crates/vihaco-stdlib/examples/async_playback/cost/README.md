@@ -20,8 +20,9 @@ the worker. Each build must reproduce the trace and fault outcome. The
 allocation and poll probes run separately from native timing. They count
 allocator requests during playback and every poll of an issued invocation.
 
-In the measured build rustc inlines the checked instruction dispatch into
-the stream poll. The disassembly reports its linked native size. A separate
+In the measured build the poll of `InstructionStream::step_with` contains
+the instruction match and route polls. The outer stream loop schedules the
+next step. The disassembly reports the linked size of the step poll. A separate
 executable increments a counter by each executed basic block's instruction
 count. A third executable brackets entry and return of that poll with the
 hardware counter. Its elapsed time includes called functions. Instruction

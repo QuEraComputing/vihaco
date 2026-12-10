@@ -428,3 +428,42 @@ waits for an external virtual deadline on one field, and its compiled route
 suspends again after execution. A cancelled admission drops its timer with
 the PC and counters untouched. A fresh step reaches both deadlines, updates
 only the selected field once and returns one retirement.
+
+## PR 6, step 3 — Adopt the driver in playback
+
+Both Tokio and simulation now call the same stdlib step. The playback machine
+recognizes a requester receive and borrows the reply channel's readiness future.
+The route consumes the reply after admission. The backend observes issue and
+first suspension through `step_with`, records the returned retirement, then
+chooses when to schedule another instruction. Playback can still drain accepted
+device work after the machine halts.
+
+The checked-in SST, branch and call workloads reproduced the PR 5 simulated
+traces, including their Lamport stamps. The stepped receive test exercises
+issue and retirement in a single selected turn. The paired release replay
+also checks the worker fault and compares generated and handwritten dispatch.
+The driver extraction moved dispatch into the checked step's poll. The probe
+now measures that symbol and counts invocation polls in a temporary instrumented
+copy of the driver. The smaller PR 2 fixture still emits identical issue and
+dispatch assembly on arm64, with a 64-byte future on both paths.
+
+The first extraction exposed a small native code difference. The expansion
+used `?` on the last fallible operation and then constructed a fresh
+`Ok(())`. Closed routes already prove a unit result, so the emitter now
+returns the terminal operation's result directly. Intermediate operations
+and fused waits still propagate errors before the next stage. Playback's
+admission also polls the borrowed reply inbox directly. Only the issued
+receive needs an owning handle or a Lamport timestamp.
+
+The proc-macro crate's normal dependencies remain syntax and token utilities.
+The stdlib exports the inventory mapping macro and passes its own crate path
+into the expansion. Machine admission is a stdlib trait implemented in
+ordinary Rust.
+
+On rustc 1.99.0 for Apple Silicon, generated and handwritten checked step
+polls each occupied 10,276 native bytes and executed 2,323 instructions in
+the stock replay. Both runs used 16 allocations and 10 invocation polls.
+The fetched value, callable, invocation, issue future and stream future
+occupied 24, 24, 344, 464 and 936 bytes respectively on both paths.
+The full workspace passed 437 tests, with one skipped, and passed doctests,
+Clippy, rustfmt and the license check.
