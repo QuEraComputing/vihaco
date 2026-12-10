@@ -212,3 +212,10 @@ Output grew by a constant number of tokens per segment. At the two largest
 fork sizes, doubling repeats doubled elapsed time. These measurements cover
 macro expansion; rustc's subsequent type checking and optimization take
 place outside the timed section.
+
+## PR 3, step 1 — Define the backend policy hooks
+
+`RoutePolicy` supplies typed `admit<A>()` and `deliver<A>()` waits.
+The binder accepts a borrowed policy and preserves the independent machine
+borrow. The existing unit argument now implements the immediate policy.
+The four compiled-route invocation tests pass through the generic binder.

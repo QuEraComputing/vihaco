@@ -68,16 +68,31 @@ pub struct CompiledTopology {
     pub controls: &'static [ControlEdge],
 }
 
+/// A backend supplies one policy to each invocation. Each annotated site
+/// starts a fresh wait parameterized by its annotation type. The invocation
+/// owns that wait across polls while the backend can reuse the policy.
+#[allow(async_fn_in_trait)]
+pub trait RoutePolicy {
+    /// Complete when the annotated operation may start.
+    async fn admit<A: Annotation>(&self) {}
+
+    /// Complete when the payload may cross the annotated edge.
+    async fn deliver<A: Annotation>(&self) {}
+}
+
+/// With the immediate policy every hook completes in its first poll.
+impl RoutePolicy for () {}
+
 /// Implemented by the generated body marker. Binding captures the invocation
 /// inputs; the returned callable borrows the machine only when invoked.
 #[doc(hidden)]
 pub trait RouteBody<I, M, C: ?Sized> {
     const TOPOLOGY: &'static CompiledTopology;
-    fn bind<'a>(
+    fn bind<'a, P: RoutePolicy>(
         instruction: &'a I,
         context: &'a C,
-        policy: &'a (),
-    ) -> impl AsyncFnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C>;
+        policy: &'a P,
+    ) -> impl AsyncFnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C, P>;
 }
 
 pub trait CompiledRouteDeclaration<I, M, C: ?Sized>: StaticRouteDeclaration<I, M, C> {
@@ -91,12 +106,12 @@ pub trait CompiledRouteDeclaration<I, M, C: ?Sized>: StaticRouteDeclaration<I, M
     /// Bind inputs independently of the declaration borrow. The caller may
     /// drop the descriptor before lending the machine to this callable.
     #[inline]
-    fn bind<'a>(
+    fn bind<'a, P: RoutePolicy>(
         &self,
         instruction: &'a I,
         context: &'a C,
-        policy: &'a (),
-    ) -> impl AsyncFnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C> {
+        policy: &'a P,
+    ) -> impl AsyncFnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C, P> {
         Self::Body::bind(instruction, context, policy)
     }
 }

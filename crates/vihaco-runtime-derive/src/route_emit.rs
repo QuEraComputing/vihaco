@@ -102,7 +102,7 @@ pub(super) fn marker(
         impl #implementation #api::RouteBody<#instruction,#machine,#context> for __VihacoBody #params #bounds {
             const TOPOLOGY: &'static #api::CompiledTopology = #topology;
             #[inline]
-            fn bind<'__vihaco_bind>(instruction: &'__vihaco_bind #instruction, context: &'__vihaco_bind #context, _policy: &'__vihaco_bind ())
+            fn bind<'__vihaco_bind, __VihacoPolicy: #api::RoutePolicy>(instruction: &'__vihaco_bind #instruction, context: &'__vihaco_bind #context, _policy: &'__vihaco_bind __VihacoPolicy)
                 -> impl ::core::ops::AsyncFnOnce(&mut #machine) -> #root::runtime::eyre::Result<()>
             {
                 async move |machine: &mut #machine| #body
