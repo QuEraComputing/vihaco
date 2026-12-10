@@ -47,7 +47,7 @@ impl Graph<'_> {
     /// Kahn's algorithm counts payload and control edges independently. Two
     /// edges with the same endpoints contribute two counts and two decrements.
     /// The typed witness remains the final check for field and payload types.
-    pub fn check_ordering(&self) -> Result<()> {
+    pub fn execution_order(&self) -> Result<Vec<usize>> {
         let mut remaining = vec![0usize; self.nodes.len()];
         let mut next = vec![Vec::new(); self.nodes.len()];
         // An edge into a synthetic join is implicit. Its metadata belongs to
@@ -69,14 +69,20 @@ impl Graph<'_> {
             remaining[to] += 1;
             next[from].push(to);
         }
-        let mut ready: Vec<_> = (0..remaining.len())
+        // Prefer the earliest authored occurrence among eligible stages. A
+        // prerequisite may reverse two calls, but it never renumbers either
+        // one's payload slot in the descriptor or in the joined result.
+        let mut ready: std::collections::BinaryHeap<_> = (0..remaining.len())
             .filter(|&i| remaining[i] == 0)
+            .map(std::cmp::Reverse)
             .collect();
-        while let Some(id) = ready.pop() {
+        let mut order = Vec::with_capacity(remaining.len());
+        while let Some(std::cmp::Reverse(id)) = ready.pop() {
+            order.push(id);
             for &dependent in &next[id] {
                 remaining[dependent] -= 1;
                 if remaining[dependent] == 0 {
-                    ready.push(dependent);
+                    ready.push(std::cmp::Reverse(dependent));
                 }
             }
         }
@@ -90,7 +96,7 @@ impl Graph<'_> {
                 ));
             }
         }
-        Ok(())
+        Ok(order)
     }
 }
 
@@ -393,7 +399,7 @@ mod tests {
         let shape = |block: &syn::Block| -> Result<_> {
             let parsed = route_syntax::declaration(block, &fragments)?;
             let resolved = resolve(&parsed, &fragments, &root)?;
-            resolved.graph.check_ordering()?;
+            resolved.graph.execution_order()?;
             let nodes: Vec<_> = resolved
                 .graph
                 .nodes

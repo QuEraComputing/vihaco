@@ -140,10 +140,16 @@ fn expand_function(
     if compile {
         let parsed = route_syntax::declaration(&route.block, fragments)?;
         let resolved = crate::route_graph::resolve(&parsed, fragments, &root)?;
-        resolved.graph.check_ordering()?;
+        let flow = crate::route_flow::lower(&resolved.graph)?;
+        let body = flow.body(&root);
+        let (instruction, machine, context) = signature(&route.sig.output)?;
         let witness = resolved.witness;
         let aliases = resolved.aliases;
-        *route.block = parse_quote!({ #(#aliases)* #witness });
+        *route.block = parse_quote!({
+            #(#aliases)*
+            let _ = async |machine: &mut #machine, instruction: &#instruction, context: &#context| #body;
+            #witness
+        });
         return Ok(());
     }
 
@@ -164,6 +170,37 @@ fn expand_function(
     }
     route.block.stmts.splice(..0, bindings);
     Ok(())
+}
+
+// Read the instruction, machine and context directly from the bound just
+// strengthened by require_static_declaration. Associated path bounds may
+// follow these three arguments and stay on the returned declaration.
+fn signature(output: &ReturnType) -> Result<(&Type, &Type, &Type)> {
+    if let ReturnType::Type(_, ty) = output
+        && let Type::ImplTrait(opaque) = &**ty
+    {
+        for bound in &opaque.bounds {
+            if let TypeParamBound::Trait(tr) = bound
+                && let Some(segment) = tr.path.segments.last()
+                && segment.ident == "StaticRouteDeclaration"
+                && let syn::PathArguments::AngleBracketed(params) = &segment.arguments
+            {
+                let mut params = params.args.iter();
+                if let (
+                    Some(GenericArgument::Type(i)),
+                    Some(GenericArgument::Type(m)),
+                    Some(GenericArgument::Type(c)),
+                ) = (params.next(), params.next(), params.next())
+                {
+                    return Ok((i, m, c));
+                }
+            }
+        }
+    }
+    Err(syn::Error::new_spanned(
+        output,
+        "expected instruction, machine and context types",
+    ))
 }
 
 struct FragmentUses<'a> {

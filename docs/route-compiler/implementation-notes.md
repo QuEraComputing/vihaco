@@ -121,3 +121,17 @@ wait against two explicitly written arms, including all nine nodes, tuple
 projections, bus annotations, field origins and success dependencies. This
 test covers the logical shape. Polling and cancellation belong to the
 executable lowering and remain to be verified.
+
+## PR 2, step 3 — Lower control flow
+
+The compiler assigns a local to each occurrence and orders calls by payload
+and success dependencies. Among eligible calls it prefers the earliest
+authored occurrence. Each arm moves its own field of the split tuple. Join
+operands keep declaration order even when a prerequisite reverses the
+execution order of the arms.
+
+The generated async body uses fallible hook calls and explicit awaits. Rust
+checks it alongside the builder. A compiler test verifies the reversed call
+order and both join operands. A compile-fail test points at a handler that
+requests a single source field after a join. Runtime fault and cancellation
+checks will exercise the bound callable in step 5.
