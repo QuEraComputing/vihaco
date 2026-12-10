@@ -5,6 +5,7 @@
 
 mod clock;
 mod lamport;
+mod stepwise;
 
 use std::{
     pin::pin,
@@ -21,6 +22,7 @@ use crate::clock::GlobalTick;
 
 pub use clock::{SimClock, TimerId};
 pub use lamport::{LamportClock, LamportTime, Stamped};
+pub use stepwise::{Action, Candidate, Simulation, StepOutcome, Task, TaskId, TaskStatus, Timed};
 
 #[derive(Default)]
 struct Notification(AtomicBool);

@@ -372,3 +372,15 @@ both the local and sent timestamp. Overflow is reported before mutation.
 The basic timer driver and clock implementation come from the prototype.
 Tests exercise equal-time delivery, cancellation followed by another timer,
 and observing an older message after receiving a newer stamp.
+
+## PR 5, step 2 — Select one action per step
+
+Each task has its own wake notification and earliest eligible poll tick.
+The simulator collects device deliveries, timers and runnable tasks, finds
+the earliest eligible tick, and offers only that tick's candidates to the
+policy. Its default orders device events before timers, followed by tasks
+in round-robin order. After one action, the caller can inspect or update
+the world before the simulator collects candidates again.
+
+Tests advance one equal-time timer at a time, impose a lower bound on a
+runnable task, and select a task between same-tick device deliveries.
