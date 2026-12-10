@@ -219,3 +219,16 @@ place outside the timed section.
 The binder accepts a borrowed policy and preserves the independent machine
 borrow. The existing unit argument now implements the immediate policy.
 The four compiled-route invocation tests pass through the generic binder.
+
+## PR 3, step 2 — Emit typed waits at annotated sites
+
+Every stage tag generates an admission wait before its operation and each
+payload-edge tag generates a delivery wait before consumption. Unannotated
+sites generate no policy call. In the two-arm validation/publication case,
+delivery and validation run under the same task waker. Publication starts
+after both complete. Tests release the waits in both orders and assert the
+policy calls, ownership of the pending payload, and device outcomes.
+
+Concurrent annotated delivery currently supports a direct sibling
+prerequisite. A longer prerequisite chain gets a source-spanned compile
+error, since serializing those waits could change backend behavior.

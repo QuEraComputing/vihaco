@@ -83,6 +83,38 @@ pub trait RoutePolicy {
 /// With the immediate policy every hook completes in its first poll.
 impl RoutePolicy for () {}
 
+/// Poll a payload transfer and its sibling prerequisite in the same task.
+/// Either may wake the invocation. Keep a completed arm's result while the
+/// other is pending, and drop both futures on the first error or cancellation.
+#[doc(hidden)]
+pub async fn join_delivery<L, R>(
+    transfer: impl Future<Output = Result<L>>,
+    prerequisite: impl Future<Output = Result<R>>,
+) -> Result<(L, R)> {
+    use std::{future::poll_fn, pin::pin, task::Poll};
+    let mut left = pin!(transfer);
+    let mut right = pin!(prerequisite);
+    let (mut payload, mut success) = (None, None);
+    poll_fn(|cx| {
+        if payload.is_none()
+            && let Poll::Ready(result) = left.as_mut().poll(cx)
+        {
+            payload = Some(result?);
+        }
+        if success.is_none()
+            && let Poll::Ready(result) = right.as_mut().poll(cx)
+        {
+            success = Some(result?);
+        }
+        if payload.is_some() && success.is_some() {
+            Poll::Ready(Ok((payload.take().unwrap(), success.take().unwrap())))
+        } else {
+            Poll::Pending
+        }
+    })
+    .await
+}
+
 /// Implemented by the generated body marker. Binding captures the invocation
 /// inputs; the returned callable borrows the machine only when invoked.
 #[doc(hidden)]

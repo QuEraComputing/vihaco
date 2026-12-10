@@ -182,14 +182,70 @@ impl Program<'_> {
         Self { steps }
     }
 
-    pub fn body(&self, root: &Path) -> TokenStream {
+    pub fn body(&self, root: &Path, graph: &Graph<'_>) -> Result<TokenStream> {
         let rt = quote!(#root::runtime);
-        let mut code = TokenStream::new();
-        for step in &self.steps {
+        let mut code = Vec::new();
+        let mut transfers = vec![&[][..]; graph.nodes.len()];
+        let mut prerequisites = vec![Vec::new(); graph.nodes.len()];
+        for e in &graph.edges {
+            if !e.site.annotations.is_empty() {
+                transfers[e.to] = &e.site.annotations;
+            }
+        }
+        for &(p, d) in &graph.controls {
+            prerequisites[d].push(p);
+        }
+        let mut positions = vec![0; graph.nodes.len()];
+        for (index, step) in self.steps.iter().enumerate() {
+            positions[step.id] = index;
+            for &wait in &step.waits {
+                positions[wait] = index;
+            }
+        }
+        for (index, step) in self.steps.iter().enumerate() {
             let args: Vec<_> = step.inputs.iter().map(|v| v.read()).collect();
             // Rust checks arity and types on the builder witness. Missing inputs
             // in an invalid declaration must still yield a regular diagnostic.
-            let arg = args.first().cloned().unwrap_or_else(|| quote!(()));
+            let mut arg = args.first().cloned().unwrap_or_else(|| quote!(()));
+            let tags = transfers[step.id];
+            let mut delivery =
+                quote!(#(#rt::route::RoutePolicy::deliver::<#tags>(_policy).await;)*);
+            if !tags.is_empty()
+                && let [input] = step.inputs.as_slice()
+                && prerequisites[step.id]
+                    .iter()
+                    .any(|&p| positions[p] > positions[input.producer])
+            {
+                // An annotated handoff can begin as soon as its split produces
+                // the payload. Waiting for the sibling first would serialize
+                // independent clocks and could deadlock mutually waking policies.
+                let previous = &self.steps[index - 1];
+                if positions[input.producer] + 2 != index
+                    || !prerequisites[step.id].contains(&previous.id)
+                    || input.field.is_none()
+                    || !matches!(previous.inputs.as_slice(), [v] if v.producer == input.producer && v.field.is_some())
+                {
+                    return Err(Error::new(
+                        step.span,
+                        "concurrent annotated delivery requires a direct sibling prerequisite",
+                    ));
+                }
+                let sibling = variable(previous.output());
+                let preceding = code
+                    .pop()
+                    .expect("sibling was emitted immediately before its dependent");
+                let received =
+                    format_ident!("__vihaco_received_{}", step.id, span = Span::mixed_site());
+                delivery = quote! {
+                    let #received = #arg;
+                    let (#received,#sibling) = #rt::route::join_delivery(
+                        async { #delivery Ok(#received) },
+                        async { #preceding Ok(#sibling) },
+                    ).await?;
+                };
+                arg = quote!(#received);
+            }
+            let admission = &graph.nodes[step.id].site.annotations;
             let child = |field: &Type| quote!(<_ as #rt::Field<#field>>::get_mut(machine));
             let hook = |sync, asynchronous, flag| if flag { asynchronous } else { sync };
             let wait = |flag: bool| flag.then(|| quote!(.await));
@@ -236,9 +292,9 @@ impl Program<'_> {
                 expr = quote!(#rt::route::WorkHandle::wait(#expr).await?);
             }
             let output = variable(step.output());
-            code.extend(quote_spanned!(step.span=> let #output = #expr;));
+            code.push(quote_spanned!(step.span=> #delivery #(#rt::route::RoutePolicy::admit::<#admission>(_policy).await;)* let #output = #expr;));
         }
-        quote!({ #code ::core::result::Result::<(), #rt::eyre::Report>::Ok(()) })
+        Ok(quote!({ #(#code)* ::core::result::Result::<(), #rt::eyre::Report>::Ok(()) }))
     }
 }
 

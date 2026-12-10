@@ -77,6 +77,8 @@ pub use builder::{
     Edge, Fork, Plan, Route, RouteDeclaration, Start, StepBuilder, edge, fork_join, split_with,
     step_graph,
 };
+#[doc(hidden)]
+pub use compiled::join_delivery;
 pub use compiled::{
     Compiled, CompiledEdge, CompiledNode, CompiledRouteDeclaration, CompiledSite, CompiledTag,
     CompiledTopology, RouteBody, RoutePolicy,

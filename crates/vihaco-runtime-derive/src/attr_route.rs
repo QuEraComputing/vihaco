@@ -141,7 +141,7 @@ fn expand_function(
         let parsed = route_syntax::declaration(&route.block, fragments)?;
         let resolved = crate::route_graph::resolve(&parsed, fragments, &root)?;
         let flow = crate::route_flow::lower(&resolved.graph)?.optimize(&resolved.graph);
-        let body = flow.body(&root);
+        let body = flow.body(&root, &resolved.graph)?;
         let types = signature(&route.sig.output)?;
         let topology = crate::route_emit::descriptor(&root, &resolved.graph)?;
         let (marker, value) =
