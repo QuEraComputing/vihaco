@@ -360,3 +360,15 @@ for generated and handwritten, with a paired geometric mean ratio of 1.0002
 and a 95% bootstrap interval of 0.9848 to 1.0174.
 An independent run of the final script measured 988 and 983 ns, ratio
 1.0098 (95% interval 0.9861 to 1.0433). Both intervals include parity.
+
+## PR 5, step 1 — Virtual deadlines and causal stamps
+
+The stdlib simulator owns a shared virtual clock. Each timer registers its
+waker on first poll, releases its slot on cancellation, and becomes ready
+at its virtual deadline. Each participant owns a separate logical clock
+and can attach a Lamport timestamp to a message. Receiving advances beyond
+both the local and sent timestamp. Overflow is reported before mutation.
+
+The basic timer driver and clock implementation come from the prototype.
+Tests exercise equal-time delivery, cancellation followed by another timer,
+and observing an older message after receiving a newer stamp.
