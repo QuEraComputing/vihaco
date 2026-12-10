@@ -139,7 +139,12 @@ fn expand_function(
 
     if compile {
         let parsed = route_syntax::declaration(&route.block, fragments)?;
-        *route.block = parse_quote!({ #parsed });
+        let resolved = crate::route_graph::resolve(&parsed, fragments, &root)?;
+        resolved.graph.check_ordering()?;
+        let witness = resolved.witness;
+        let aliases = resolved.aliases;
+        *route.block = parse_quote!({ #(#aliases)* #witness });
+        return Ok(());
     }
 
     let mut uses = FragmentUses {

@@ -50,7 +50,7 @@ impl ToTokens for Builder<'_> {
     }
 }
 
-fn ident(call: &ExprCall) -> Result<&Ident> {
+pub(super) fn ident(call: &ExprCall) -> Result<&Ident> {
     if let Expr::Path(path) = call.func.as_ref()
         && let Some(segment) = path.path.segments.last()
     {

@@ -105,3 +105,19 @@ to an unsupported conditional in a path position.
 
 This first commit implements parsing. Graph resolution, executable lowering,
 the bound callable, and the paired release measurements follow in this PR.
+
+## PR 2, step 2 — Resolve the logical graph
+
+The compiler parses each module fragment definition once per compiled route.
+It gives each use new occurrence indices and a private key table, then
+resolves pending success edges after visiting the whole route. The graph
+records incoming tuple fields at forks, ordered edges into joins, field
+origins, and stage and edge annotations. A synthetic join clears the field
+origin because its tuple can contain results from multiple fields.
+
+The same traversal produces a typed builder witness for PR 1's checks. A
+compiler test compares two fragment uses containing a handle producer and
+wait against two explicitly written arms, including all nine nodes, tuple
+projections, bus annotations, field origins and success dependencies. This
+test covers the logical shape. Polling and cancellation belong to the
+executable lowering and remain to be verified.
