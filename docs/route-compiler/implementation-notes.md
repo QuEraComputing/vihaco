@@ -326,6 +326,10 @@ the fetched module, halt, a debugger override, a stale fetch and a device
 fault at the original PC. The two-stream tests verify deferred worker
 instructions, same-turn reply consumption and playback completion after halt.
 
+The Windows run exposed an assumption in the branch and fault tests. They edit
+the embedded playback program using multiline SST fragments. The fixture now
+checks out with LF on every platform so those edits select the intended program.
+
 ## PR 4, step 5 — Compare public playback dispatch with handwritten Rust
 
 Run `sh crates/vihaco-stdlib/examples/async_playback/cost/compare.sh` on

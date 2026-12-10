@@ -1,0 +1,2 @@
+# The playback tests derive fault and control-flow programs by replacing SST lines.
+playback.sst text eol=lf
