@@ -175,6 +175,55 @@ fn split_payloads_join_in_order_and_attribute_the_join_result() {
 struct Issued;
 struct MonitorRecorded;
 
+fn checked_waveform() -> impl StaticRouteDeclaration<Issue, Machine, str> {
+    type AcquisitionIssued = KeyZero;
+    type RawWaveformRecorded = KeyNext<AcquisitionIssued>;
+    step_graph::<Issue>()
+        .begin(prepare_message_at::<CpuField, NoMessage>())
+        .then(
+            execute_instruction_at::<CpuField>()
+                .stage::<AcquisitionIssued>()
+                .named("issue"),
+        )
+        .then(fork_join(
+            duplicate()
+                .then(
+                    handle_effect_at::<RelayField>()
+                        .after::<RawWaveformRecorded>()
+                        .after::<AcquisitionIssued>()
+                        .named("deliver"),
+                )
+                .then(
+                    apply_effect_at::<SinkField>()
+                        .stage::<RawWaveformRecorded>()
+                        .named("monitor"),
+                ),
+        ))
+}
+
+#[test]
+fn static_route_accepts_a_later_branch_prerequisite() -> Result<()> {
+    let topology = checked_waveform().registered_topology();
+    let deliver = topology.named_node("deliver")?;
+    let monitor = topology.named_node("monitor")?;
+    let issued = topology.named_node("issue")?;
+    assert!(monitor.0 > deliver.0);
+    assert_eq!(
+        topology.control_edges()?,
+        [
+            ControlEdge {
+                prerequisite: monitor,
+                dependent: deliver
+            },
+            ControlEdge {
+                prerequisite: issued,
+                dependent: deliver
+            },
+        ],
+    );
+    Ok(())
+}
+
 #[test]
 fn typed_prerequisites_resolve_a_later_branch_without_changing_payload_flow() -> Result<()> {
     let declaration = step_graph::<Issue>()
