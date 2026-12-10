@@ -400,3 +400,12 @@ following halt consumes a separate turn. Repeated simulated replays match
 in timestamps and event order. The PR 4 release fixture's `--traces` mode
 compared generated and handwritten stock playback, branch, call and fault
 outcomes on the new scheduler. Dedicated-thread Tokio playback also passes.
+
+## PR 6, step 1 — Drive one instruction per call
+
+`InstructionStream` borrows a started machine and its module. Its synchronous
+prepare helper checks the fetch and returns the originating PC and bound
+callable. The stream then lends the machine and context to the invocation.
+On success it returns a retirement record. A fault propagates directly to
+the caller, who chooses whether to retry. A test covers an injected fault,
+explicit retry, sequential advance, a taken branch, skipped code and halt.

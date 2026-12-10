@@ -463,6 +463,42 @@ fn checked_override_keeps_module_and_rejects_stale_issue() {
 }
 
 #[test]
+fn instruction_stream_reports_sequential_branch_and_halt_retirement() -> eyre::Result<()> {
+    use vihaco_stdlib::{InstructionStream, Retirement, simulation::Simulator};
+    let mut image = controller_image(11);
+    let build = ControllerMachine::instruction_at::<field!(ControllerMachine::execution)>();
+    image.module.code = vec![
+        build.build(program::ConstU64(11)),
+        build.build(program::Branch(3)),
+        build.build(program::ConstU64(99)),
+        build.build(program::Halt),
+    ];
+    let mut machine = ControllerMachine {
+        execution: ExecutionState::new(),
+        visits: 0,
+        fail_once: true,
+    };
+    machine.execution.start(&image.module, &[])?;
+    let sim = Simulator::default();
+    let mut stream = InstructionStream::new(&mut machine, &image.module);
+    assert!(
+        sim.run(stream.step(&()))?
+            .unwrap_err()
+            .to_string()
+            .contains("injected")
+    );
+    // The caller explicitly retries the failed instruction. Each subsequent
+    // call returns exactly one originating PC, including the taken branch.
+    for (pc, halted) in [(0, false), (1, false), (3, true)] {
+        assert_eq!(sim.run(stream.step(&()))??, Retirement { pc, halted });
+    }
+    assert_eq!(machine.execution.stack(), &[11]);
+    assert_eq!(machine.execution.pc(), 3);
+    assert_eq!(machine.visits, 4);
+    Ok(())
+}
+
+#[test]
 fn mapped_control_uses_the_fetched_module_for_call_and_return() {
     use std::{
         future::Future,
