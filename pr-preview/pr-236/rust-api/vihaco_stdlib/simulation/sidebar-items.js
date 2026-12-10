@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"struct":["LamportClock","LamportTime","SimClock","Simulator","Stamped","TimerId"]};
