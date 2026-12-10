@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"macro":[["instruction_routes",1]],"mod":["clock","debugger","execution_state","image","loadable","observer","program","simulation"],"struct":["InstructionStream","Retirement"],"trait":["InstructionAdmission"]};
+window.SIDEBAR_ITEMS = {"enum":["IssueEvent"],"macro":[["instruction_routes",1]],"mod":["clock","debugger","execution_state","image","loadable","observer","program","simulation"],"struct":["InstructionStream","Retirement"],"trait":["InstructionAdmission"]};
