@@ -6,14 +6,10 @@
 
 mod backend;
 mod bindings;
-#[path = "../support/clock.rs"]
-mod clock;
 mod machine;
 mod port;
 mod program;
 mod route;
-#[path = "../support/scheduler.rs"]
-mod scheduler;
 #[path = "../support/synchronous.rs"]
 mod synchronous;
 
@@ -46,8 +42,17 @@ fn main() -> Result<()> {
     } else {
         (run(source)?, "")
     };
-    for Trace { tick, event } in trace {
-        println!("{tick:>2}{unit}  {event:?}");
+    for Trace {
+        tick,
+        event,
+        lamport,
+    } in trace
+    {
+        if let Some(time) = lamport {
+            println!("{tick:>2}{unit}  L={:<3} {event:?}", time.0);
+        } else {
+            println!("{tick:>2}{unit}        {event:?}");
+        }
     }
     Ok(())
 }
@@ -72,6 +77,7 @@ mod tests {
             (10, Retired(Stream::Worker, 0)),
             (10, Deferred(Stream::Worker, 1)),
             (15, ReplySent(84)),
+            (15, Issued(Stream::Requester, 2)),
             (15, ReplyRead(84)),
             (15, Retired(Stream::Requester, 2)),
             (15, Halted(Stream::Requester)),
@@ -83,7 +89,7 @@ mod tests {
         let mut trace_iter = trace.iter();
         for (tick, event) in expected {
             assert!(
-                trace_iter.any(|entry| *entry == Trace { tick, event }),
+                trace_iter.any(|entry| entry.tick == tick && entry.event == event),
                 "missing or out-of-order event {event:?} at tick {tick} in {trace:?}"
             );
         }
@@ -94,15 +100,50 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(parked, [(0, Stream::Worker, 0), (10, Stream::Worker, 1),],);
-        assert_eq!(trace.last().map(|entry| entry.tick), Some(30));
-        let receive = trace
+        assert_eq!(parked, [(0, Stream::Worker, 0), (10, Stream::Worker, 1)]);
+        let processing: Vec<_> = trace
             .iter()
-            .position(|entry| entry.event == Issued(Stream::Requester, 2))
-            .unwrap();
-        assert_eq!(trace[receive].tick, 15);
-        assert_eq!(trace[receive + 1].event, ReplyRead(84));
-        assert_eq!(trace[receive + 2].event, Retired(Stream::Requester, 2));
+            .filter_map(|entry| match entry.event {
+                event @ (Issued(Stream::Worker, 1)
+                | Deferred(Stream::Worker, 1)
+                | Retired(Stream::Worker, 1)) => Some((entry.tick, event)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            processing,
+            [
+                (10, Issued(Stream::Worker, 1)),
+                (10, Deferred(Stream::Worker, 1)),
+                (20, Retired(Stream::Worker, 1))
+            ]
+        );
+        assert_eq!(trace.last().map(|entry| entry.tick), Some(30));
+        Ok(())
+    }
+
+    #[test]
+    fn simulated_playback_repeats_its_trace_and_preserves_causality() -> Result<()> {
+        use Event::*;
+        use vihaco_runtime::eyre::eyre;
+
+        let trace = run(PLAYBACK)?;
+        assert_eq!(trace, run(PLAYBACK)?);
+        let stamp = |event| {
+            trace
+                .iter()
+                .find(|entry| entry.event == event)
+                .and_then(|entry| entry.lamport)
+                .ok_or_else(|| eyre!("missing Lamport stamp for {event:?}"))
+        };
+        let chain = [
+            stamp(Accepted { start: 0, end: 30 })?,
+            stamp(Sample(42))?,
+            stamp(SampleRead(42))?,
+            stamp(ReplySent(84))?,
+            stamp(ReplyRead(84))?,
+        ];
+        assert!(chain.windows(2).all(|pair| pair[0] < pair[1]));
         Ok(())
     }
 
@@ -113,20 +154,16 @@ mod tests {
             "    port::playback::play 20, 99\n    port::playback::mark",
         );
         let trace = run(&source)?;
-        assert!(trace.contains(&Trace {
-            tick: 0,
-            event: Event::Accepted { start: 30, end: 50 },
-        }));
-        assert!(trace.contains(&Trace {
-            tick: 40,
-            event: Event::Sample(99)
-        }));
+        let contains = |tick, event| {
+            trace
+                .iter()
+                .any(|entry| entry.tick == tick && entry.event == event)
+        };
+        assert!(contains(0, Event::Accepted { start: 30, end: 50 }));
+        assert!(contains(40, Event::Sample(99)));
         assert_eq!(
-            trace.last(),
-            Some(&Trace {
-                tick: 50,
-                event: Event::PlaybackFinished
-            })
+            trace.last().map(|entry| (entry.tick, entry.event)),
+            Some((50, Event::PlaybackFinished))
         );
         Ok(())
     }
@@ -145,10 +182,12 @@ mod tests {
         let run = machine::Machine::get_route_for(fetched);
         assert_eq!(machine.program().pc(), 0);
         let backend = Backend::new();
-        let result = scheduler::Scheduler::default()
-            .drive(backend.issue(Stream::Worker, 0, machine, run), || {
-                unreachable!("processing without a sample fails on its first poll")
-            })?;
+        let result = vihaco_stdlib::simulation::Simulator::default().run(backend.issue(
+            Stream::Worker,
+            0,
+            machine,
+            run,
+        ))?;
         assert_eq!(
             result.unwrap_err().to_string(),
             "processing requires a sample"

@@ -384,3 +384,19 @@ the world before the simulator collects candidates again.
 
 Tests advance one equal-time timer at a time, impose a lower bound on a
 runnable task, and select a task between same-tick device deliveries.
+
+## PR 5, step 3 — Drive the two SST streams independently
+
+The requester and worker now have individual task wakers. Device samples
+and playback completion are separate eligible deliveries. The simulator
+can drain the device after both streams halt. The requester stamps an
+accepted claim, the device merges it when producing samples, and the
+worker and requester merge stamps when consuming mailbox values. Stamps
+are recorded at the actual receive, before the route handles the value.
+
+The step-by-step receive test parks the requester before issue, sends
+a reply, then observes issue, read and retirement in a single poll. The
+following halt consumes a separate turn. Repeated simulated replays match
+in timestamps and event order. The PR 4 release fixture's `--traces` mode
+compared generated and handwritten stock playback, branch, call and fault
+outcomes on the new scheduler. Dedicated-thread Tokio playback also passes.

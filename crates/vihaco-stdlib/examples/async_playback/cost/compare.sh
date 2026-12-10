@@ -5,6 +5,11 @@
 # Run from a checkout on Apple Silicon. Preserve binaries, assembly, IR,
 # layout reports and replay output in the printed directory for inspection.
 set -eu
+case "${1:-}" in
+    '') variants="generated handwritten separate-generated separate-handwritten" ;;
+    --traces) variants="generated handwritten" ;;
+    *) echo "usage: compare.sh [--traces]" >&2; exit 2 ;;
+esac
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 out=$(mktemp -d "${TMPDIR:-/tmp}/vihaco-playback-cost.XXXXXXXX")
@@ -41,7 +46,7 @@ awk '
     !worker && /port::playback::mark/ {print "    execution::program::call 0, @helper"; next}
     {print}
 ' "$example/playback.sst" > "$out/call.sst"
-for variant in generated handwritten separate-generated separate-handwritten; do
+for variant in $variants; do
     case "$variant" in
         separate-generated)
             patch -s -p1 < "$cost/separate-module.patch"
@@ -74,6 +79,7 @@ for variant in generated handwritten separate-generated separate-handwritten; do
         echo "missing playback fault" >&2; exit 1
     fi
     grep -F "processing requires a sample" "$out/$variant.fault" > /dev/null
+    if [ "${1:-}" = --traces ]; then continue; fi
     if [ "$variant" = generated ] || [ "$variant" = handwritten ]; then
         export PLAYBACK_PROBE_BASE="$out/$variant"
         symbol=$(perl "$cost/probe.pl" symbol "$out/$variant.s")
@@ -104,6 +110,10 @@ for variant in generated handwritten separate-generated separate-handwritten; do
         cp "$out/backend.rs" "$example/backend.rs"
     fi
 done
+if [ "${1:-}" = --traces ]; then
+    echo "Generated and handwritten playback match for stock, branch, call and fault workloads."
+    exit 0
+fi
 for pair in "generated handwritten" "separate-generated separate-handwritten" "generated separate-generated"; do
     set -- $pair
     paste "$out/$1.sizes" "$out/$2.sizes" |
