@@ -4,13 +4,18 @@
 use std::{
     future::Future,
     pin::pin,
-    task::{Context, Poll, Waker},
+    task::{Context, Waker},
 };
 use vihaco_module::module::{FunctionInfo, LocalModule, Signature};
 use vihaco_runtime::{
     Execute, HasInstructionSet, NoMessage, component, composite, dialect, field, route::*,
 };
-use vihaco_stdlib::{ExecutionState, GetRouteFor, fetch_instruction, instruction_routes};
+use vihaco_stdlib::{
+    ExecutionState, GetRouteFor, InstructionAdmission, InstructionStream, Retirement,
+    clock::GlobalTick,
+    fetch_instruction, instruction_routes,
+    simulation::{SimClock, Simulator},
+};
 
 #[dialect]
 mod counters {
@@ -54,32 +59,59 @@ impl vihaco_runtime::HasProgram for Pair {
 type Left = field!(Pair::left);
 type Right = field!(Pair::right);
 
+impl InstructionAdmission<SimClock> for Pair {
+    fn admission<'c>(
+        &self,
+        instruction: &Self::Runtime,
+        clock: &'c SimClock,
+    ) -> impl Future<Output = eyre::Result<()>> + use<'c> {
+        let delayed = matches!(
+            instruction,
+            vihaco_runtime::instruction_pat!(Pair::right::counters::Add(_))
+        );
+        async move {
+            if delayed {
+                clock.sleep_until(GlobalTick(3)).await;
+            }
+            Ok(())
+        }
+    }
+}
+
+impl vihaco_runtime::AsyncHandleEffect<Right, Right, (), SimClock> for Pair {
+    type Effect = ();
+    async fn handle_effect(&mut self, _: (), clock: &SimClock) -> eyre::Result<()> {
+        clock.sleep_until(GlobalTick(7)).await;
+        Ok(())
+    }
+}
+
 #[route(compile)]
-fn left() -> impl RouteDeclaration<counters::Add, Pair, ()> {
+fn left() -> impl RouteDeclaration<counters::Add, Pair, SimClock> {
     step_graph::<counters::Add>()
         .begin(prepare_message_at::<Left, NoMessage>())
         .then(execute_instruction_at::<Left>())
 }
 
 #[route(compile)]
-fn right() -> impl RouteDeclaration<counters::Add, Pair, ()> {
+fn right() -> impl RouteDeclaration<counters::Add, Pair, SimClock> {
     step_graph::<counters::Add>()
         .begin(prepare_message_at::<Right, NoMessage>())
         .then(execute_instruction_at::<Right>())
+        .then(async_handle_effect_at::<Right>())
 }
 
 instruction_routes! {
     for Pair {
-        context = ();
+        context = SimClock;
         module = (u32, bool, String);
         left::counters::Add => left,
         right::counters::Add => right,
     }
 }
 
-#[test]
-fn identical_leaves_bind_to_their_own_field_in_a_custom_module() {
-    let module = LocalModule {
+fn counter_module() -> LocalModule<<Pair as HasInstructionSet>::Runtime, u32, bool, String> {
+    LocalModule {
         code: vec![
             Pair::instruction_at::<Right>().build(counters::Add(7)),
             Pair::instruction_at::<Left>().build(counters::Add(3)),
@@ -98,23 +130,67 @@ fn identical_leaves_bind_to_their_own_field_in_a_custom_module() {
         }],
         extra: String::from("counter pair"),
         ..Default::default()
-    };
-    let mut machine = Pair {
+    }
+}
+
+fn machine() -> Pair {
+    Pair {
         left: Counter(0),
         right: Counter(0),
         execution: ExecutionState::new(),
-    };
+    }
+}
+
+#[test]
+fn identical_leaves_bind_to_their_own_field_in_a_custom_module() {
+    let module = counter_module();
+    let mut machine = machine();
+    let simulator = Simulator::default();
     machine.execution.start(&module, &[]).unwrap();
     for _ in 0..2 {
         let fetched = fetch_instruction(&module, &machine, None).unwrap();
         let invoke = Pair::get_route_for(fetched);
-        assert!(matches!(
-            pin!(invoke(&mut machine, &()))
-                .as_mut()
-                .poll(&mut Context::from_waker(Waker::noop())),
-            Poll::Ready(Ok(()))
-        ));
+        simulator
+            .run(invoke(&mut machine, &simulator.clock()))
+            .unwrap()
+            .unwrap();
     }
     assert_eq!((machine.left.0, machine.right.0), (3, 7));
     assert_eq!(machine.execution.pc(), 2);
+}
+
+#[test]
+fn cancelling_admission_releases_its_wait_and_suspended_issue_retires_once() -> eyre::Result<()> {
+    let module = counter_module();
+    let mut machine = machine();
+    machine.execution.start(&module, &[])?;
+    let simulator = Simulator::default();
+    let clock = simulator.clock();
+    {
+        let mut stream = InstructionStream::new(&mut machine, &module);
+        let mut step = pin!(stream.step(&clock));
+        assert!(
+            step.as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+                .is_pending()
+        );
+        assert_eq!(clock.next_deadline(), Some(GlobalTick(3)));
+    }
+    assert_eq!(clock.next_deadline(), None);
+    assert_eq!((machine.right.0, machine.execution.pc()), (0, 0));
+
+    let mut stream = InstructionStream::new(&mut machine, &module);
+    assert_eq!(
+        simulator.run(stream.step(&clock))??,
+        Retirement {
+            pc: 0,
+            halted: false
+        }
+    );
+    assert_eq!(clock.now(), GlobalTick(7));
+    assert_eq!(
+        (machine.right.0, machine.left.0, machine.execution.pc()),
+        (7, 0, 1)
+    );
+    Ok(())
 }

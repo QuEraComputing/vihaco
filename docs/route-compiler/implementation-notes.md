@@ -409,3 +409,18 @@ callable. The stream then lends the machine and context to the invocation.
 On success it returns a retirement record. A fault propagates directly to
 the caller, who chooses whether to retry. A test covers an injected fault,
 explicit retry, sequential advance, a taken branch, skipped code and halt.
+
+## PR 6, step 2 — Machine-defined admission
+
+Machines implement `InstructionAdmission<Context>` separately from their
+inventory mapping. An empty implementation uses immediate admission.
+The hook inspects the checked instruction synchronously and returns a wait
+that can borrow the backend. Its return type excludes the machine and leaf
+borrows, so neither stays borrowed while the stream waits for eligibility.
+This adds no expansion logic to the mapping macro.
+
+The controller exercises the immediate default. A second instruction set
+waits for an external virtual deadline on one field, and its compiled route
+suspends again after execution. A cancelled admission drops its timer with
+the PC and counters untouched. A fresh step reaches both deadlines, updates
+only the selected field once and returns one retirement.

@@ -11,7 +11,7 @@ pub mod debugger;
 
 pub mod execution_state;
 mod instruction_stream;
-pub use instruction_stream::{InstructionStream, Retirement};
+pub use instruction_stream::{InstructionAdmission, InstructionStream, Retirement};
 
 pub use execution_state::{
     ExecutionState, FetchedInstruction, GetRouteFor, NoCustomState, RunState, fetch_instruction,

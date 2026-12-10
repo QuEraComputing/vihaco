@@ -21,6 +21,8 @@ use vihaco_stdlib::{ExecutionState, Image, Loadable, execution_state, program::p
 type Module<M> = LocalModule<<M as HasInstructionSet>::Runtime, Value, Type>;
 type MachineImage<M> = Image<<M as HasInstructionSet>::Runtime>;
 
+impl vihaco_stdlib::InstructionAdmission<()> for ControllerMachine {}
+
 vihaco_stdlib::instruction_routes! {
     for ControllerMachine {
         context = ();
