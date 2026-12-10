@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"mod":["clock","debugger","execution_state","image","loadable","observer","program"]};
+window.SIDEBAR_ITEMS = {"macro":[["instruction_routes",1]],"mod":["clock","debugger","execution_state","image","loadable","observer","program"]};
