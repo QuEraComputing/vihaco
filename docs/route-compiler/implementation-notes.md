@@ -135,3 +135,15 @@ checks it alongside the builder. A compiler test verifies the reversed call
 order and both join operands. A compile-fail test points at a handler that
 requests a single source field after a join. Runtime fault and cancellation
 checks will exercise the bound callable in step 5.
+
+## PR 2, step 4 — Move owned payloads and combine immediate waits
+
+The optimization pass counts payload consumers and records dependency and
+annotation boundaries before changing the executable program. An immediately
+consumed handle moves directly into its wait. A tuple projection, another
+operation in between, a tagged handoff or operation, or a success dependency
+keeps the separate bindings. Nested immediate waits retain their logical IDs.
+Only the explicit duplicate operation emits a payload clone.
+
+Compiler tests cover the eligible case and four observable boundaries. The
+logical graph retains four nodes in all five cases. Route tests still pass.

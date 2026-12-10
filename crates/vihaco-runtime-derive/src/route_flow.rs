@@ -18,6 +18,9 @@ pub(super) struct Program<'a> {
 
 struct Step<'a> {
     id: usize,
+    /// IDs of directly consumed waits, in evaluation order. The logical
+    /// graph retains each wait for inspection. Only the body is fused.
+    waits: Vec<usize>,
     span: Span,
     inputs: Vec<Value>,
     operation: Operation<'a>,
@@ -109,6 +112,7 @@ pub(super) fn lower<'a>(graph: &Graph<'a>) -> Result<Program<'a>> {
         };
         steps.push(Step {
             id,
+            waits: Vec::new(),
             inputs: operands,
             operation,
             span,
@@ -134,6 +138,50 @@ impl Value {
 }
 
 impl Program<'_> {
+    /// Move a handle straight into its wait when nothing observes the value
+    /// between production and consumption. Tuple projections have independent
+    /// ownership and keep their explicit moves. Policy calls and success edges
+    /// are observable boundaries, even on routes run with an immediate policy.
+    pub fn optimize(self, graph: &Graph<'_>) -> Self {
+        let mut consumers = vec![0; graph.nodes.len()];
+        let mut barrier: Vec<_> = graph
+            .nodes
+            .iter()
+            .map(|n| !n.site.annotations.is_empty())
+            .collect();
+        let mut annotated_input = vec![false; graph.nodes.len()];
+        for edge in &graph.edges {
+            consumers[edge.from] += 1;
+            annotated_input[edge.to] |= !edge.site.annotations.is_empty();
+        }
+        for &(prerequisite, dependent) in &graph.controls {
+            barrier[prerequisite] = true;
+            barrier[dependent] = true;
+        }
+        let mut steps: Vec<Step<'_>> = Vec::with_capacity(self.steps.len());
+        for step in self.steps {
+            if matches!(step.operation, Operation::Wait)
+                && let [
+                    Value {
+                        producer,
+                        field: None,
+                    },
+                ] = step.inputs.as_slice()
+                && consumers[*producer] == 1
+                && !barrier[*producer]
+                && !barrier[step.id]
+                && !annotated_input[step.id]
+                && let Some(previous) = steps.last_mut()
+                && previous.output() == *producer
+            {
+                previous.waits.push(step.id);
+            } else {
+                steps.push(step);
+            }
+        }
+        Self { steps }
+    }
+
     pub fn body(&self, root: &Path) -> TokenStream {
         let rt = quote!(#root::runtime);
         let mut code = TokenStream::new();
@@ -146,7 +194,7 @@ impl Program<'_> {
             let hook = |sync, asynchronous, flag| if flag { asynchronous } else { sync };
             let wait = |flag: bool| flag.then(|| quote!(.await));
             let error = quote!(.map_err(::core::convert::Into::<#rt::eyre::Report>::into)?);
-            let expr = match &step.operation {
+            let mut expr = match &step.operation {
                 Operation::Recipe(field, msg, a) => {
                     let tr = hook(
                         quote!(ReusableMessageRecipe),
@@ -184,10 +232,19 @@ impl Program<'_> {
                 Operation::Wait => quote!(#rt::route::WorkHandle::wait(#arg).await?),
                 Operation::Join => quote!((#(#args,)*)),
             };
-            let output = variable(step.id);
+            for _ in &step.waits {
+                expr = quote!(#rt::route::WorkHandle::wait(#expr).await?);
+            }
+            let output = variable(step.output());
             code.extend(quote_spanned!(step.span=> let #output = #expr;));
         }
         quote!({ #code ::core::result::Result::<(), #rt::eyre::Report>::Ok(()) })
+    }
+}
+
+impl Step<'_> {
+    fn output(&self) -> usize {
+        self.waits.last().copied().unwrap_or(self.id)
     }
 }
 
@@ -196,6 +253,54 @@ mod tests {
     use super::*;
     use crate::route_syntax::Fragments;
     use syn::parse_quote;
+
+    #[test]
+    fn wait_fusion_preserves_policy_and_dependency_boundaries() -> Result<()> {
+        let fragments = Fragments::new();
+        let root = parse_quote!(::vihaco);
+        for (producer, connection, fused) in [
+            (
+                quote!(execute_instruction_at::<F>()),
+                quote!(then(await_work())),
+                true,
+            ),
+            (
+                quote!(execute_instruction_at::<F>().annotate::<A>()),
+                quote!(then(await_work())),
+                false,
+            ),
+            (
+                quote!(execute_instruction_at::<F>()),
+                quote!(then_via(edge().annotate::<A>(), await_work())),
+                false,
+            ),
+            (
+                quote!(execute_instruction_at::<F>()),
+                quote!(then(await_work().annotate::<A>())),
+                false,
+            ),
+            (
+                quote!(execute_instruction_at::<F>().stage::<Issued>()),
+                quote!(then(await_work().after::<Issued>())),
+                false,
+            ),
+        ] {
+            let block = parse_quote!({
+                step_graph::<I>().begin(prepare_message_at::<F, Msg>()).then(#producer)
+                    .#connection.then(apply_effect_at::<Sink>())
+            });
+            let syntax = route_syntax::declaration(&block, &fragments)?;
+            let resolved = crate::route_graph::resolve(&syntax, &fragments, &root)?;
+            let flow = lower(&resolved.graph)?.optimize(&resolved.graph);
+            assert_eq!(resolved.graph.nodes.len(), 4);
+            assert_eq!(flow.steps.len(), if fused { 3 } else { 4 });
+            if fused {
+                assert_eq!(flow.steps[1].waits, [2]);
+                assert_eq!(flow.steps[2].inputs[0].producer, 2);
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn prerequisite_orders_calls_and_join_keeps_declared_operand_order() -> Result<()> {

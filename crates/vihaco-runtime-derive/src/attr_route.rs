@@ -140,7 +140,7 @@ fn expand_function(
     if compile {
         let parsed = route_syntax::declaration(&route.block, fragments)?;
         let resolved = crate::route_graph::resolve(&parsed, fragments, &root)?;
-        let flow = crate::route_flow::lower(&resolved.graph)?;
+        let flow = crate::route_flow::lower(&resolved.graph)?.optimize(&resolved.graph);
         let body = flow.body(&root);
         let (instruction, machine, context) = signature(&route.sig.output)?;
         let witness = resolved.witness;
