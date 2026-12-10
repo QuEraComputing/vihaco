@@ -19,6 +19,7 @@ vihaco-runtime = { workspace = true }
 vihaco-runtime-derive = { workspace = true }
 
 [dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 vihaco-cpu = { workspace = true }
 vihaco-sst = { workspace = true }
 vihaco-syntax = { workspace = true }

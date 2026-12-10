@@ -305,3 +305,23 @@ The borrowed-instruction, terminal-fork and pending-handoff tests now exercise
 compiled callables. The inline interpreter, its public execution trait and
 the fixture for its executor-specific prerequisite restriction were removed.
 The static topology and builder validation interfaces remain available.
+
+## PR 4, step 4 — Issue playback instructions
+
+The playback example loads requester and worker from the same SST file.
+The synchronous prepare helper inspects the checked leaf for reply admission
+and returns its bound callable before borrowing the machine for issue. The
+issuing task polls the pinned invocation with its own waker and records its
+first suspension and retirement. The requester leaves the reply in the inbox
+until Recv issues. Recv consumes it, writes it to the operand stack and
+retires in the same turn.
+
+The example reuses the prototype's two dedicated Tokio stream threads and
+its simple simulated replay for comparison. Independent simulation steps
+and causal timestamps belong to PR 5. Tokio is a dev dependency. The job
+and playback examples share their single-future scheduler.
+
+The checked-issue tests include a taken branch, call and return through
+the fetched module, halt, a debugger override, a stale fetch and a device
+fault at the original PC. The two-stream tests verify deferred worker
+instructions, same-turn reply consumption and playback completion after halt.
