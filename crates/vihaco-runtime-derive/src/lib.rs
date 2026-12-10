@@ -38,6 +38,7 @@ pub fn observe(attr: TokenStream, item: TokenStream) -> TokenStream {
 ///     step_graph::<Issue>()
 ///         .begin(prepare_message_at::<CpuField, NoMessage>().stage::<Prepared>())
 ///         .then(execute_instruction_at::<CpuField>().after::<Prepared>())
+///         .then(apply_effect_at::<SinkField>())
 /// }
 /// ```
 #[proc_macro_attribute]

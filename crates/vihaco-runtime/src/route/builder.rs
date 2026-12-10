@@ -497,8 +497,8 @@ impl<L: CollectNames, E: CollectNames, R: CollectNames> CollectNames for (L, E, 
 /// Returning this trait hides the concrete path and lets a caller inspect or finish
 /// the same declaration.
 pub trait RouteDeclaration<I, M, C: ?Sized> {
-    /// Resolved route path.
-    type Path: Describe;
+    /// Resolved route path, including delivery of every terminal effect.
+    type Path: Describe + Payload<M, I, C, Entry, Output = ()>;
 
     /// Finishes the declaration as a zero-sized route.
     ///
@@ -513,7 +513,7 @@ pub trait RouteDeclaration<I, M, C: ?Sized> {
 impl<I, P, Names, M, C: ?Sized> RouteDeclaration<I, M, C> for StepBuilder<I, P, Names>
 where
     P: InstructionCount<Count = OneInstruction> + ResolveOrigins<NoOrigin>,
-    P::Path: Payload<M, I, C, Entry> + Describe,
+    P::Path: Payload<M, I, C, Entry, Output = ()> + Describe,
     Names: CollectNames,
 {
     type Path = P::Path;

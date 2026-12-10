@@ -16,6 +16,7 @@ fn unused_route() -> impl StaticRouteDeclaration<Issue, Machine, str> {
                 .then(apply_effect_at::<SinkField>()),
         ))
         .then(attribute_to::<CpuField>().stage::<Recorded>())
+        .then(apply_effect_at::<SinkField>())
 }
 
 fn main() {}

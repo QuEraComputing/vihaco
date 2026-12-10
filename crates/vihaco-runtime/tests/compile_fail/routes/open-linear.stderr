@@ -1,0 +1,12 @@
+error[E0271]: type mismatch resolving `<Sequence<Node<PrepareAt<cpu, NoMessage>, Unannotated, NoInstruction>, Unannotated, Node<ExecuteAt<cpu>, Unannotated, OneInstruction>> as Payload<Machine, Issue, str, Entry>>::Output == ()`
+  --> tests/compile_fail/routes/open-linear.rs:8:22
+   |
+ 8 |   fn unused_route() -> impl RouteDeclaration<Issue, Machine, str> {
+   |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `()`, found `u32`
+ 9 | /     step_graph::<Issue>()
+10 | |         .begin(prepare_message_at::<CpuField, NoMessage>())
+11 | |         .then(execute_instruction_at::<CpuField>())
+   | |___________________________________________________- return type was inferred to be `StepBuilder<Issue, vihaco_runtime::route::builder::Sequence<vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::PrepareAt<cpu, NoMessage>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::NoInstruction>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::ExecuteAt<cpu>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::OneInstruction, vihaco_runtime::route::builder::EmitsFrom<cpu>>>, ((), (), ())>` here
+   |
+   = note: required for `StepBuilder<Issue, vihaco_runtime::route::builder::Sequence<vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::PrepareAt<cpu, NoMessage>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::NoInstruction>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::ExecuteAt<cpu>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::OneInstruction, vihaco_runtime::route::builder::EmitsFrom<cpu>>>, ((), (), ())>` to implement `RouteDeclaration<Issue, Machine, str>`
+   = note: required for `StepBuilder<Issue, vihaco_runtime::route::builder::Sequence<vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::PrepareAt<cpu, NoMessage>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::NoInstruction>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::Node<vihaco_runtime::route::operations::ExecuteAt<cpu>, vihaco_runtime::route::annotations::Unannotated, vihaco_runtime::route::builder::OneInstruction, vihaco_runtime::route::builder::EmitsFrom<cpu>>>, ((), (), ())>` to implement `StaticRouteDeclaration<Issue, Machine, str>`

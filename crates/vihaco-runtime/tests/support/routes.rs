@@ -171,3 +171,5 @@ impl AsyncHandleEffect<CpuField, RelayField, u32, str> for Machine {
         std::future::ready(Ok(effect))
     }
 }
+
+consume!(((), ()), (u32, ()), &str);

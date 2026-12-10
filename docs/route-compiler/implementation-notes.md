@@ -53,3 +53,19 @@ experiment's visitor and the public spelling specified for the PR stack.
 The waveform test now uses named labels. Two additional unused declarations
 exercise source-spanned diagnostics for missing labels and a payload mismatch
 in an otherwise well-formed route. All 15 route tests passed, including trybuild.
+
+## PR 1, step 3 — Require closed instruction routes
+
+A complete declaration's resolved path must produce unit. This applies to
+annotated routes, ordinary builders at finish, and the inline execution
+boundary. A joined tuple can carry typed values to a downstream handler.
+Even a tuple containing only unit values needs a consumer.
+
+The closure fixtures reject an unused linear effect, a terminal join tuple,
+and a non-unit terminal arm whose sibling depends on its success. The
+passing routes deliver joined values to a sink and enqueue work that is
+still available after successful retirement. Earlier Part 4 tests now use
+explicit consumers where they previously returned payloads to the test.
+
+All 16 route tests passed with the checked-in diagnostic snapshots, and
+all workspace targets passed cargo check.
