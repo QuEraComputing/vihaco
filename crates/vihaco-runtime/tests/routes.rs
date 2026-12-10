@@ -562,7 +562,7 @@ mod fragment_routes {
         receive_reply().then(handle_effect_at::<SinkField>())
     }
 
-    #[route]
+    #[route(compile)]
     pub(super) fn broadcast() -> impl RouteDeclaration<Issue, Machine, str> {
         step_graph::<Issue>()
             .begin(issue())

@@ -93,3 +93,15 @@ the prerequisites at a particular payload exit, and the current DFS stack.
 The completed PR passed 398 workspace tests, 51 doctests (two ignored),
 Clippy, formatting, and SPDX checks. The runtime and derive crate docs
 built with broken intra-doc links denied.
+
+## PR 2, step 1 — Parse the native builder
+
+The compile option selects a parser for a complete instruction builder,
+including paths, fork constructors, stage modifiers and annotated edges.
+The parser borrows the authored syntax and retains the spans of constructor
+calls, fragment references, methods and metadata. The returned builder still
+goes through PR 1's Rust type checks. A trybuild fixture pins the diagnostic
+to an unsupported conditional in a path position.
+
+This first commit implements parsing. Graph resolution, executable lowering,
+the bound callable, and the paired release measurements follow in this PR.

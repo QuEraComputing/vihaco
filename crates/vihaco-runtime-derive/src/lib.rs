@@ -3,6 +3,7 @@
 
 mod attr_observe;
 mod attr_route;
+mod route_syntax;
 
 mod attr_typed_composite;
 

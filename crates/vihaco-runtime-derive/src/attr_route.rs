@@ -21,16 +21,32 @@ use syn::{
 };
 
 use crate::common::{resolve_root, strip_vihaco_attrs};
+use crate::route_syntax;
+
+fn compile_option(attribute: TokenStream) -> Result<bool> {
+    if attribute.is_empty() {
+        return Ok(false);
+    }
+    if syn::parse2::<Ident>(attribute.clone()).is_ok_and(|option| option == "compile") {
+        return Ok(true);
+    }
+    Err(syn::Error::new_spanned(
+        attribute,
+        "expected #[route] or #[route(compile)]",
+    ))
+}
 
 pub(crate) fn expand(attribute: TokenStream, item: TokenStream) -> Result<TokenStream> {
-    if !attribute.is_empty() {
-        return Err(syn::Error::new_spanned(attribute, "expected #[route]"));
-    }
+    let compile = compile_option(attribute)?;
 
     match syn::parse2(item)? {
-        Item::Mod(module) => expand_module(module),
+        Item::Mod(module) if !compile => expand_module(module),
+        Item::Mod(module) => Err(syn::Error::new_spanned(
+            module.ident,
+            "apply #[route(compile)] to the route function",
+        )),
         Item::Fn(mut route) => {
-            expand_function(&mut route, &BTreeMap::new())?;
+            expand_function(&mut route, &BTreeMap::new(), compile)?;
             Ok(quote!(#route))
         }
         item => Err(syn::Error::new_spanned(
@@ -98,18 +114,33 @@ fn expand_module(mut module: ItemMod) -> Result<TokenStream> {
         if let Item::Fn(f) = item
             && let Some(index) = f.attrs.iter().position(|a| a.path().is_ident("route"))
         {
-            f.attrs.remove(index).meta.require_path_only()?;
-            expand_function(f, &fragments)?;
+            let compile = match f.attrs.remove(index).meta {
+                syn::Meta::List(options) => compile_option(options.tokens)?,
+                meta => {
+                    meta.require_path_only()?;
+                    false
+                }
+            };
+            expand_function(f, &fragments, compile)?;
         }
     }
     *items = retained;
     Ok(quote!(#module))
 }
 
-fn expand_function(route: &mut ItemFn, fragments: &BTreeMap<String, Box<Block>>) -> Result<()> {
+fn expand_function(
+    route: &mut ItemFn,
+    fragments: &BTreeMap<String, Box<Block>>,
+    compile: bool,
+) -> Result<()> {
     let root = resolve_root(&route.attrs)?;
     strip_vihaco_attrs(&mut route.attrs);
     require_static_declaration(&mut route.sig.output, &root)?;
+
+    if compile {
+        let parsed = route_syntax::declaration(&route.block, fragments)?;
+        *route.block = parse_quote!({ #parsed });
+    }
 
     let mut uses = FragmentUses {
         fragments,
