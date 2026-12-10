@@ -46,6 +46,8 @@ enum Operation<'a> {
 }
 
 pub(super) fn lower<'a>(graph: &Graph<'a>) -> Result<Program<'a>> {
+    // Gather operands in declaration order before scheduling. A prerequisite
+    // may make the right arm run first, but the join still takes (left, right).
     let mut inputs: Vec<Vec<Value>> = (0..graph.nodes.len()).map(|_| Vec::new()).collect();
     for edge in &graph.edges {
         inputs[edge.to].push(Value {
@@ -196,6 +198,8 @@ impl Program<'_> {
             prerequisites[d].push(p);
         }
         let mut positions = vec![0; graph.nodes.len()];
+        // Prerequisites refer to logical occurrences. A fused wait completes
+        // in its producer's step, so both IDs map to the same schedule position.
         for (index, step) in self.steps.iter().enumerate() {
             positions[step.id] = index;
             for &wait in &step.waits {

@@ -10,7 +10,9 @@ pub mod debugger;
 
 pub mod execution_state;
 
-pub use execution_state::{ExecutionState, NoCustomState, RunState};
+pub use execution_state::{
+    ExecutionState, FetchedInstruction, GetRouteFor, NoCustomState, RunState, fetch_instruction,
+};
 
 pub mod image;
 

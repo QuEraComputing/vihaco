@@ -75,6 +75,9 @@ pub(super) fn descriptor(root: &Path, graph: &Graph<'_>) -> Result<TokenStream> 
     )
 }
 
+/// Emit a local type implementing the body for this instruction, machine and
+/// context. Its associated constant exposes the logical topology. Binding
+/// captures the invocation inputs and leaves the machine borrow to the caller.
 pub(super) fn marker(
     root: &Path,
     generics: &Generics,
@@ -99,6 +102,9 @@ pub(super) fn marker(
         GenericParam::Const(_) => None,
     });
     let callable = quote!(async move |machine: &mut #machine| #body);
+    // Select at bind time so the immediate policy's future only stores state
+    // for the plain body. A hook await inside that future can change its layout
+    // even when the hook is immediately ready.
     let callable = match plain {
         Some(plain) => {
             quote!(__VihacoPolicy::select(async move |machine: &mut #machine| #plain, #callable))

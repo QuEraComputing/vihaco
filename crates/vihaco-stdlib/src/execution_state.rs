@@ -116,7 +116,10 @@ mod messages;
 pub(crate) mod runner;
 mod storage;
 
-pub use runner::{execute, execute_instruction, execute_instruction_with_context, resume, run};
+pub use runner::{
+    FetchedInstruction, GetRouteFor, execute, execute_instruction,
+    execute_instruction_with_context, fetch_instruction, resume, run,
+};
 
 /// No custom execution state is available. By using this for the
 /// default in [`RunState`], we can get exhaustive pattern matching

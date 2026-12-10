@@ -422,6 +422,56 @@ fn construction_resets_previous_invocation_without_resetting_machine_state() {
 }
 
 #[test]
+fn checked_override_keeps_module_and_rejects_stale_issue() {
+    let mut loaded = controller();
+    loaded.start(&[]).unwrap();
+    let (image, machine) = loaded.parts_mut();
+    let replacement = &image.module.code[1];
+    let delayed =
+        execution_state::fetch_instruction(&image.module, machine, Some(replacement)).unwrap();
+    let pc = delayed.pc();
+    assert!(std::ptr::eq(delayed.instruction(), replacement));
+    assert!(std::ptr::eq(delayed.module(), &image.module));
+    execution_state::execute_instruction(&image.module, machine, None).unwrap();
+    assert_ne!(machine.execution.pc(), pc);
+    let error = delayed
+        .run_control(machine, |_, _| unreachable!())
+        .unwrap_err();
+    assert!(error.to_string().contains("different PC"));
+}
+
+#[test]
+fn dropping_a_pending_route_leaves_the_instruction_available_for_retry() {
+    use std::{
+        future::Future,
+        pin::pin,
+        task::{Context, Waker},
+    };
+    let mut loaded = controller();
+    loaded.start(&[]).unwrap();
+    let (image, machine) = loaded.parts_mut();
+    let fetched = execution_state::fetch_instruction(&image.module, machine, None).unwrap();
+    let pc = fetched.pc();
+    let mut cx = Context::from_waker(Waker::noop());
+    {
+        let mut pending = pin!(fetched.run_route(machine, async |machine| {
+            assert_eq!(machine.execution.pc(), pc);
+            std::future::pending().await
+        }));
+        assert!(pending.as_mut().poll(&mut cx).is_pending());
+    }
+    assert_eq!(machine.execution.pc(), pc);
+    let retry = execution_state::fetch_instruction(&image.module, machine, None).unwrap();
+    assert!(matches!(
+        pin!(retry.run_route(machine, async |_| Ok(())))
+            .as_mut()
+            .poll(&mut cx),
+        std::task::Poll::Ready(Ok(()))
+    ));
+    assert_eq!(machine.execution.pc(), pc + 1);
+}
+
+#[test]
 fn borrowed_parts_allow_one_step_before_resuming_the_same_loadable() {
     let mut loaded = controller();
     loaded.start(&[]).unwrap();

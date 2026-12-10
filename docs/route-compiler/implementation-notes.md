@@ -255,3 +255,21 @@ before constructing the future. Stateful policies default to all typed waits.
 The unit policy selects the plain body. Routes without tags emit one body.
 The annotated paired build again has a 64-byte future, identical issue and
 dispatch assembly (264 and 2,656 bytes), and identical allocations and polls.
+
+## PR 4, step 1 — Checked fetch and retirement
+
+A fetch borrows the instruction and its module without borrowing the machine.
+Control operations see the sequential PC on entry and may replace it with a
+branch target. An ordinary route keeps the original PC until it returns unit
+successfully. Dropping a pending route leaves that PC available for inspection.
+The debugger's displaced instruction uses the original module and PC checks.
+
+The synchronous context-taking runner already has a fresh fetch, so it shares
+the control retirement logic without repeating the entry check. A callable
+issued later checks the machine again. Integration tests exercise an override,
+stale issue, and cancellation before retirement followed by explicit retry.
+
+Comments in the route compiler trace the compiled body back to the builder
+witness rustc checks. They explain how join operands keep declaration order,
+how fused waits retain their logical identities, and why policy selection
+happens before the invocation future is constructed.
