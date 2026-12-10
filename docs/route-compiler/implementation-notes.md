@@ -163,3 +163,52 @@ explicit payload clone, producer failure before a wait, resume after a
 pending poll, cancellation and destruction order, and two fragment uses
 with independently owned non-Clone handles. The descriptor retains the
 separate handle producer and wait after fusion. Workspace Clippy passed.
+
+## PR 2, step 6 — Paired release comparison
+
+Run `sh crates/vihaco-stdlib/examples/route_cost/compare.sh` on Apple
+Silicon with Xcode command-line tools and Rust 1.99.0 installed. The script
+uses the checked-in lockfile, identical release flags and default features,
+and the same machine, scheduler, checked dispatch and device methods. One
+compile-time environment switch selects the handwritten body. It retains
+both traces, LLVM IR, disassemblies and the expanded Rust in the printed
+temporary directory. The assembly comparison covers each whole function.
+
+| rustc b940084d7, aarch64-apple-darwin | Compiled | Handwritten |
+| --- | ---: | ---: |
+| Invocation future | 64 bytes | 64 bytes |
+| Issue function | 264 bytes | 264 bytes |
+| Checked dispatch function | 2,656 bytes | 2,656 bytes |
+| Success run, polls / allocations | 3 / 2 | 3 / 2 |
+| Fault run, polls / allocations | 2 / 4 | 2 / 4 |
+
+Both checked runs delivered the first value immediately. The successful
+second instruction suspended once and delivered value 1, then the program
+returned at PC 2. In the fault run the inbox retained only value 0 and the
+PC stayed at 1. Counts include the checked runner and inbox. Both measured
+functions had identical emitted assembly. The expanded callable contains a
+direct nested execute/wait, borrows the instruction and context for prepare,
+and moves the result into the inbox. It captures no policy in this fixture.
+
+The release macro profile times 11 complete expansions per shape and reports
+the median. Token counts include token groups. Each fork segment contains
+two uses of a two-operation fragment, two success edges, a join and a
+consumer. Times below are one local run in microseconds.
+
+| Shape | Repeats | Nodes | Payload / control edges | Tokens | Median µs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Chain | 1 | 4 | 3 / 0 | 1,325 | 1,610 |
+| Chain | 4 | 7 | 6 / 0 | 2,198 | 1,968 |
+| Chain | 16 | 19 | 18 / 0 | 5,690 | 3,845 |
+| Chain | 32 | 35 | 34 / 0 | 10,346 | 5,999 |
+| Chain | 64 | 67 | 66 / 0 | 19,658 | 11,239 |
+| Fork | 1 | 10 | 10 / 2 | 3,184 | 1,882 |
+| Fork | 4 | 31 | 34 / 8 | 9,646 | 5,536 |
+| Fork | 16 | 115 | 130 / 32 | 35,494 | 20,019 |
+| Fork | 32 | 227 | 258 / 64 | 69,958 | 39,608 |
+| Fork | 64 | 451 | 514 / 128 | 138,886 | 79,145 |
+
+Output grew by a constant number of tokens per segment. At the two largest
+fork sizes, doubling repeats doubled elapsed time. These measurements cover
+macro expansion; rustc's subsequent type checking and optimization take
+place outside the timed section.

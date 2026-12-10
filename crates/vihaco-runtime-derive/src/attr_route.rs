@@ -393,3 +393,83 @@ impl VisitMut for Labels {
         }
     }
 }
+
+#[cfg(test)]
+mod expansion_profile {
+    use super::*;
+    use proc_macro2::TokenTree;
+    use std::{hint::black_box, time::Instant};
+
+    fn tokens(stream: TokenStream) -> usize {
+        stream
+            .into_iter()
+            .map(|token| match token {
+                TokenTree::Group(g) => 1 + tokens(g.stream()),
+                _ => 1,
+            })
+            .sum()
+    }
+
+    // Time one entire macro expansion, including syn parsing and both emitters.
+    // Count output outside the timed section. Multiple medians can be compared
+    // without including Cargo startup or rustc's downstream trait checking.
+    #[test]
+    #[ignore = "release compiler-expansion measurement"]
+    fn profile_route_expansion() -> Result<()> {
+        for fork in [false, true] {
+            for repeats in [1, 4, 16, 32, 64] {
+                let segment = if fork {
+                    quote!(.then(fork_join(duplicate().then(fragment()).then(fragment()))).then(apply_effect_at::<Combine>()))
+                } else {
+                    quote!(.then(apply_effect_at::<Pass>()))
+                };
+                let segments = std::iter::repeat_n(&segment, repeats);
+                let route: ItemFn = parse_quote!(
+                    #[vihaco(crate = ::vihaco_runtime)]
+                    fn test() -> impl RouteDeclaration<I,M,()> {
+                        step_graph::<I>().begin(prepare_message_at::<F,Msg>())
+                            .then(execute_instruction_at::<F>()) #(#segments)*
+                            .then(apply_effect_at::<Sink>())
+                    }
+                );
+                let input = quote!(mod profile {
+                    #[fragment] fn fragment() { apply_effect_at::<A>().stage::<Start>().then(apply_effect_at::<B>().after::<Start>()) }
+                    #[route(compile)] #route
+                });
+                let mut samples = Vec::new();
+                let mut count = 0;
+                for _ in 0..11 {
+                    let start = Instant::now();
+                    let output = expand(TokenStream::new(), black_box(input.clone()))?;
+                    samples.push(start.elapsed().as_micros());
+                    count = tokens(output);
+                }
+                samples.sort_unstable();
+                let fragments = route_syntax::Fragments::from([(
+                    "fragment".into(),
+                    Box::new(parse_quote!({
+                        apply_effect_at::<A>()
+                            .stage::<Start>()
+                            .then(apply_effect_at::<B>().after::<Start>())
+                    })),
+                )]);
+                let parsed = route_syntax::declaration(&route.block, &fragments)?;
+                let g = crate::route_graph::resolve(
+                    &parsed,
+                    &fragments,
+                    &parse_quote!(::vihaco_runtime),
+                )?
+                .graph;
+                println!(
+                    "{} repeats={repeats} nodes={} payload={} controls={} tokens={count} median_us={}",
+                    if fork { "fork" } else { "chain" },
+                    g.nodes.len(),
+                    g.edges.len(),
+                    g.controls.len(),
+                    samples[5]
+                );
+            }
+        }
+        Ok(())
+    }
+}
