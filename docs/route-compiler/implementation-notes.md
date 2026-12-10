@@ -273,3 +273,23 @@ Comments in the route compiler trace the compiled body back to the builder
 witness rustc checks. They explain how join operands keep declaration order,
 how fused waits retain their logical identities, and why policy selection
 happens before the invocation future is constructed.
+
+## PR 4, step 2 — Map the composite inventory
+
+`instruction_routes!` queries the inventory emitted by the composite, checks
+that every leaf has exactly one binding and emits an exhaustive match. An
+ordinary arm lends its leaf and context to the compiled callable. A control
+arm passes the leaf and the checked module to the selected synchronous
+callback. The mapping uses the same variant-name encoder as the composite.
+
+The plan left the spelling for custom module types open. The optional
+`module = (Value, Type, Info);` clause follows the module's type parameter
+order. The stdlib exports the macro and the facade re-exports it. A small
+declarative entry point carries the stdlib path through both expansion passes
+so callers may use the facade or rename the stdlib dependency.
+
+Integration tests bind two counters of the same component type using
+different field paths and a module with custom values, types and metadata.
+A second test drives call and return through the control mapping and checks
+the PC sequence 0, 2, 3, 1 and final stack. Compile-fail fixtures cover
+missing and overlapping bindings.

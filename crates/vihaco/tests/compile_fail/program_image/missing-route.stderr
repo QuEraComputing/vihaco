@@ -1,0 +1,5 @@
+error: missing route binding for execution::program::Branch
+ --> tests/compile_fail/program_image/missing-route.rs:9:27
+  |
+9 | instruction_routes! { for Machine { context = (); } }
+  |                           ^^^^^^^

@@ -21,6 +21,28 @@ use vihaco_stdlib::{ExecutionState, Image, Loadable, execution_state, program::p
 type Module<M> = LocalModule<<M as HasInstructionSet>::Runtime, Value, Type>;
 type MachineImage<M> = Image<<M as HasInstructionSet>::Runtime>;
 
+vihaco_stdlib::instruction_routes! {
+    for ControllerMachine {
+        context = ();
+        control execution::* => controller_step,
+    }
+}
+
+fn controller_step<I>(
+    machine: &mut ControllerMachine,
+    instruction: &I,
+    module: &Module<ControllerMachine>,
+) -> eyre::Result<()>
+where
+    ControllerMachine: Step<field!(ControllerMachine::execution), I, Module<ControllerMachine>>,
+{
+    <ControllerMachine as Step<field!(ControllerMachine::execution), I, _>>::step(
+        machine,
+        instruction,
+        module,
+    )
+}
+
 #[composite]
 struct ControllerMachine {
     #[device(0)]
@@ -438,6 +460,36 @@ fn checked_override_keeps_module_and_rejects_stale_issue() {
         .run_control(machine, |_, _| unreachable!())
         .unwrap_err();
     assert!(error.to_string().contains("different PC"));
+}
+
+#[test]
+fn mapped_control_uses_the_fetched_module_for_call_and_return() {
+    use std::{
+        future::Future,
+        pin::pin,
+        task::{Context, Poll, Waker},
+    };
+    use vihaco_stdlib::GetRouteFor;
+
+    let mut loaded = controller();
+    loaded.start(&[]).unwrap();
+    let (image, machine) = loaded.parts_mut();
+    let mut pcs = Vec::new();
+    for _ in 0..4 {
+        let fetched = execution_state::fetch_instruction(&image.module, machine, None).unwrap();
+        pcs.push(fetched.pc());
+        let invoke = ControllerMachine::get_route_for(fetched);
+        assert!(matches!(
+            pin!(invoke(machine, &()))
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop())),
+            Poll::Ready(Ok(()))
+        ));
+    }
+    assert_eq!(pcs, [0, 2, 3, 1]);
+    assert!(machine.execution.is_halted());
+    assert_eq!(machine.execution.pc(), 1);
+    assert_eq!(machine.execution.stack(), &[11]);
 }
 
 #[test]

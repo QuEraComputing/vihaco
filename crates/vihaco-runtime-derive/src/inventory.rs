@@ -129,7 +129,7 @@ impl ToTokens for Request {
     }
 }
 
-struct Record {
+pub(crate) struct Record {
     segments: Vec<Segment>,
     dialect: Ident,
     leaf: Ident,
@@ -444,13 +444,17 @@ pub(crate) fn variant_ident<'a>(names: impl IntoIterator<Item = &'a Ident>, span
     format_ident!("V_{name}", span = span)
 }
 
-fn variant(record: &Record) -> Ident {
-    let names = record
-        .segments
-        .iter()
-        .map(|segment| &segment.name)
-        .chain([&record.dialect, &record.leaf]);
-    variant_ident(names, record.leaf.span())
+impl Record {
+    pub(crate) fn names(&self) -> impl Iterator<Item = &Ident> {
+        self.segments
+            .iter()
+            .map(|segment| &segment.name)
+            .chain([&self.dialect, &self.leaf])
+    }
+}
+
+pub(crate) fn variant(record: &Record) -> Ident {
+    variant_ident(record.names(), record.leaf.span())
 }
 
 pub(crate) fn runtime_ident(composite: &Ident) -> Ident {

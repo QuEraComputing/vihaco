@@ -1,0 +1,5 @@
+error: overlapping instruction route bindings
+  --> tests/compile_fail/program_image/overlapping-routes.rs:13:37
+   |
+13 |         execution::program::Halt => halt,
+   |                                     ^^^^

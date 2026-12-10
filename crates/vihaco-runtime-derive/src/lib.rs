@@ -108,6 +108,16 @@ pub fn field(input: TokenStream) -> TokenStream {
 mod inventory;
 
 mod instruction_pat;
+mod instruction_routes;
+
+/// Query or consume the composite inventory for the stdlib mapping macro.
+#[doc(hidden)]
+#[proc_macro]
+pub fn __instruction_routes(input: TokenStream) -> TokenStream {
+    instruction_routes::expand(input.into())
+        .unwrap_or_else(|error| error.into_compile_error())
+        .into()
+}
 
 /// Match a routed composite instruction in pattern position.
 #[proc_macro]
