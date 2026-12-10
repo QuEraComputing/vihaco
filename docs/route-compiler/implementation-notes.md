@@ -69,3 +69,27 @@ explicit consumers where they previously returned payloads to the test.
 
 All 16 route tests passed with the checked-in diagnostic snapshots, and
 all workspace targets passed cargo check.
+
+## PR 1, step 4 — Compose typed fragments
+
+An inline `#[route]` module can share parameterless `#[fragment]` builder
+expressions among its routes. For example, `.then(receive_reply())` inserts
+that fragment's stages at the call site. The integration test composes
+nested fragments, uses the same one in two arms, checks both projected
+control edges, and inspects the source field at both deliveries.
+Compile-fail fixtures cover a private key, a second designated execution,
+and an incompatible second use of a fragment.
+
+The plan left fragment discovery open. Keeping declarations together in an
+inline module gives the macro their syntax in a single invocation and
+allows fragment definitions to appear after their uses. Each use resolves
+its private labels before expanding nested fragments. The surrounding route
+checks the resulting concrete builder, including its final output.
+
+The type-level proof and expansion code carry comments explaining the data
+at each step, including the distinction between the table of all stage keys,
+the prerequisites at a particular payload exit, and the current DFS stack.
+
+The completed PR passed 398 workspace tests, 51 doctests (two ignored),
+Clippy, formatting, and SPDX checks. The runtime and derive crate docs
+built with broken intra-doc links denied.

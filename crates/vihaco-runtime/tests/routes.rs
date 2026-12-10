@@ -541,6 +541,61 @@ fn inline_terminal_fork_runs_without_a_join() -> Result<()> {
 
 type Delivered = ();
 
+#[route]
+mod fragment_routes {
+    use super::*;
+
+    #[fragment]
+    fn issue() {
+        prepare_message_at::<CpuField, NoMessage>().then(execute_instruction_at::<CpuField>())
+    }
+
+    #[fragment]
+    fn receive_reply() {
+        attribute_to::<CpuField>()
+            .stage::<Start>()
+            .then(handle_effect_at::<RelayField>().after::<Start>())
+    }
+
+    #[fragment]
+    fn deliver() {
+        receive_reply().then(handle_effect_at::<SinkField>())
+    }
+
+    #[route]
+    pub(super) fn broadcast() -> impl RouteDeclaration<Issue, Machine, str> {
+        step_graph::<Issue>()
+            .begin(issue())
+            .then(fork_join(duplicate().then(deliver()).then(deliver())))
+            .then(apply_effect_at::<SinkField>())
+    }
+}
+
+#[test]
+fn repeated_fragment_uses_have_private_prerequisites_and_field_origins() -> Result<()> {
+    let topology = fragment_routes::broadcast().registered_topology();
+    assert_eq!(
+        topology.control_edges()?,
+        [
+            ControlEdge {
+                prerequisite: NodeId(3),
+                dependent: NodeId(4)
+            },
+            ControlEdge {
+                prerequisite: NodeId(6),
+                dependent: NodeId(7)
+            },
+        ]
+    );
+    for sink in [5, 8] {
+        assert_eq!(
+            topology.nodes[sink].source_field,
+            Some(type_name::<RelayField>())
+        );
+    }
+    Ok(())
+}
+
 impl HandleEffect<CpuField, SinkField, u32, Cell<Option<u32>>> for Machine {
     type Effect = Delivered;
 

@@ -32,6 +32,14 @@ pub fn observe(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// requires the checked form of the declaration, including for unused routes.
 /// An `after` label can refer to a `stage` written later in the same function.
 ///
+/// To share fragments, apply this attribute to an inline module. Inside the
+/// module, mark each complete declaration with `#[route]` and each reusable
+/// builder expression with `#[fragment]`. A fragment takes no arguments:
+/// `#[fragment] fn receive_reply() { await_work().then(apply_effect_at::<Inbox>()) }`.
+/// Call it wherever a path is accepted, for example `.then(receive_reply())`.
+/// Rust checks the expanded path in the caller's instruction and field context.
+/// Each use has its own stage labels, including uses inside another fragment.
+///
 /// ```ignore
 /// #[route]
 /// fn issue_route() -> impl RouteDeclaration<Issue, Machine, str> {

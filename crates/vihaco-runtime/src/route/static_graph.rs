@@ -2,6 +2,18 @@
 // SPDX-License-Identifier: MIT
 
 //! Type checking for dependencies in a concrete route declaration.
+//!
+//! The builder has already resolved the field and payload types. The remaining
+//! question is whether every stage can run once its payload and prerequisites
+//! arrive. First, `TracePath` projects the resolved path into dependency rows.
+//! Then `KeyUniqueness` and `CheckRows` check those rows against the *whole*
+//! declaration, so a reference can name a stage in a later sibling arm.
+//!
+//! For example, if payload flows from keyed A through an unkeyed wait to
+//! keyed B, B's row depends on A. Giving A an explicit prerequisite on B
+//! closes a cycle. The walk sees A → B → A even though the wait has no key.
+//! All of these lists and walks are types evaluated by rustc during trait
+//! selection. None contributes storage to an instruction invocation.
 
 use std::marker::PhantomData;
 
@@ -38,6 +50,8 @@ mod sealed {
     use super::{End, KeyUniqueness, Trace, TracePath, ValidateUniqueKeys};
     use crate::route::RouteDeclaration;
 
+    // Keeping this bound private makes its blanket implementation the proof
+    // for every public StaticRouteDeclaration. Both lists start empty at entry.
     pub trait Valid<I, M, C: ?Sized> {}
 
     impl<I, M, C: ?Sized, D> Valid<I, M, C> for D
@@ -55,6 +69,8 @@ mod sealed {
     }
 }
 
+// Cons and End encode lists in associated types. A row list is the key
+// lookup table. A list of bare keys describes outstanding prerequisites.
 struct End;
 struct Cons<Head, Tail>(PhantomData<fn() -> (Head, Tail)>);
 
@@ -70,6 +86,7 @@ impl<Head, Rest: Append<Tail>, Tail> Append<Tail> for Cons<Head, Rest> {
     type Result = Cons<Head, Rest::Result>;
 }
 
+/// Prepend this node's explicit `after` keys to its inherited payload dependencies.
 trait WithPrerequisites<Incoming> {
     type Result;
 }
@@ -89,8 +106,12 @@ impl<K, Tail: WithPrerequisites<Incoming>, Incoming> WithPrerequisites<Incoming>
 // that stage. Following the rows therefore detects cycles involving both sorts
 // of edge, including cycles through unkeyed nodes and synthetic joins.
 struct Row<K, Dependencies>(PhantomData<fn() -> (K, Dependencies)>);
+// Rows accumulate across the entire declaration. Prerequisites describe only
+// the payload exiting the current path and become the next path's Incoming.
 struct Trace<Rows, Prerequisites>(PhantomData<fn() -> (Rows, Prerequisites)>);
 
+// An unkeyed node can still request a missing key. Record its requests even
+// at a terminal arm, where no later keyed node would inherit them.
 trait RecordRequests<Rows> {
     type Result;
 }
@@ -119,6 +140,8 @@ where
         Trace<<D as RecordRequests<Rows>>::Result, <D as WithPrerequisites<Incoming>>::Result>;
 }
 
+// Downstream nodes need only K: following K's row recovers everything that
+// blocked this node. This also keeps unkeyed sequences out of the lookup table.
 impl<N, A, E, K, D, Incoming, Rows> TracePath<Incoming, Rows>
     for Node<N, A, E, PreserveOrigin, Stage<Key<K>, D>>
 where
@@ -146,6 +169,8 @@ where
     type Result = <L::Result as FollowWith<R>>::Result;
 }
 
+// Convert the builder's fixed-arity tuples once so the graph walk below
+// handles each supported fork arity with the same recursion.
 trait IntoBranches {
     type List;
 }
@@ -164,6 +189,9 @@ macro_rules! into_branches {
 }
 for_each_branch_tuple!(into_branches);
 
+// Every arm starts at Split. Carrying the preceding arm's Exit into the next
+// arm would invent an ordering between siblings. Only the join inherits all
+// exits; Rows must collect every arm so cross-arm lookups see the whole graph.
 trait TraceBranches<Split, Rows, Joined> {
     type Result;
 }
@@ -211,6 +239,8 @@ where
     type Result = <S::Result as TraceFork<B>>::Result;
 }
 
+// A delivery fork has no join vertex. Keep the rows from traversing its arms,
+// then project its split as the endpoint, matching topology inspection.
 trait ContinueFromSplit<Split> {
     type Result;
 }
@@ -242,6 +272,8 @@ where
 struct Same;
 struct Different;
 
+// Comparing zero and successor shapes gives disjoint trait implementations
+// on stable Rust. Equality of two successors reduces to their predecessors.
 trait Compare<Rhs> {
     type Result;
 }
@@ -265,6 +297,8 @@ impl<L: Compare<R>, R> Compare<KeyNext<R>> for KeyNext<L> {
 struct Missing;
 struct Found<Dependencies>(PhantomData<fn() -> Dependencies>);
 
+// Used for both the full key table and the current DFS stack. Unkeyed rows
+// validate requests but can never be the target of a reference.
 trait Lookup<K> {
     type Result;
 }
@@ -337,6 +371,9 @@ impl<D, Tail> CombineUniqueness<Tail> for Found<D> {
 trait ValidateUniqueKeys<Rows> {}
 impl<Rows: CheckRows<Rows>> ValidateUniqueKeys<Rows> for Unique {}
 
+// Start an independent walk for each row. All stays fixed as the row cursor
+// advances, allowing forward references. Put a keyed root on its own stack
+// so a direct self-dependency takes the same diagnostic path as a longer cycle.
 trait CheckRows<All> {}
 
 impl<All> CheckRows<All> for End {}
@@ -351,6 +388,8 @@ impl<K, D, Tail: CheckRows<All>, All> CheckRows<All> for Cons<Row<Key<K>, D>, Ta
 {
 }
 
+// Stack contains only ancestors of this dependency. Sibling dependencies
+// share the incoming stack, so both may legitimately depend on the same key.
 trait CheckDependencies<All, Stack> {}
 
 impl<All, Stack> CheckDependencies<All, Stack> for End {}
