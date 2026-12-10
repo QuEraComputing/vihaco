@@ -373,7 +373,10 @@ can then execute another instruction at the same tick while the backend
 delivers the scheduled samples.
 
 `ReadSample` and `Recv` use compiled async routes that await typed mailbox
-handles. `ProcessSample` awaits its result, publishes a reply, then
+handles. The requester waits for a queued reply before issuing `Recv`.
+The single receiving stream leaves the reply queued until the route consumes
+it. Issue and the first poll share one task turn. `ReadSample` can suspend
+after issue, retaining the same pinned invocation. `ProcessSample` awaits its result, publishes a reply, then
 awaits a separate completion handle. The example therefore distinguishes
 publication, instruction retirement, and playback completion.
 
@@ -386,7 +389,12 @@ publication, instruction retirement, and playback completion.
 | 30 | The backend finishes playback and returns. |
 
 `fetch_instruction` keeps a borrow into the image together with the original
-and next PC. `Machine::get_route_for` takes that checked fetch and returns
+and next PC. The prototype passes that fetch and the module to its local
+`Machine::get_route_for`. PR 4 moves the module borrow into the fetch and
+generates the single-argument lookup from a standalone mapping.
+[Accepted lookup API](0005-borrow-route-invocations.md#checked-instruction-lookup-and-retirement)
+
+In both designs, lookup returns
 an async callable. The backend passes the machine and a separate backend
 borrow, then pins the resulting future inline. The port emits typed requests
 and holds the current sample. The compiled route uses `handle_effect_at` to

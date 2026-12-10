@@ -52,6 +52,10 @@ shows the implementation.
 
 ## Compiler direction
 
+- Require a release comparison against equivalent handwritten Rust for
+  immediate and suspending routes. Verify behavior, future storage, polls,
+  allocations, and the work visible in optimized dispatch code.
+  [Zero-cost acceptance criteria](README.md#zero-cost-acceptance-criteria)
 - Use one compile-time lowering over the route to derive the backend-facing
   descriptor and the typed route future. Keep occurrence IDs consistent across
   both outputs.
@@ -68,16 +72,21 @@ shows the implementation.
 
 ## Borrowed invocation and component ownership
 
+- Keep the instruction stream driver machine agnostic. Instruction-specific
+  admission belongs with the machine. The backend supplies resource
+  readiness through context, and the driver awaits admission before issue.
 - Keep the machine and the backend disjoint. The port owns local state and
   emits typed requests. Route effect handlers use a backend borrowed for
   the invocation to submit requests and obtain wait handles.
 - Avoid a handwritten continuation enum carrying cloned instructions and
   per-route forwarding `Step`s. Playback's `Machine::get_route_for` produces
   an async callable from a checked borrow of the instruction.
-- Make `Machine::get_route_for` part of the standard composite API so
-  each backend can select a route from a fetched instruction. Adopt the
-  playback signature with a borrowed `AsyncFnOnce` that takes the machine
-  and backend when invoked and resolves to `Result<()>`.
+- Generate `GetRouteFor` from a standalone `instruction_routes!` mapping
+  beside the builders. Declare the context and field-qualified instruction
+  bindings. Carry the originating module in the checked fetch so the driver
+  calls `Machine::get_route_for(fetched)` and lends the backend at issue.
+- Keep fetch and binding in a synchronous helper. Playback measured the
+  same 912-byte stream future as handwritten Rust with this shape.
 - Keep checked fetch and retirement responsible for the PC. A pending or
   faulting route leaves its originating PC visible. A successful route
   advances it.
@@ -130,3 +139,11 @@ shows the implementation.
 - Make schedule choices reproducible. The current simulator can choose
   among eligible actions at the earliest tick. Persistent event identities,
   scripted replay, and exploration remain follow-up work.
+- Treat PR 2 as a route compiler with explicit passes. Measure macro
+  expansion cost, minimize cloning across passes, and verify generated
+  borrows, moves, captures, and waits against optimized handwritten Rust.
+  [Compiler pass contracts](0003-compile-routes-to-concrete-futures.md#pr-2-compiler-passes)
+- Declare program-control families in the composite mapping. Keep PC
+  checks in the shared runner and give backends one callable to issue and
+  poll for ordinary and control instructions.
+  [Checked lookup and retirement](0005-borrow-route-invocations.md#checked-instruction-lookup-and-retirement)

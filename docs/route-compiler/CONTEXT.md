@@ -39,6 +39,11 @@ Typed metadata attached to a stage or payload edge.
 
 ### Execution and simulation
 
+**Program-control instruction**
+
+An instruction authorized to select the next program position or change
+whether the program is runnable.
+
 **Retirement**
 
 Successful completion of an instruction and commitment of its program

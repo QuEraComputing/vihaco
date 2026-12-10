@@ -23,30 +23,128 @@ cloned leaf instructions. The borrowed lookup removed that intermediate
 enum and clone. We also tried generating forwarding `Step` implementations
 from a route attribute and reverted it.
 
-PR 4 will make `Machine::get_route_for` a standard route lookup API for
-composites. Given a fetched instruction, it selects the authored route
-through generated dispatch. This lets a backend select work before starting
-it. The backend supplies context at execution and owns polling. The route
-future resolves to `Result<()>`. PR 4 adopts the playback signature for
-the generated associated function:
+## Checked instruction lookup and retirement
+
+PR 4 adds this trait alongside the checked fetch in `vihaco-stdlib`.
+A driver using the standard image types can require `M: GetRouteFor<Backend>`.
 
 ```rust
-fn get_route_for<'a>(
-    fetched: FetchedInstruction<'a, Instruction>,
-    program: &'a Program,
-) -> impl AsyncFnOnce(&mut Self, &Backend) -> Result<()> + 'a
+pub trait GetRouteFor<Context: ?Sized, V = Value, Ty = Type, Info = NoInfo>:
+    HasInstructionSet
+{
+    fn get_route_for<'a>(
+        fetched: FetchedInstruction<'a, Self::Runtime, V, Ty, Info>,
+    ) -> impl AsyncFnOnce(&mut Self, &Context) -> eyre::Result<()> + 'a;
+}
 ```
 
-The returned callable borrows the fetched instruction and program for
-`'a`. The backend can hold it while waiting for eligibility. Invoking
-it once supplies the machine and backend borrows for execution.
+`fetch_instruction(&image.module, machine, instruction_override)` supplies
+the module once. The fetch borrows the selected instruction and its
+originating `LocalModule` and records the originating and sequential PCs.
+This keeps a branch's bounds check and a call's function-table lookup tied
+to the image used for fetch. A debugger override replaces only the selected
+instruction. The module and checked PCs still come from the original fetch.
+The defaults mirror `Image`. Custom value, type, and metadata types flow
+from the fetch because the machine's runtime instruction type alone does
+not determine them.
 
-The instruction runner owns PC semantics. When a port route parks, the
-originating PC stays visible. Success installs the saved next PC, and a
-fault leaves the originating instruction available for diagnosis. Program
-branches and halts keep the checked synchronous dispatch rules. Canceling
-a route drops its future and its local subscriptions. Effects already
-accepted by a backend can have a lifetime of their own.
+### How the composite identifies control instructions
+
+Machine authors declare the mapping alongside their route builders in
+`routes.rs`. PR 4 implements the standalone function-like proc macro:
+
+```rust
+instruction_routes! {
+    for Machine {
+        context = Backend;
+
+        port::playback::Play          => play,
+        port::playback::Mark          => mark,
+        port::playback::ReadSample    => read_sample,
+        port::playback::ProcessSample => process_sample,
+        port::playback::Recv          => recv,
+
+        control execution::* => control_route,
+    }
+}
+```
+
+The declaration generates the trait implementation. Keeping the mapping
+outside the machine struct lets its definition describe device composition.
+Field-qualified leaves distinguish two instances of the same component.
+The macro uses inventory supplied by `#[composite]` to check exactly one
+binding per leaf and emit an exhaustive match. The machine author can also
+implement the trait directly. The context type identifies the service the
+driver lends at issue. Fetch supplies the module, so the mapping needs
+only the machine, context, and bindings.
+
+The explicit `control` family binding grants the selected operation
+authority to change program flow. An ordinary route that completes on its
+first poll still uses sequential retirement. The generated match binds
+each leaf directly to its runner without per-leaf forwarding `Step`s.
+
+### Why the checked runner has two entry points
+
+Suppose the fetched PC is 10 and its sequential successor is 11. A parked
+`ProcessSample` must keep PC 10 visible until retirement. A branch to 40
+must leave PC 40 visible to the next fetch. Unconditionally installing 11
+at issue would advance the parked instruction early. Installing 11 at every
+retirement would overwrite the branch target.
+
+| Generated arm | At instruction entry | On completion |
+|---|---|---|
+| Ordinary route calls `fetched.run_route(machine, bound_route).await` | Validate that the machine is runnable at the fetched PC. Keep that PC visible across waits. | On success check that the instruction preserved the PC and runnable state, then install the sequential PC. On error restore the originating PC and propagate the error. |
+| Control instruction calls `fetched.run_control(machine, execute)` | Perform the same entry check, then install the sequential PC before calling the selected synchronous control operation. | Preserve the resulting PC on runnable success, including a branch target. Restore the originating PC on halt or error, preserving halt status or propagating the error. |
+
+PR 4 extracts `run_control` from today's checked dispatch. It passes the machine
+and originating module to the selected synchronous callback
+(`FnOnce(&mut M, &LocalModule<I, V, Ty, Info>) -> eyre::Result<()>`). Existing `FetchedInstruction::dispatch`
+delegates to it. The ordinary runner checks preservation when its future
+returns. The route is responsible for preserving control state throughout
+suspension. Dropping a pending invocation cancels it before retirement.
+Device work already accepted by the backend can have its own lifetime.
+
+### How the backend issues and polls one instruction
+
+Once its scheduling policy admits the fetched instruction, the driver can
+issue either kind with the same Rust code. This excerpt runs inside an
+async stream task with a started machine and its borrowed program.
+
+```rust
+let fetched = fetch_instruction(&image.module, machine, None)?;
+let run = Machine::get_route_for(fetched);
+// The driver may wait for eligibility here, before borrowing the machine.
+let mut invocation = std::pin::pin!(run(machine, backend));
+std::future::poll_fn(|cx| invocation.as_mut().poll(cx)).await?;
+```
+
+The first poll performs the checked entry at issue time. On
+`Poll::Pending`, the stream retains the same pinned invocation and polls
+it again with the task's waker when scheduled. On `Ready(Ok(()))`, the
+runner has applied the PC rule and the driver can record retirement,
+check for halt, and fetch again. On `Ready(Err(error))`, the driver reports
+the fault at the originating PC. A driver that needs no per-poll tracing
+can use `run(machine, backend).await?`. Playback's `issue` helper wraps
+the explicit poll to record issued, deferred, and retired events.
+
+### Why the driver prepares the invocation synchronously
+
+The shared driver fetches, inspects the instruction for admission, and
+constructs the callable in a short synchronous helper. It returns the
+admission requirement and callable to the stream before the first await.
+This lets the fetch temporary expire before the stream suspends. The
+backend still decides when an eligible instruction receives its first poll.
+
+In the playback release benchmark (rustc 1.99.0, `aarch64-apple-darwin`),
+carrying the module grew the fetch from 16 to 24 bytes. Keeping fetch
+inline grew the stream future from 928 to 936 bytes. With the helper,
+both module-passing designs measured 912 bytes for generated and
+handwritten streams. The generated and handwritten module-carrying
+variants each used a 24-byte callable and a 328-byte invocation future.
+The whole-replay timing comparison did not resolve a penalty from moving
+the module into the fetch. The benchmark exercised the generated match
+for playback's standard module types. PR 4 must reproduce the comparison
+through the public macro and exercise type inference on a custom module.
 
 The port owns machine state and emits typed requests. Effect handlers
 use the borrowed backend to convert requests into device operations
