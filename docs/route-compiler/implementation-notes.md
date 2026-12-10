@@ -293,3 +293,15 @@ different field paths and a module with custom values, types and metadata.
 A second test drives call and return through the control mapping and checks
 the PC sequence 0, 2, 3, 1 and final stack. Compile-fail fixtures cover
 missing and overlapping bindings.
+
+## PR 4, step 3 — Retire interpreted execution
+
+The synchronous CPU and waveform examples now bind compiled futures. Their
+Step implementations poll once because the routes use synchronous hooks and
+the immediate policy. A pending result is an error in these examples. The
+loaded job example already drives suspending compiled routes under its scheduler.
+
+The borrowed-instruction, terminal-fork and pending-handoff tests now exercise
+compiled callables. The inline interpreter, its public execution trait and
+the fixture for its executor-specific prerequisite restriction were removed.
+The static topology and builder validation interfaces remain available.

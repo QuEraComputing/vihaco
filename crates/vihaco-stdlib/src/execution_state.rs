@@ -110,6 +110,28 @@
 use crate::program::program;
 use vihaco_abi::{frame::Frame, word::Word};
 use vihaco_module::module::LocalModule;
+use vihaco_runtime::{
+    Execute, Field, ReusableMessageRecipe,
+    route::{execute_instruction_at, prepare_message_at, route, step_graph},
+};
+
+/// Prepare and execute a standard program instruction at the composite's
+/// execution-state field. The checked control runner supplies the originating
+/// module as context and installs the sequential PC before this body runs.
+#[route(compile)]
+pub fn control_route<M, F, I, C, S>() -> impl RouteDeclaration<I, M, C>
+where
+    M: Field<F, Child = ExecutionState<S>>,
+    ExecutionState<S>: Execute<I, Effect = (), Error = eyre::Report>,
+    <ExecutionState<S> as Execute<I>>::Message: ReusableMessageRecipe<M, F, I, C>,
+{
+    step_graph::<I>()
+        .begin(prepare_message_at::<
+            F,
+            <ExecutionState<S> as Execute<I>>::Message,
+        >())
+        .then(execute_instruction_at::<F>())
+}
 
 mod execution;
 mod messages;

@@ -6,6 +6,8 @@
 //! cargo run -p vihaco-stdlib --example static_graph_routes
 
 use std::{any::type_name, convert::Infallible};
+#[path = "support/synchronous.rs"]
+mod synchronous;
 
 use vihaco_abi::{Type, Value};
 use vihaco_module::module::{FunctionInfo, LocalModule, Signature};
@@ -15,8 +17,8 @@ use vihaco_runtime::{
     eyre::{Result, ensure},
     field,
     route::{
-        Annotation, InlinePath, RouteDeclaration, apply_effect_at, duplicate, edge,
-        execute_instruction_at, fork_join, prepare_message_at, step_graph,
+        Annotation, CompiledRouteDeclaration, RouteDeclaration, apply_effect_at, duplicate, edge,
+        execute_instruction_at, fork_join, prepare_message_at, route, step_graph,
     },
 };
 use vihaco_stdlib::{ExecutionState, Image, Loadable, program::program};
@@ -135,12 +137,8 @@ type DacField = field!(Machine::dac);
 type MonitorField = field!(Machine::monitor);
 type DeliveryField = field!(Machine::deliveries);
 
-fn waveform_route() -> impl RouteDeclaration<
-    ops::Fire,
-    Machine,
-    Program,
-    Path: InlinePath<Machine, ops::Fire, Program, Output = ()>,
-> {
+#[route(compile)]
+fn waveform_route() -> impl RouteDeclaration<ops::Fire, Machine, Program> {
     step_graph::<ops::Fire>()
         .begin(prepare_message_at::<SourceField, NoMessage>())
         .then(execute_instruction_at::<SourceField>().named("fire"))
@@ -161,12 +159,10 @@ fn waveform_route() -> impl RouteDeclaration<
 }
 
 impl Step<SourceField, ops::Fire, Program> for Machine {
-    // Inline the waveform route into the checked dispatch loop.
+    // Every waveform hook completes during the first poll.
     #[inline]
     fn step(&mut self, instruction: &ops::Fire, program: &Program) -> Result<()> {
-        waveform_route()
-            .finish()
-            .run_inline(self, instruction, program)
+        synchronous::complete(waveform_route().bind(instruction, program, &())(self))
     }
 }
 
@@ -177,14 +173,8 @@ where
         ReusableMessageRecipe<Machine, ExecutionField, I, Program>,
 {
     fn step(&mut self, instruction: &I, program: &Program) -> Result<()> {
-        step_graph::<I>()
-            .begin(prepare_message_at::<
-                ExecutionField,
-                <ExecutionState as Execute<I>>::Message,
-            >())
-            .then(execute_instruction_at::<ExecutionField>())
-            .finish::<Self, Program>()
-            .run_inline(self, instruction, program)
+        let route = vihaco_stdlib::execution_state::control_route::<_, ExecutionField, _, _, _>();
+        synchronous::complete(route.bind(instruction, program, &())(self))
     }
 }
 

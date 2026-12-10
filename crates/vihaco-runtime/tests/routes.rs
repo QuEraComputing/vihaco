@@ -478,8 +478,31 @@ impl HandleEffect<CpuField, RelayField, BorrowedEffect, str> for Machine {
     }
 }
 
+fn complete(future: impl Future<Output = Result<()>>) -> Result<()> {
+    use std::{
+        pin::pin,
+        task::{Context, Poll, Waker},
+    };
+    match pin!(future)
+        .as_mut()
+        .poll(&mut Context::from_waker(Waker::noop()))
+    {
+        Poll::Ready(result) => result,
+        Poll::Pending => panic!("test route's synchronous hooks suspended"),
+    }
+}
+
+#[route(compile)]
+fn borrowed() -> impl RouteDeclaration<BorrowedInstruction, Machine, str> {
+    step_graph::<BorrowedInstruction>()
+        .begin(build_message_at::<CpuField, InstructionMessage>())
+        .then(execute_instruction_at::<CpuField>())
+        .then(handle_effect_at::<RelayField>())
+        .then(apply_effect_at::<SinkField>())
+}
+
 #[test]
-fn inline_route_passes_the_original_instruction_and_context_to_hooks() -> Result<()> {
+fn compiled_route_passes_the_original_instruction_and_context_to_hooks() -> Result<()> {
     let mut machine = Machine {
         cpu: support::Cpu,
         relay: support::Relay,
@@ -487,15 +510,7 @@ fn inline_route_passes_the_original_instruction_and_context_to_hooks() -> Result
     };
     let instruction = BorrowedInstruction(7);
     let context = String::from("borrowed context");
-    let route = step_graph::<BorrowedInstruction>()
-        .begin(build_message_at::<CpuField, InstructionMessage>())
-        .then(execute_instruction_at::<CpuField>())
-        .then(handle_effect_at::<RelayField>())
-        .then(apply_effect_at::<SinkField>())
-        .finish::<Machine, str>();
-
-    route.run_inline(&mut machine, &instruction, &context)?;
-    Ok(())
+    complete(borrowed().bind(&instruction, &context, &())(&mut machine))
 }
 
 impl HandleEffect<RelayField, SinkField, u16, Cell<u8>> for Machine {
@@ -516,14 +531,9 @@ impl HandleEffect<RelayField, SinkField, u8, Cell<u8>> for Machine {
     }
 }
 
-#[test]
-fn inline_terminal_fork_runs_without_a_join() -> Result<()> {
-    let mut machine = Machine {
-        cpu: support::Cpu,
-        relay: support::Relay,
-        sink: support::Sink,
-    };
-    let route = step_graph::<Issue>()
+#[route(compile)]
+fn terminal_fork() -> impl RouteDeclaration<Issue, Machine, Cell<u8>> {
+    step_graph::<Issue>()
         .begin(prepare_message_at::<CpuField, NoMessage>())
         .then(execute_instruction_at::<CpuField>())
         .then(
@@ -531,10 +541,17 @@ fn inline_terminal_fork_runs_without_a_join() -> Result<()> {
                 .then(handle_effect_at::<SinkField>())
                 .then(handle_effect_at::<SinkField>()),
         )
-        .finish::<Machine, Cell<u8>>();
+}
 
+#[test]
+fn compiled_terminal_fork_runs_without_a_join() -> Result<()> {
+    let mut machine = Machine {
+        cpu: support::Cpu,
+        relay: support::Relay,
+        sink: support::Sink,
+    };
     let deliveries = Cell::new(0);
-    route.run_inline(&mut machine, &Issue, &deliveries)?;
+    complete(terminal_fork().bind(&Issue, &deliveries, &())(&mut machine))?;
     assert_eq!(deliveries.get(), 2);
     Ok(())
 }
@@ -613,12 +630,14 @@ fn an_instruction_can_retire_after_handoff_to_pending_work() -> Result<()> {
         sink: support::Sink,
     };
     let inbox = Cell::new(None);
-    step_graph::<Issue>()
-        .begin(prepare_message_at::<CpuField, NoMessage>())
-        .then(execute_instruction_at::<CpuField>())
-        .then(handle_effect_at::<SinkField>())
-        .finish::<Machine, Cell<Option<u32>>>()
-        .run_inline(&mut machine, &Issue, &inbox)?;
+    #[route(compile)]
+    fn handoff() -> impl RouteDeclaration<Issue, Machine, Cell<Option<u32>>> {
+        step_graph::<Issue>()
+            .begin(prepare_message_at::<CpuField, NoMessage>())
+            .then(execute_instruction_at::<CpuField>())
+            .then(handle_effect_at::<SinkField>())
+    }
+    complete(handoff().bind(&Issue, &inbox, &())(&mut machine))?;
     assert_eq!(inbox.take(), Some(0));
     Ok(())
 }
