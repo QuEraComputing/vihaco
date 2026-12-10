@@ -497,8 +497,8 @@
 <a href=#497 id=497 data-nosnippet>497</a>/// Returning this trait hides the concrete path and lets a caller inspect or finish
 <a href=#498 id=498 data-nosnippet>498</a>/// the same declaration.
 <a href=#499 id=499 data-nosnippet>499</a></span><span class="kw">pub trait </span>RouteDeclaration&lt;I, M, C: <span class="question-mark">?</span>Sized&gt; {
-<a href=#500 id=500 data-nosnippet>500</a>    <span class="doccomment">/// Resolved route path.
-<a href=#501 id=501 data-nosnippet>501</a>    </span><span class="kw">type </span>Path: Describe;
+<a href=#500 id=500 data-nosnippet>500</a>    <span class="doccomment">/// Resolved route path, including delivery of every terminal effect.
+<a href=#501 id=501 data-nosnippet>501</a>    </span><span class="kw">type </span>Path: Describe + Payload&lt;M, I, C, Entry, Output = ()&gt;;
 <a href=#502 id=502 data-nosnippet>502</a>
 <a href=#503 id=503 data-nosnippet>503</a>    <span class="doccomment">/// Finishes the declaration as a zero-sized route.
 <a href=#504 id=504 data-nosnippet>504</a>    ///
@@ -513,7 +513,7 @@
 <a href=#513 id=513 data-nosnippet>513</a><span class="kw">impl</span>&lt;I, P, Names, M, C: <span class="question-mark">?</span>Sized&gt; RouteDeclaration&lt;I, M, C&gt; <span class="kw">for </span>StepBuilder&lt;I, P, Names&gt;
 <a href=#514 id=514 data-nosnippet>514</a><span class="kw">where
 <a href=#515 id=515 data-nosnippet>515</a>    </span>P: InstructionCount&lt;Count = OneInstruction&gt; + ResolveOrigins&lt;NoOrigin&gt;,
-<a href=#516 id=516 data-nosnippet>516</a>    P::Path: Payload&lt;M, I, C, Entry&gt; + Describe,
+<a href=#516 id=516 data-nosnippet>516</a>    P::Path: Payload&lt;M, I, C, Entry, Output = ()&gt; + Describe,
 <a href=#517 id=517 data-nosnippet>517</a>    Names: CollectNames,
 <a href=#518 id=518 data-nosnippet>518</a>{
 <a href=#519 id=519 data-nosnippet>519</a>    <span class="kw">type </span>Path = P::Path;

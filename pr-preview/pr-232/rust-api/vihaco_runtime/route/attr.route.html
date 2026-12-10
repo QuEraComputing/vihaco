@@ -10,4 +10,5 @@ An <code>after</code> label can refer to a <code>stage</code> written later in t
     step_graph::&lt;Issue&gt;()
         .begin(prepare_message_at::&lt;CpuField, NoMessage&gt;().stage::&lt;Prepared&gt;())
         .then(execute_instruction_at::&lt;CpuField&gt;().after::&lt;Prepared&gt;())
+        .then(apply_effect_at::&lt;SinkField&gt;())
 }</code></pre></div></div></details></section></div></main></body></html>
