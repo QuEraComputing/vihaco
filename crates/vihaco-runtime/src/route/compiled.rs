@@ -73,6 +73,18 @@ pub struct CompiledTopology {
 /// owns that wait across polls while the backend can reuse the policy.
 #[allow(async_fn_in_trait)]
 pub trait RoutePolicy {
+    /// Select a callable at binding time, before creating the future. The
+    /// default uses all hooks. The unit implementation returns the plain
+    /// body so even unoptimized coroutine layout excludes annotation waits.
+    #[doc(hidden)]
+    #[inline]
+    fn select<M>(
+        _: impl AsyncFnOnce(&mut M) -> Result<()>,
+        hooks: impl AsyncFnOnce(&mut M) -> Result<()>,
+    ) -> impl AsyncFnOnce(&mut M) -> Result<()> {
+        hooks
+    }
+
     /// Complete when the annotated operation may start.
     async fn admit<A: Annotation>(&self) {}
 
@@ -81,7 +93,15 @@ pub trait RoutePolicy {
 }
 
 /// With the immediate policy every hook completes in its first poll.
-impl RoutePolicy for () {}
+impl RoutePolicy for () {
+    #[inline]
+    fn select<M>(
+        plain: impl AsyncFnOnce(&mut M) -> Result<()>,
+        _: impl AsyncFnOnce(&mut M) -> Result<()>,
+    ) -> impl AsyncFnOnce(&mut M) -> Result<()> {
+        plain
+    }
+}
 
 /// Poll a payload transfer and its sibling prerequisite in the same task.
 /// Either may wake the invocation. Keep a completed arm's result while the

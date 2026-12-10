@@ -106,6 +106,12 @@ type StateField = field!(Machine::state);
 type DeviceField = field!(Machine::device);
 type InboxField = field!(Machine::inbox);
 
+struct Handoff;
+impl Annotation for Handoff {
+    type Value = ();
+    const VALUE: &'static () = &();
+}
+
 #[route(compile)]
 #[vihaco(crate = ::vihaco_runtime)]
 fn send() -> impl RouteDeclaration<ops::Send, Machine, Program> {
@@ -113,7 +119,10 @@ fn send() -> impl RouteDeclaration<ops::Send, Machine, Program> {
         .begin(prepare_message_at::<DeviceField, NoMessage>())
         .then(execute_instruction_at::<DeviceField>())
         .then(await_work())
-        .then(apply_effect_at::<InboxField>())
+        .then_via(
+            edge().annotate::<Handoff>(),
+            apply_effect_at::<InboxField>().annotate::<Handoff>(),
+        )
 }
 
 static POLLS: AtomicUsize = AtomicUsize::new(0);

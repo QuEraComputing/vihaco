@@ -232,3 +232,26 @@ policy calls, ownership of the pending payload, and device outcomes.
 Concurrent annotated delivery currently supports a direct sibling
 prerequisite. A longer prerequisite chain gets a source-spanned compile
 error, since serializing those waits could change backend behavior.
+
+## PR 3, step 3 — Run the loaded job under both policies
+
+The job example loads one SST image and runs the same routes under immediate
+and timed backends. It reuses the prototype's program, device, timer and
+scheduler. The recorder consumes the joined receipts, stores the record, and
+returns unit. Both runs produce records (1, 42) and (2, 28), retire two
+publications and halt at PC 5. The immediate backend finishes at tick 0 and
+the delayed backend at tick 30. Tests also exercise an earlier transfer, a
+validation fault, timer cancellation and inspection of the transfer tag.
+
+The checked runner gained a context-taking entry point so the machine's
+existing Step can receive the backend and originating module. The job policy
+compares monomorphized annotation type IDs and needs no string keys.
+
+An annotated release fixture initially retained a policy reference, growing
+the future from 64 to 72 bytes. Returning a zero-sized policy binding
+recovered the layout but left four extra machine instructions. The final
+binder selects the immediate or annotated callable through the policy type
+before constructing the future. Stateful policies default to all typed waits.
+The unit policy selects the plain body. Routes without tags emit one body.
+The annotated paired build again has a 64-byte future, identical issue and
+dispatch assembly (264 and 2,656 bytes), and identical allocations and polls.

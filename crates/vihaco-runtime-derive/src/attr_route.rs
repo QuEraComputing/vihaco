@@ -141,11 +141,24 @@ fn expand_function(
         let parsed = route_syntax::declaration(&route.block, fragments)?;
         let resolved = crate::route_graph::resolve(&parsed, fragments, &root)?;
         let flow = crate::route_flow::lower(&resolved.graph)?.optimize(&resolved.graph);
-        let body = flow.body(&root, &resolved.graph)?;
+        let body = flow.body(&root, &resolved.graph, true)?;
         let types = signature(&route.sig.output)?;
         let topology = crate::route_emit::descriptor(&root, &resolved.graph)?;
+        let annotated = resolved
+            .graph
+            .nodes
+            .iter()
+            .any(|n| !n.site.annotations.is_empty())
+            || resolved
+                .graph
+                .edges
+                .iter()
+                .any(|e| !e.site.annotations.is_empty());
+        let plain = annotated
+            .then(|| flow.body(&root, &resolved.graph, false))
+            .transpose()?;
         let (marker, value) =
-            crate::route_emit::marker(&root, &route.sig.generics, types, topology, body);
+            crate::route_emit::marker(&root, &route.sig.generics, types, topology, body, plain);
         let witness = resolved.witness;
         let aliases = resolved.aliases;
         *route.block = parse_quote!({

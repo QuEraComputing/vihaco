@@ -81,6 +81,7 @@ pub(super) fn marker(
     types: (&Type, &Type, &Type),
     topology: TokenStream,
     body: TokenStream,
+    plain: Option<TokenStream>,
 ) -> (TokenStream, TokenStream) {
     let (instruction, machine, context) = types;
     let (implementation, params, bounds) = generics.split_for_impl();
@@ -97,6 +98,13 @@ pub(super) fn marker(
         }
         GenericParam::Const(_) => None,
     });
+    let callable = quote!(async move |machine: &mut #machine| #body);
+    let callable = match plain {
+        Some(plain) => {
+            quote!(__VihacoPolicy::select(async move |machine: &mut #machine| #plain, #callable))
+        }
+        None => callable,
+    };
     let declaration = quote! {
         struct __VihacoBody #implementation (::core::marker::PhantomData<fn() -> (#(#markers,)*)>) #bounds;
         impl #implementation #api::RouteBody<#instruction,#machine,#context> for __VihacoBody #params #bounds {
@@ -105,7 +113,7 @@ pub(super) fn marker(
             fn bind<'__vihaco_bind, __VihacoPolicy: #api::RoutePolicy>(instruction: &'__vihaco_bind #instruction, context: &'__vihaco_bind #context, _policy: &'__vihaco_bind __VihacoPolicy)
                 -> impl ::core::ops::AsyncFnOnce(&mut #machine) -> #root::runtime::eyre::Result<()>
             {
-                async move |machine: &mut #machine| #body
+                #callable
             }
         }
     };

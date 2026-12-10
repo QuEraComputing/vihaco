@@ -182,13 +182,13 @@ impl Program<'_> {
         Self { steps }
     }
 
-    pub fn body(&self, root: &Path, graph: &Graph<'_>) -> Result<TokenStream> {
+    pub fn body(&self, root: &Path, graph: &Graph<'_>, hooks: bool) -> Result<TokenStream> {
         let rt = quote!(#root::runtime);
         let mut code = Vec::new();
         let mut transfers = vec![&[][..]; graph.nodes.len()];
         let mut prerequisites = vec![Vec::new(); graph.nodes.len()];
         for e in &graph.edges {
-            if !e.site.annotations.is_empty() {
+            if hooks && !e.site.annotations.is_empty() {
                 transfers[e.to] = &e.site.annotations;
             }
         }
@@ -245,7 +245,11 @@ impl Program<'_> {
                 };
                 arg = quote!(#received);
             }
-            let admission = &graph.nodes[step.id].site.annotations;
+            let admission = if hooks {
+                graph.nodes[step.id].site.annotations.as_slice()
+            } else {
+                &[]
+            };
             let child = |field: &Type| quote!(<_ as #rt::Field<#field>>::get_mut(machine));
             let hook = |sync, asynchronous, flag| if flag { asynchronous } else { sync };
             let wait = |flag: bool| flag.then(|| quote!(.await));
