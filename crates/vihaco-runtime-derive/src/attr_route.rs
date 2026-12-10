@@ -135,20 +135,23 @@ fn expand_function(
 ) -> Result<()> {
     let root = resolve_root(&route.attrs)?;
     strip_vihaco_attrs(&mut route.attrs);
-    require_static_declaration(&mut route.sig.output, &root)?;
+    require_static_declaration(&mut route.sig.output, &root, compile)?;
 
     if compile {
         let parsed = route_syntax::declaration(&route.block, fragments)?;
         let resolved = crate::route_graph::resolve(&parsed, fragments, &root)?;
         let flow = crate::route_flow::lower(&resolved.graph)?.optimize(&resolved.graph);
         let body = flow.body(&root);
-        let (instruction, machine, context) = signature(&route.sig.output)?;
+        let types = signature(&route.sig.output)?;
+        let topology = crate::route_emit::descriptor(&root, &resolved.graph)?;
+        let (marker, value) =
+            crate::route_emit::marker(&root, &route.sig.generics, types, topology, body);
         let witness = resolved.witness;
         let aliases = resolved.aliases;
         *route.block = parse_quote!({
             #(#aliases)*
-            let _ = async |machine: &mut #machine, instruction: &#instruction, context: &#context| #body;
-            #witness
+            #marker
+            #root::runtime::route::Compiled::new(#witness, #value)
         });
         return Ok(());
     }
@@ -182,7 +185,7 @@ fn signature(output: &ReturnType) -> Result<(&Type, &Type, &Type)> {
         for bound in &opaque.bounds {
             if let TypeParamBound::Trait(tr) = bound
                 && let Some(segment) = tr.path.segments.last()
-                && segment.ident == "StaticRouteDeclaration"
+                && segment.ident == "CompiledRouteDeclaration"
                 && let syn::PathArguments::AngleBracketed(params) = &segment.arguments
             {
                 let mut params = params.args.iter();
@@ -270,7 +273,7 @@ impl VisitMut for FragmentUses<'_> {
     }
 }
 
-fn require_static_declaration(output: &mut ReturnType, root: &Path) -> Result<()> {
+fn require_static_declaration(output: &mut ReturnType, root: &Path, compile: bool) -> Result<()> {
     // Keep the author's machine, instruction, context and extra bounds. By
     // strengthening the opaque return type, even an unused function must
     // prove its returned builder valid during ordinary type checking.
@@ -286,7 +289,11 @@ fn require_static_declaration(output: &mut ReturnType, root: &Path) -> Result<()
             };
             if name.ident == "RouteDeclaration" || name.ident == "StaticRouteDeclaration" {
                 let arguments = &name.arguments;
-                bound.path = parse_quote!(#root::runtime::route::StaticRouteDeclaration #arguments);
+                bound.path = if compile {
+                    parse_quote!(#root::runtime::route::CompiledRouteDeclaration #arguments)
+                } else {
+                    parse_quote!(#root::runtime::route::StaticRouteDeclaration #arguments)
+                };
                 return Ok(());
             }
         }

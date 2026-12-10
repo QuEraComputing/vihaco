@@ -147,3 +147,19 @@ Only the explicit duplicate operation emits a payload clone.
 
 Compiler tests cover the eligible case and four observable boundaries. The
 logical graph retains four nodes in all five cases. Route tests still pass.
+
+## PR 2, step 5 — Emit the descriptor and bound callable
+
+`#[route(compile)]` now returns a declaration with `compiled_topology()`
+and `bind(instruction, context, policy)`. The descriptor holds logical
+nodes, payload edges with fork tuple indices, success edges and typed site
+metadata. Binding returns an async closure that borrows the machine when
+called. It can outlive a temporary declaration. The unit policy occupies the
+policy argument until PR 3 introduces typed hooks.
+
+Four integration tests drive the public callable directly. They verify
+first-poll completion, prerequisite failure before publication, exactly one
+explicit payload clone, producer failure before a wait, resume after a
+pending poll, cancellation and destruction order, and two fragment uses
+with independently owned non-Clone handles. The descriptor retains the
+separate handle producer and wait after fusion. Workspace Clippy passed.

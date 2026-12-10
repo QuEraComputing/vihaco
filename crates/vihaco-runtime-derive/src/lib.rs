@@ -3,6 +3,7 @@
 
 mod attr_observe;
 mod attr_route;
+mod route_emit;
 mod route_flow;
 mod route_graph;
 mod route_syntax;
