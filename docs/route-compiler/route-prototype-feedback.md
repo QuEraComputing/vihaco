@@ -8,7 +8,8 @@ shows the implementation.
 ## Route and dependency contract
 
 - Build the prototype on Vihaco's Part 4 route API. Use `#[static_route]` and
-  `step_graph` for the example.
+  `step_graph` for the example. Use the shorter public name `#[route]`
+  in the implementation stack, including `#[route(compile)]`.
 - Resolve route dependencies at compile time. Give the backend the compiled
   route and its resolved internal dependencies so it can schedule work
   without resolving the graph during execution.
@@ -73,6 +74,10 @@ shows the implementation.
 - Avoid a handwritten continuation enum carrying cloned instructions and
   per-route forwarding `Step`s. Playback's `Machine::get_route_for` produces
   an async callable from a checked borrow of the instruction.
+- Make `Machine::get_route_for` part of the standard composite API so
+  each backend can select a route from a fetched instruction. Adopt the
+  playback signature with a borrowed `AsyncFnOnce` that takes the machine
+  and backend when invoked and resolves to `Result<()>`.
 - Keep checked fetch and retirement responsible for the PC. A pending or
   faulting route leaves its originating PC visible. A successful route
   advances it.
@@ -99,6 +104,10 @@ shows the implementation.
   model or adapter. [Stepwise simulation decision](0006-stepwise-simulation.md)
 
 ## Instruction completion
+
+- Support reusable route fragments in the native builder syntax. A
+  fragment can contain immediate operations and waits. Its caller can
+  consume a typed intermediate result.
 
 - Require `Output = ()` for every complete instruction route. The future
   completes with `Result<()>` after the route has delivered all effects.

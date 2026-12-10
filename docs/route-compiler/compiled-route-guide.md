@@ -3,6 +3,10 @@
 See the [prototype decisions](README.md) for the branch
 history and the alternatives behind the current design.
 
+The implementation plan names the attribute `#[route]`, with
+`#[route(compile)]` for executable lowering. The examples in this guide
+use the prototype's spelling, `#[static_route]`.
+
 A route describes what happens inside **one instruction invocation**. The
 machine author writes a native Rust builder expression that connects message
 preparation, instruction execution, and any subsequent waits or effect

@@ -5,7 +5,7 @@ status: accepted
 # Lower executable routes to concrete Rust futures
 
 Machine authors write the existing builder syntax. For
-`#[static_route(compile)]`, the compiler reads the visible builder and
+`#[route(compile)]`, the compiler reads the visible builder and
 emits both a static topology descriptor and a typed executable body.
 This gives backends inspectable dependencies and lets Rust store live
 invocation state in an ordinary future. The route declares computation
@@ -31,7 +31,7 @@ now has one compiled execution contract, `Route::run_future`. A route with
 immediate operations and immediate policy waits can complete on its first
 poll. A synchronous driver can poll once when that is the contract it wants.
 
-Bare `#[static_route]` remains useful for static validation and inspection.
+Bare `#[route]` requests static validation and inspection.
 Executable lowering currently supports visible builder chains, ordinary
 joined and terminal forks, and the demonstrated two-arm dependency.
 The compiler does not yet lower arbitrary opaque builders or all shapes

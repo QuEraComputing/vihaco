@@ -20,6 +20,11 @@ One execution of a route for a specific instruction from a program image.
 
 An operation at a specific occurrence in a route.
 
+**Route fragment**
+
+A named, reusable part of a route with typed input and output. Each use
+contributes its constituent stages and edges to the enclosing route.
+
 **Payload edge**
 
 A handoff of a value from one operation to another.

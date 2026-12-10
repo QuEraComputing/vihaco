@@ -21,9 +21,25 @@ and message context.
 The earlier playback handoff returned a `Continuation` enum carrying
 cloned leaf instructions. The borrowed lookup removed that intermediate
 enum and clone. We also tried generating forwarding `Step` implementations
-from a route attribute and reverted it. The current playback selection is
-an example adapter, with a generated future-returning dispatch API still
-open.
+from a route attribute and reverted it.
+
+PR 4 will make `Machine::get_route_for` a standard route lookup API for
+composites. Given a fetched instruction, it selects the authored route
+through generated dispatch. This lets a backend select work before starting
+it. The backend supplies context at execution and owns polling. The route
+future resolves to `Result<()>`. PR 4 adopts the playback signature for
+the generated associated function:
+
+```rust
+fn get_route_for<'a>(
+    fetched: FetchedInstruction<'a, Instruction>,
+    program: &'a Program,
+) -> impl AsyncFnOnce(&mut Self, &Backend) -> Result<()> + 'a
+```
+
+The returned callable borrows the fetched instruction and program for
+`'a`. The backend can hold it while waiting for eligibility. Invoking
+it once supplies the machine and backend borrows for execution.
 
 The instruction runner owns PC semantics. When a port route parks, the
 originating PC stays visible. Success installs the saved next PC, and a

@@ -2,7 +2,7 @@
 status: accepted
 ---
 
-# Validate routes at their definition
+# Validate routes and require unit output at their definition
 
 Part 4 introduced typed prerequisites on route stages. The first branch from
 that baseline keeps native Rust builder syntax and uses `#[static_route]`
@@ -22,6 +22,14 @@ still verify message and effect payloads and which field executes an
 instruction. A const assertion placed in generic `finish()` had allowed
 invalid unused declarations through checking. A separate const item would
 have added a second declaration for the author to keep in sync.
+
+Closure is part of definition-time validation. A complete instruction
+route must have `Output = ()`, and every terminal payload output must be
+`()`. Joined arms can pass typed values to the join. The unit check must
+apply even when the route is unused. The prototype already checks unjoined
+arms. Enforcing unit output at the route definition and dispatch boundary
+remains implementation work.
+[Route compilation semantics](route-compilation-semantics.md)
 
 The compiler prototype began on this validation branch. The idea of rebasing
 Part 4 and bypassing its predecessor's inline executor was an initial
