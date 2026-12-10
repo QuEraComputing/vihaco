@@ -21,6 +21,7 @@ use tokio::{sync::Notify, time::Instant};
 use vihaco_runtime::{
     HasProgram,
     eyre::{Result, ensure, eyre},
+    instruction_pat,
     route::WorkHandle,
 };
 use vihaco_stdlib::{
@@ -46,6 +47,7 @@ pub(crate) enum Event {
     SampleRead(u64),
     ReplySent(u64),
     ReplyRead(u64),
+    Issued(Stream, u32),
     Deferred(Stream, u32),
     Retired(Stream, u32),
     Halted(Stream),
@@ -75,6 +77,13 @@ impl<T> Default for Inbox<T> {
 }
 
 impl<T> Inbox<T> {
+    fn park<R>(&mut self, waker: &Waker, progress: &Notify) -> Poll<R> {
+        if self.waiter.replace(waker.clone()).is_none() {
+            progress.notify_one();
+        }
+        Poll::Pending
+    }
+
     fn send(&mut self, value: Stamped<T>) -> Option<Waker> {
         self.queue.push_back(value);
         self.waiter.take()
@@ -89,6 +98,21 @@ pub(crate) struct Receive<T> {
     clock: Rc<PlaybackClock>,
 }
 
+impl<T> Receive<T> {
+    /// Each inbox has one consumer. Admission observes the word and leaves it queued.
+    async fn wait_until_ready(&self) {
+        poll_fn(|cx| {
+            let mut device = self.device.state();
+            let inbox = (self.inbox)(&mut device);
+            if !inbox.queue.is_empty() {
+                return Poll::Ready(());
+            }
+            inbox.park(cx.waker(), &self.device.progress)
+        })
+        .await
+    }
+}
+
 impl<T> WorkHandle for Receive<T> {
     type Output = T;
 
@@ -96,17 +120,12 @@ impl<T> WorkHandle for Receive<T> {
         poll_fn(|cx| {
             let mut device = self.device.state();
             let inbox = (self.inbox)(&mut device);
-            if let Some(Stamped { value, time }) = inbox.queue.pop_front() {
-                let observed = (self.receiver)(&mut device).observe(time)?;
-                device.record_causal(&self.clock, (self.received)(&value), observed);
-                return Poll::Ready(Ok(value));
-            }
-            let previous = inbox.waiter.replace(cx.waker().clone());
-            drop(device);
-            if previous.is_none() {
-                self.device.progress.notify_one();
-            }
-            Poll::Pending
+            let Some(Stamped { value, time }) = inbox.queue.pop_front() else {
+                return inbox.park(cx.waker(), &self.device.progress);
+            };
+            let observed = (self.receiver)(&mut device).observe(time)?;
+            device.record_causal(&self.clock, (self.received)(&value), observed);
+            Poll::Ready(Ok(value))
         })
         .await
     }
@@ -398,27 +417,46 @@ impl Backend {
         loop {
             let pc = machine.program().pc();
             let fetched = fetch_instruction(&image.module, machine, None)?;
+            let needs_reply = stream == Stream::Requester
+                && matches!(
+                    fetched.instruction(),
+                    instruction_pat!(port::playback::Recv(_instruction) in Instruction)
+                );
             let run = Machine::get_route_for(fetched, &image.module);
-            {
-                let mut invocation = pin!(run(machine, self));
-                let mut recorded_pending = false;
-                poll_fn(|cx| {
-                    let result = invocation.as_mut().poll(cx);
-                    if result.is_pending() && !recorded_pending {
-                        self.record(Event::Deferred(stream, pc));
-                        recorded_pending = true;
-                    }
-                    result
-                })
-                .await?;
+            if needs_reply {
+                self.receive_reply().wait_until_ready().await;
             }
-            self.record(Event::Retired(stream, pc));
+            self.issue(stream, pc, machine, run).await?;
             if machine.program().is_halted() {
                 self.record(Event::Halted(stream));
                 return Ok(());
             }
             yield_turn().await;
         }
+    }
+
+    /// The first poll uses the issuing task's turn and waker.
+    async fn issue(
+        &self,
+        stream: Stream,
+        pc: u32,
+        machine: &mut Machine,
+        run: impl AsyncFnOnce(&mut Machine, &Backend) -> Result<()>,
+    ) -> Result<()> {
+        self.record(Event::Issued(stream, pc));
+        let mut invocation = pin!(run(machine, self));
+        let mut first_poll = true;
+        poll_fn(|cx| {
+            let result = invocation.as_mut().poll(cx);
+            if first_poll && result.is_pending() {
+                self.record(Event::Deferred(stream, pc));
+            }
+            first_poll = false;
+            result
+        })
+        .await?;
+        self.record(Event::Retired(stream, pc));
+        Ok(())
     }
 }
 
@@ -434,4 +472,72 @@ async fn yield_turn() {
         }
     })
     .await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vihaco_stdlib::simulation::TaskStatus;
+
+    #[test]
+    fn eligible_receive_and_halt_each_retire_in_their_issue_turn() -> Result<()> {
+        use Event::{Halted, Issued, ReplyRead, ReplySent, Retired};
+        let source = crate::PLAYBACK
+            .replace("    port::playback::play 30, 42\n", "")
+            .replace("    port::playback::mark\n", "");
+        let [image, _] = crate::program::load(&source)?;
+        let simulator = Simulator::default();
+        let backend =
+            Backend::with_clock(PlaybackClock::Simulated(simulator.clock()), Arc::default());
+        let stream = Stream::Requester;
+        let task = pin!(backend.run_stream(stream, image));
+        let mut simulation = simulator.stepwise([Task::new(task)]);
+        let mut step = || simulation.step(None::<Timed<()>>, |_| Ok(()));
+
+        assert!(matches!(
+            step()?,
+            StepOutcome::Polled {
+                status: TaskStatus::Parked,
+                ..
+            }
+        ));
+        assert!(backend.trace().is_empty());
+        backend.send_reply(42)?;
+        assert!(matches!(
+            step()?,
+            StepOutcome::Polled {
+                status: TaskStatus::Runnable,
+                ..
+            }
+        ));
+        let events = || {
+            backend
+                .trace()
+                .into_iter()
+                .map(|entry| entry.event)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            events(),
+            [
+                ReplySent(42),
+                Issued(stream, 0),
+                ReplyRead(42),
+                Retired(stream, 0)
+            ]
+        );
+
+        assert!(matches!(
+            step()?,
+            StepOutcome::Polled {
+                status: TaskStatus::Finished,
+                ..
+            }
+        ));
+        assert_eq!(
+            &events()[4..],
+            [Issued(stream, 1), Retired(stream, 1), Halted(stream)]
+        );
+        Ok(())
+    }
 }

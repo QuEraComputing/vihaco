@@ -72,11 +72,11 @@ mod tests {
             (0, Retired(Stream::Requester, 0)),
             (0, Deferred(Stream::Worker, 0)),
             (0, Mark),
-            (0, Deferred(Stream::Requester, 2)),
             (10, Sample(42)),
             (10, Retired(Stream::Worker, 0)),
             (10, Deferred(Stream::Worker, 1)),
             (15, ReplySent(84)),
+            (15, Issued(Stream::Requester, 2)),
             (15, ReplyRead(84)),
             (15, Retired(Stream::Requester, 2)),
             (15, Halted(Stream::Requester)),
@@ -99,13 +99,23 @@ mod tests {
                 _ => None,
             })
             .collect();
+        assert_eq!(parked, [(0, Stream::Worker, 0), (10, Stream::Worker, 1)]);
+        let processing: Vec<_> = trace
+            .iter()
+            .filter_map(|entry| match entry.event {
+                event @ (Issued(Stream::Worker, 1)
+                | Deferred(Stream::Worker, 1)
+                | Retired(Stream::Worker, 1)) => Some((entry.tick, event)),
+                _ => None,
+            })
+            .collect();
         assert_eq!(
-            parked,
+            processing,
             [
-                (0, Stream::Worker, 0),
-                (0, Stream::Requester, 2),
-                (10, Stream::Worker, 1),
-            ],
+                (10, Issued(Stream::Worker, 1)),
+                (10, Deferred(Stream::Worker, 1)),
+                (20, Retired(Stream::Worker, 1))
+            ]
         );
         assert_eq!(trace.last().map(|entry| entry.tick), Some(30));
         Ok(())
