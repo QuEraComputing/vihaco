@@ -3,7 +3,7 @@
 
 # The issue future owns both the bound callable and the pinned invocation.
 # Read their concrete sizes directly from its fields; anonymous closure names
-# contain spans and change between the macro and handwritten builds.
+# contain spans and change between the builder and handwritten builds.
 /^print-type-size type:/ {
     issue = index($0, "type: `{async fn body of backend::Backend::issue<")
     if (issue) issue_size = $(NF-4)

@@ -75,16 +75,17 @@ pub struct CompiledTopology {
 pub trait RoutePolicy {
     #[doc(hidden)]
     #[inline]
-    fn select<M>(
+    fn select_async<M>(
         _: impl AsyncFnOnce(&mut M) -> Result<()>,
         hooked: impl AsyncFnOnce(&mut M) -> Result<()>,
     ) -> impl AsyncFnOnce(&mut M) -> Result<()> {
         hooked
     }
 }
+
 impl RoutePolicy for () {
     #[inline]
-    fn select<M>(
+    fn select_async<M>(
         plain: impl AsyncFnOnce(&mut M) -> Result<()>,
         _: impl AsyncFnOnce(&mut M) -> Result<()>,
     ) -> impl AsyncFnOnce(&mut M) -> Result<()> {
@@ -114,6 +115,7 @@ impl<A: Annotation> Admit<A> for () {
         std::future::ready(())
     }
 }
+
 impl<A: Annotation> Deliver<A> for () {
     type Wait<'a> = std::future::Ready<()>;
     fn deliver(&self) -> Self::Wait<'_> {
@@ -153,12 +155,12 @@ pub async fn join_delivery<L, R>(
     .await
 }
 
-/// Implemented by the generated body marker. Binding captures the invocation
-/// inputs; the returned callable borrows the machine only when invoked.
+/// Topology shared by the generated synchronous and asynchronous implementations.
 #[doc(hidden)]
-pub trait RouteBody<I, M, C: ?Sized> {
+pub trait RouteBodyMetadata<I, M, C: ?Sized> {
     const TOPOLOGY: &'static CompiledTopology;
 }
+
 /// Emitted only when the policy implements every hook used by this body.
 #[doc(hidden)]
 pub trait AsyncRouteBody<'a, I, M, C: ?Sized, P: ?Sized> {
@@ -168,6 +170,7 @@ pub trait AsyncRouteBody<'a, I, M, C: ?Sized, P: ?Sized> {
         policy: &'a P,
     ) -> impl AsyncFnOnce(&mut M) -> Result<()> + use<'a, 'inputs, Self, I, M, C, P>;
 }
+
 /// Emitted when operations and each required policy hook complete synchronously.
 #[doc(hidden)]
 pub trait SyncRouteBody<'a, I, M, C: ?Sized, P: ?Sized> {
@@ -178,9 +181,10 @@ pub trait SyncRouteBody<'a, I, M, C: ?Sized, P: ?Sized> {
     ) -> impl FnOnce(&mut M) -> Result<()> + use<'a, 'inputs, Self, I, M, C, P>;
 }
 
-pub trait CompiledRouteDeclaration<I, M, C: ?Sized>: StaticRouteDeclaration<I, M, C> {
+/// A compiled route with a policy-dependent async binding and a static topology.
+pub trait AsyncCompiledRouteDeclaration<I, M, C: ?Sized>: StaticRouteDeclaration<I, M, C> {
     #[doc(hidden)]
-    type Body: RouteBody<I, M, C>;
+    type Body: RouteBodyMetadata<I, M, C>;
 
     fn compiled_topology(&self) -> &'static CompiledTopology {
         Self::Body::TOPOLOGY
@@ -200,21 +204,32 @@ pub trait CompiledRouteDeclaration<I, M, C: ?Sized>: StaticRouteDeclaration<I, M
     {
         Self::Body::bind_async(instruction, context, policy)
     }
+}
 
+/// A declaration that can run to completion under this specific policy.
+pub trait SyncCompiledRouteDeclaration<'a, I, M, C: ?Sized, P: ?Sized>:
+    AsyncCompiledRouteDeclaration<I, M, C>
+where
+    Self::Body: SyncRouteBody<'a, I, M, C, P>,
+{
     /// Execute directly when this policy returns Ready for every annotated
     /// stage and edge and the body has no intrinsic suspension point.
     #[inline]
-    fn bind_sync<'a, 'inputs, P: ?Sized>(
+    fn bind_sync<'inputs>(
         &self,
         instruction: &'inputs I,
         context: &'inputs C,
         policy: &'a P,
-    ) -> impl FnOnce(&mut M) -> Result<()> + use<'a, 'inputs, Self, I, M, C, P>
-    where
-        Self::Body: SyncRouteBody<'a, I, M, C, P>,
-    {
+    ) -> impl FnOnce(&mut M) -> Result<()> + use<'a, 'inputs, Self, I, M, C, P> {
         Self::Body::bind_sync(instruction, context, policy)
     }
+}
+
+impl<'a, I, M, C: ?Sized, P: ?Sized, D> SyncCompiledRouteDeclaration<'a, I, M, C, P> for D
+where
+    D: AsyncCompiledRouteDeclaration<I, M, C>,
+    D::Body: SyncRouteBody<'a, I, M, C, P>,
+{
 }
 
 #[doc(hidden)]
@@ -238,7 +253,8 @@ impl<I, M, C: ?Sized, D: RouteDeclaration<I, M, C>, B> RouteDeclaration<I, M, C>
     }
 }
 
-impl<I, M, C: ?Sized, D, B: RouteBody<I, M, C>> CompiledRouteDeclaration<I, M, C> for Compiled<D, B>
+impl<I, M, C: ?Sized, D, B: RouteBodyMetadata<I, M, C>> AsyncCompiledRouteDeclaration<I, M, C>
+    for Compiled<D, B>
 where
     Self: StaticRouteDeclaration<I, M, C>,
 {

@@ -1,4 +1,4 @@
-use vihaco::{composite, instruction_routes};
+use vihaco::{composite, route_builder::BuildRoutes};
 
 #[composite]
 struct Machine {
@@ -6,6 +6,7 @@ struct Machine {
     execution: vihaco_stdlib::ExecutionState,
 }
 
-instruction_routes! { for Machine { context = (); } }
-
-fn main() {}
+fn main() {
+    let routes = Machine::routes().add_context::<()>();
+    let _ = routes.finish();
+}

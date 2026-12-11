@@ -21,7 +21,6 @@ export RUSTC_BOOTSTRAP=1
 target=aarch64-apple-darwin
 toolchain=1.99.0
 rustc +"$toolchain" -vV
-cp "$cost/mapped.rs" "$out/generated.rs"
 cp "$cost/probe-link.pl" "$out/probe-link"
 chmod +x "$out/probe-link"
 # The timing probe excludes loading SST. Each replay owns fresh machines,
@@ -41,17 +40,8 @@ awk '
     !worker && /port::playback::mark/ {print "    execution::program::call 0, @helper"; next}
     {print}
 ' "$example/playback.sst" > "$out/call.sst"
-for variant in builder generated handwritten separate-generated separate-handwritten; do
+for variant in builder handwritten; do
     case "$variant" in
-        generated)
-            cp "$out/generated.rs" "$example/bindings.rs"
-            sed -e 's/route_builder::AsyncRoutes/GetRouteFor/' -e 's/crate::bindings::complete().lookup_async(fetched, ())/Machine::get_route_for(fetched)/' "$out/backend.rs" > "$example/backend.rs"
-            rustfmt --edition 2024 --config skip_children=true "$example/backend.rs"
-            cp "$example/backend.rs" "$out/backend.rs" ;;
-        separate-generated)
-            sed -i.bak '/pub mod route_builder;/d' crates/vihaco-stdlib/src/lib.rs
-            patch -s -p1 < "$cost/separate-module.patch"
-            cp "$out/generated.rs" "$example/bindings.rs" ;;
         *handwritten) cp "$cost/handwritten.rs" "$example/bindings.rs" ;;
     esac
     # Print rustc's actual layouts from the release compilation. All
@@ -80,7 +70,7 @@ for variant in builder generated handwritten separate-generated separate-handwri
         echo "missing playback fault" >&2; exit 1
     fi
     grep -F "processing requires a sample" "$out/$variant.fault" > /dev/null
-    if [ "$variant" = builder ] || [ "$variant" = generated ] || [ "$variant" = handwritten ]; then
+    if [ "$variant" = builder ] || [ "$variant" = handwritten ]; then
         export PLAYBACK_PROBE_BASE="$out/$variant"
         symbol=$(perl "$cost/probe.pl" symbol "$out/$variant.s")
         xcrun llvm-objdump --disassemble-symbols="$symbol" "$out/$variant" > "$out/$variant.dis"
@@ -110,10 +100,5 @@ for variant in builder generated handwritten separate-generated separate-handwri
         cp "$out/backend.rs" "$example/backend.rs"
     fi
 done
-for pair in "builder generated" "generated handwritten" "separate-generated separate-handwritten" "generated separate-generated"; do
-    set -- $pair
-    paste "$out/$1.sizes" "$out/$2.sizes" |
-        awk -v pair="$pair" '$1 != $3 || (($1 != "fetch" || pair != "generated separate-generated") && $2 > $4) {print pair, $0; exit 1}'
-done
-perl "$cost/report.pl" "$out"
-perl "$cost/report.pl" "$out" builder generated
+paste "$out/builder.sizes" "$out/handwritten.sizes" | awk '$1 != $3 || $2 > $4 {print; exit 1}'
+perl "$cost/report.pl" "$out" builder handwritten

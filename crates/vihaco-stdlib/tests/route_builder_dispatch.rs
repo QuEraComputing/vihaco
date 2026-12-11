@@ -10,7 +10,8 @@ use vihaco_module::module::{FunctionInfo, LocalModule, Signature};
 use vihaco_runtime::{
     Execute, HasInstructionSet, NoMessage, component, composite, dialect, field, route::*,
 };
-use vihaco_stdlib::{ExecutionState, GetRouteFor, fetch_instruction, instruction_routes};
+use vihaco_stdlib::route_builder::{AsyncRoutes, BuildRoutes};
+use vihaco_stdlib::{ExecutionState, fetch_instruction};
 
 #[dialect]
 mod counters {
@@ -68,13 +69,12 @@ fn right() -> impl RouteDeclaration<counters::Add, Pair, ()> {
         .then(execute_instruction_at::<Right>())
 }
 
-instruction_routes! {
-    for Pair {
-        context = ();
-        module = (u32, bool, String);
-        left::counters::Add => left,
-        right::counters::Add => right,
-    }
+fn pair_routes() -> impl for<'p> AsyncRoutes<'p, Pair, (), (), u32, bool, String> {
+    Pair::routes()
+        .add_context::<()>()
+        .at(pair_routes::left::counters::Add, left)
+        .at(pair_routes::right::counters::Add, right)
+        .finish()
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn identical_leaves_bind_to_their_own_field_in_a_custom_module() {
     machine.execution.start(&module, &[]).unwrap();
     for _ in 0..2 {
         let fetched = fetch_instruction(&module, &machine, None).unwrap();
-        let invoke = Pair::get_route_for(fetched);
+        let invoke = pair_routes().lookup_async(fetched, ());
         assert!(matches!(
             pin!(invoke(&mut machine, &()))
                 .as_mut()
@@ -118,11 +118,10 @@ fn identical_leaves_bind_to_their_own_field_in_a_custom_module() {
     assert_eq!((machine.left.0, machine.right.0), (3, 7));
     assert_eq!(machine.execution.pc(), 2);
 
-    use vihaco_stdlib::route_builder::{AsyncRoutes, BuildRoutes};
     let routes = Pair::routes()
         .add_context::<()>()
         .at(pair_routes::left::counters::Add, left)
-        .handle(
+        .handle_async(
             pair_routes::right::counters::Add,
             async |machine, instruction, _| {
                 let mut parked = false;
