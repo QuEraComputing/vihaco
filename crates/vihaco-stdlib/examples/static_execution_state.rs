@@ -6,8 +6,6 @@
 //! cargo run -p vihaco-stdlib --example static_execution_state
 
 use eyre::Result;
-#[path = "support/synchronous.rs"]
-mod synchronous;
 use vihaco_abi::{Type, Value};
 use vihaco_cpu::{CPU, cpu};
 use vihaco_module::module::{FunctionInfo, LocalModule, Signature};
@@ -57,11 +55,7 @@ where
         ReusableMessageRecipe<Machine, ExecutionField, I, Program>,
 {
     fn step(&mut self, instruction: &I, module: &Program) -> Result<()> {
-        synchronous::complete(control_route::<_, ExecutionField, _, _, _>().bind(
-            instruction,
-            module,
-            &(),
-        )(self))
+        control_route::<_, ExecutionField, _, _, _>().bind_sync(instruction, module, &())(self)
     }
 }
 
@@ -72,7 +66,7 @@ where
     ExecutionState: Apply<<CPU as Execute<I>>::Effect, Effect = (), Error: Into<eyre::Report>>,
 {
     fn step(&mut self, instruction: &I, module: &Program) -> Result<()> {
-        synchronous::complete(cpu_route::<I>().bind(instruction, module, &())(self))
+        cpu_route::<I>().bind_sync(instruction, module, &())(self)
     }
 }
 

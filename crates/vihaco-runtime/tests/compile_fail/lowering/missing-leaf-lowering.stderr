@@ -5,14 +5,14 @@ error[E0599]: the method `lower` exists for enum `__vihaco_MachineInstruction<Sy
    | ---------- method `lower` not found for this enum because it doesn't satisfy `_: Lower<_>`
 ...
  7 |     pub struct Call(pub u32);
-   |     --------------- doesn't satisfy `<_ as Lower<_>>::Runtime = Call` or `Call<Syntax>: vihaco_runtime::Lower<_>`
+   |     --------------- doesn't satisfy `<_ as Lower<_>>::Runtime = Call` or `control::Call<Syntax>: vihaco_runtime::Lower<_>`
 ...
 20 |     let _ = source.lower(&mut ());
    |                    ^^^^^ method cannot be called on `__vihaco_MachineInstruction<Syntax>` due to unsatisfied trait bounds
    |
 note: the following trait bounds were not satisfied:
-      `<Call<Syntax> as vihaco_runtime::Lower<_>>::Runtime = Call`
-      `Call<Syntax>: vihaco_runtime::Lower<_>`
+      `<control::Call<Syntax> as vihaco_runtime::Lower<_>>::Runtime = control::Call`
+      `control::Call<Syntax>: vihaco_runtime::Lower<_>`
   --> tests/compile_fail/lowering/missing-leaf-lowering.rs:3:1
    |
  3 | #[dialect]

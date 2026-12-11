@@ -178,7 +178,7 @@ fn emit(mapping: Mapping, leaves: Vec<Record>) -> Result<TokenStream> {
         let invoke = if binding.control {
             quote!(fetched.run_control(machine, |machine, module| #function(machine, leaf, module)))
         } else {
-            quote!(fetched.run_route(machine, #function().bind(leaf, context, &())).await)
+            quote!(fetched.run_route(machine, #function().bind_async(leaf, context, &())).await)
         };
         arms.push(quote!(#runtime::#variant(leaf) => #invoke));
     }

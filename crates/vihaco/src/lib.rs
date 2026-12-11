@@ -63,6 +63,8 @@ pub use vihaco_parser_derive::Parse;
 
 #[doc(hidden)]
 pub use runtime::__private;
+#[doc(hidden)]
+pub use runtime::route_inventory;
 
 pub use runtime::{
     Apply, AsyncApply, AsyncBuildMessage, AsyncExecute, AsyncHandleEffect,

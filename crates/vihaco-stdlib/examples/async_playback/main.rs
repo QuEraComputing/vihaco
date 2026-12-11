@@ -10,6 +10,7 @@ mod machine;
 mod port;
 mod program;
 mod route;
+#[cfg(test)]
 #[path = "../support/synchronous.rs"]
 mod synchronous;
 
@@ -180,8 +181,13 @@ mod tests {
         let (image, machine) = loaded.parts_mut();
         assert_eq!(machine.program().pc(), 0);
         let backend = Backend::new();
-        let result = vihaco_stdlib::simulation::Simulator::default()
-            .run(InstructionStream::new(machine, &image.module).step(&backend))?;
+        let result = vihaco_stdlib::simulation::Simulator::default().run(
+            InstructionStream::new(machine, &image.module).step_by(
+                &backend,
+                crate::bindings::select,
+                |_| {},
+            ),
+        )?;
         assert_eq!(
             result.unwrap_err().to_string(),
             "processing requires a sample"
@@ -194,7 +200,7 @@ mod tests {
     #[test]
     fn checked_issue_accepts_an_override_then_rejects_the_stale_fetch() -> Result<()> {
         use vihaco_runtime::HasProgram;
-        use vihaco_stdlib::{GetRouteFor, Loadable, fetch_instruction};
+        use vihaco_stdlib::{Loadable, fetch_instruction};
         let [requester, _] = program::load(PLAYBACK)?;
         let mut loaded = Loadable::new(requester, machine::Machine::new(Stream::Requester));
         loaded.start(&[])?;
@@ -202,9 +208,7 @@ mod tests {
         let original = fetch_instruction(&image.module, machine, None)?;
         let replacement = fetch_instruction(&image.module, machine, Some(&image.module.code[1]))?;
         let backend = Backend::new();
-        synchronous::complete(machine::Machine::get_route_for(replacement)(
-            machine, &backend,
-        ))?;
+        synchronous::complete(crate::bindings::select(replacement)(machine, &backend))?;
         assert_eq!(machine.program().pc(), 1);
         assert!(
             backend
@@ -212,9 +216,8 @@ mod tests {
                 .iter()
                 .any(|entry| entry.event == Event::Mark)
         );
-        let error =
-            synchronous::complete(machine::Machine::get_route_for(original)(machine, &backend))
-                .unwrap_err();
+        let error = synchronous::complete(crate::bindings::select(original)(machine, &backend))
+            .unwrap_err();
         assert!(error.to_string().contains("different PC"));
         assert_eq!(machine.program().pc(), 1);
         assert!(
@@ -239,8 +242,13 @@ mod tests {
         let (image, machine) = loaded.parts_mut();
         let backend = Backend::new();
         for (origin, next, halted) in [(0, 2, false), (2, 4, false), (4, 3, false), (3, 3, true)] {
-            let retirement = vihaco_stdlib::simulation::Simulator::default()
-                .run(InstructionStream::new(machine, &image.module).step(&backend))??;
+            let retirement = vihaco_stdlib::simulation::Simulator::default().run(
+                InstructionStream::new(machine, &image.module).step_by(
+                    &backend,
+                    crate::bindings::select,
+                    |_| {},
+                ),
+            )??;
             assert_eq!((retirement.pc, retirement.halted), (origin, halted));
             assert_eq!(
                 (machine.program().pc(), machine.program().is_halted()),
@@ -257,7 +265,7 @@ mod tests {
             task::{Context, Waker},
         };
         use vihaco_runtime::HasProgram;
-        use vihaco_stdlib::{GetRouteFor, Loadable, execution_state::fetch_instruction};
+        use vihaco_stdlib::{Loadable, execution_state::fetch_instruction};
 
         let [_, worker] = program::load(PLAYBACK)?;
         let mut loaded = Loadable::new(worker, machine::Machine::new(Stream::Worker));
@@ -267,7 +275,7 @@ mod tests {
         assert!(std::ptr::eq(fetched.instruction(), &image.module.code[0]));
         {
             let backend = Backend::new();
-            let run = machine::Machine::get_route_for(fetched);
+            let run = crate::bindings::select(fetched);
             let mut invocation = pin!(run(machine, &backend));
             let mut cx = Context::from_waker(Waker::noop());
             assert!(invocation.as_mut().poll(&mut cx).is_pending());

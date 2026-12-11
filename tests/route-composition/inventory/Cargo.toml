@@ -1,0 +1,10 @@
+[package]
+name = "route-test-inventory"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+vihaco-runtime.workspace = true
+vihaco-stdlib.workspace = true
+vihaco-module.workspace = true

@@ -510,7 +510,9 @@ fn compiled_route_passes_the_original_instruction_and_context_to_hooks() -> Resu
     };
     let instruction = BorrowedInstruction(7);
     let context = String::from("borrowed context");
-    complete(borrowed().bind(&instruction, &context, &())(&mut machine))
+    complete(borrowed().bind_async(&instruction, &context, &())(
+        &mut machine,
+    ))
 }
 
 impl HandleEffect<RelayField, SinkField, u16, Cell<u8>> for Machine {
@@ -551,7 +553,9 @@ fn compiled_terminal_fork_runs_without_a_join() -> Result<()> {
         sink: support::Sink,
     };
     let deliveries = Cell::new(0);
-    complete(terminal_fork().bind(&Issue, &deliveries, &())(&mut machine))?;
+    complete(terminal_fork().bind_async(&Issue, &deliveries, &())(
+        &mut machine,
+    ))?;
     assert_eq!(deliveries.get(), 2);
     Ok(())
 }
@@ -637,7 +641,7 @@ fn an_instruction_can_retire_after_handoff_to_pending_work() -> Result<()> {
             .then(execute_instruction_at::<CpuField>())
             .then(handle_effect_at::<SinkField>())
     }
-    complete(handoff().bind(&Issue, &inbox, &())(&mut machine))?;
+    complete(handoff().bind_async(&Issue, &inbox, &())(&mut machine))?;
     assert_eq!(inbox.take(), Some(0));
     Ok(())
 }

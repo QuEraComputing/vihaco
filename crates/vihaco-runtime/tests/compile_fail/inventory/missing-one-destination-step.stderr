@@ -4,13 +4,13 @@ error[E0277]: the trait bound `Machine: Dispatch` is not satisfied
 14 |     require_dispatch::<Machine>();
    |                        ^^^^^^^ unsatisfied trait bound
    |
-help: the trait `Step<second, Add, ()>` is not implemented for `Machine`
-      but trait `Step<first, Add, ()>` is implemented for it
+help: the trait `Step<__vihaco_fields_Machine::__markers::second, Add, ()>` is not implemented for `Machine`
+      but trait `Step<__vihaco_fields_Machine::__markers::first, Add, ()>` is implemented for it
   --> tests/compile_fail/inventory/missing-one-destination-step.rs:9:1
    |
  9 | impl vihaco_runtime::Step<vihaco_runtime::field!(Machine::first), arithmetic::Add> for Machine {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   = help: for that trait implementation, expected `first`, found `second`
+   = help: for that trait implementation, expected `__vihaco_fields_Machine::__markers::first`, found `__vihaco_fields_Machine::__markers::second`
 note: required for `Machine` to implement `Dispatch`
   --> tests/compile_fail/inventory/missing-one-destination-step.rs:8:1
    |

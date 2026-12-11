@@ -261,6 +261,46 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dbb5fb1acd8a1a18b3dd5be62d25485eb770e05afb408a9627d14d451bae12da"
 
 [[package]]
+name = "route-test-app"
+version = "0.1.0"
+dependencies = [
+ "route-test-inventory",
+ "route-test-left-routes",
+ "route-test-right-routes",
+ "vihaco-abi",
+ "vihaco-module",
+ "vihaco-runtime",
+ "vihaco-stdlib",
+]
+
+[[package]]
+name = "route-test-inventory"
+version = "0.1.0"
+dependencies = [
+ "vihaco-module",
+ "vihaco-runtime",
+ "vihaco-stdlib",
+]
+
+[[package]]
+name = "route-test-left-routes"
+version = "0.1.0"
+dependencies = [
+ "route-test-inventory",
+ "vihaco-runtime",
+ "vihaco-stdlib",
+]
+
+[[package]]
+name = "route-test-right-routes"
+version = "0.1.0"
+dependencies = [
+ "route-test-inventory",
+ "vihaco-runtime",
+ "vihaco-stdlib",
+]
+
+[[package]]
 name = "serde"
 version = "1.0.228"
 source = "registry+https://github.com/rust-lang/crates.io-index"

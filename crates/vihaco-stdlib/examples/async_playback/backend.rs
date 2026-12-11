@@ -410,7 +410,7 @@ impl Backend {
         let mut instructions = InstructionStream::new(machine, &image.module);
         loop {
             let retired = instructions
-                .step_with(self, move |event| {
+                .step_by(self, crate::bindings::select, move |event| {
                     self.record(match event {
                         IssueEvent::Issued(pc) => Event::Issued(stream, pc),
                         IssueEvent::Deferred(pc) => Event::Deferred(stream, pc),

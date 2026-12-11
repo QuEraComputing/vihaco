@@ -6,8 +6,8 @@
 # layout reports and replay output in the printed directory for inspection.
 set -eu
 case "${1:-}" in
-    '') variants="generated handwritten separate-generated separate-handwritten" ;;
-    --traces) variants="generated handwritten" ;;
+    '') variants="builder generated handwritten separate-generated separate-handwritten" ;;
+    --traces) variants="builder generated handwritten" ;;
     *) echo "usage: compare.sh [--traces]" >&2; exit 2 ;;
 esac
 root=$(git rev-parse --show-toplevel)
@@ -15,7 +15,7 @@ cd "$root"
 out=$(mktemp -d "${TMPDIR:-/tmp}/vihaco-playback-cost.XXXXXXXX")
 echo "Playback comparison artifacts in $out"
 mkdir "$out/source"
-git ls-files -z --cached --others --exclude-standard -- Cargo.toml Cargo.lock crates .cargo > "$out/files"
+git ls-files -z --cached --others --exclude-standard -- Cargo.toml Cargo.lock crates tests/route-composition .cargo > "$out/files"
 tar -cf - --null -T "$out/files" | tar -xf - -C "$out/source"
 cd "$out/source"
 example=crates/vihaco-stdlib/examples/async_playback
@@ -26,7 +26,7 @@ export RUSTC_BOOTSTRAP=1
 target=aarch64-apple-darwin
 toolchain=1.99.0
 rustc +"$toolchain" -vV
-cp "$example/bindings.rs" "$out/generated.rs"
+cp "$cost/mapped.rs" "$out/generated.rs"
 cp "$cost/probe-link.pl" "$out/probe-link"
 chmod +x "$out/probe-link"
 # The timing probe excludes loading SST. Each replay owns fresh machines,
@@ -51,7 +51,11 @@ awk '
 ' "$example/playback.sst" > "$out/call.sst"
 for variant in $variants; do
     case "$variant" in
+        generated)
+            cp "$out/generated.rs" "$example/bindings.rs"
+            sed -i.bak 's/step_by(self, crate::bindings::select,/step_with(self,/' "$example/backend.rs" ;;
         separate-generated)
+            sed -i.bak '/pub mod route_builder;/d' crates/vihaco-stdlib/src/lib.rs
             patch -s -p1 < "$cost/separate-module.patch"
             cp "$out/generated.rs" "$example/bindings.rs" ;;
         *handwritten) cp "$cost/handwritten.rs" "$example/bindings.rs" ;;
@@ -73,17 +77,17 @@ for variant in $variants; do
     "$out/$variant" > "$out/$variant.trace"
     awk -f "$cost/layout.awk" "$out/$variant.layout" > "$out/$variant.sizes"
     cat "$out/$variant.sizes"
-    diff -u "$out/generated.trace" "$out/$variant.trace"
+    diff -u "$out/builder.trace" "$out/$variant.trace"
     "$out/$variant" "$out/branch.sst" > "$out/$variant.branch"
-    diff -u "$out/generated.branch" "$out/$variant.branch"
+    diff -u "$out/builder.branch" "$out/$variant.branch"
     "$out/$variant" "$out/call.sst" > "$out/$variant.call"
-    diff -u "$out/generated.call" "$out/$variant.call"
+    diff -u "$out/builder.call" "$out/$variant.call"
     if "$out/$variant" "$out/fault.sst" > /dev/null 2> "$out/$variant.fault"; then
         echo "missing playback fault" >&2; exit 1
     fi
     grep -F "processing requires a sample" "$out/$variant.fault" > /dev/null
     if [ "${1:-}" = --traces ]; then continue; fi
-    if [ "$variant" = generated ] || [ "$variant" = handwritten ]; then
+    if [ "$variant" = builder ] || [ "$variant" = generated ] || [ "$variant" = handwritten ]; then
         export PLAYBACK_PROBE_BASE="$out/$variant"
         symbol=$(perl "$cost/probe.pl" symbol "$out/$variant.s")
         xcrun llvm-objdump --disassemble-symbols="$symbol" "$out/$variant" > "$out/$variant.dis"
@@ -109,7 +113,7 @@ for variant in $variants; do
         cargo +"$toolchain" build --locked --release --target "$target" -p vihaco-stdlib --example async_playback
         PLAYBACK_COUNT=1 "$exe/async_playback" > "$out/$variant.metrics"
         cat "$out/$variant.metrics"
-        diff -u "$out/generated.metrics" "$out/$variant.metrics"
+        diff -u "$out/builder.metrics" "$out/$variant.metrics"
         cp "$out/main.rs" "$example/main.rs"
         cp "$out/driver.rs" "$driver"
         cp "$out/library.rs" "$library"
@@ -119,9 +123,10 @@ if [ "${1:-}" = --traces ]; then
     echo "Generated and handwritten playback match for stock, branch, call and fault workloads."
     exit 0
 fi
-for pair in "generated handwritten" "separate-generated separate-handwritten" "generated separate-generated"; do
+for pair in "builder generated" "generated handwritten" "separate-generated separate-handwritten" "generated separate-generated"; do
     set -- $pair
     paste "$out/$1.sizes" "$out/$2.sizes" |
         awk -v pair="$pair" '$1 != $3 || (($1 != "fetch" || pair != "generated separate-generated") && $2 > $4) {print pair, $0; exit 1}'
 done
 perl "$cost/report.pl" "$out"
+perl "$cost/report.pl" "$out" builder generated

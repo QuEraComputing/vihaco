@@ -20,7 +20,7 @@ use eyre::{Result, ensure, eyre};
 
 use crate::clock::GlobalTick;
 
-pub use clock::{SimClock, TimerId};
+pub use clock::{SimClock, Timer, TimerId};
 pub use lamport::{LamportClock, LamportTime, Stamped};
 pub use stepwise::{Action, Candidate, Simulation, StepOutcome, Task, TaskId, TaskStatus, Timed};
 

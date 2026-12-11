@@ -4,7 +4,7 @@
 use std::{
     future::Future,
     pin::pin,
-    task::{Context, Waker},
+    task::{Context, Poll, Waker},
 };
 use vihaco_module::module::{FunctionInfo, LocalModule, Signature};
 use vihaco_runtime::{
@@ -157,6 +157,44 @@ fn identical_leaves_bind_to_their_own_field_in_a_custom_module() {
     }
     assert_eq!((machine.left.0, machine.right.0), (3, 7));
     assert_eq!(machine.execution.pc(), 2);
+
+    use vihaco_stdlib::route_builder::{AsyncRoutes, BuildRoutes};
+    let routes = Pair::routes()
+        .add_context::<SimClock>()
+        .at(pair_routes::left::counters::Add, left)
+        .handle(
+            pair_routes::right::counters::Add,
+            async |machine, instruction, _| {
+                let mut parked = false;
+                std::future::poll_fn(|cx| {
+                    if std::mem::replace(&mut parked, true) {
+                        Poll::Ready(())
+                    } else {
+                        cx.waker().wake_by_ref();
+                        Poll::Pending
+                    }
+                })
+                .await;
+                machine.right.0 += instruction.0;
+                Ok(())
+            },
+        )
+        .finish();
+    machine.execution.resume_at(0);
+    let fetched = fetch_instruction(&module, &machine, None).unwrap();
+    let clock = simulator.clock();
+    let run = routes.lookup_async(fetched, ());
+    {
+        let mut invocation = pin!(run(&mut machine, &clock));
+        let mut cx = Context::from_waker(Waker::noop());
+        assert!(invocation.as_mut().poll(&mut cx).is_pending());
+        assert!(matches!(
+            invocation.as_mut().poll(&mut cx),
+            Poll::Ready(Ok(()))
+        ));
+    }
+    assert_eq!(machine.right.0, 14);
+    assert_eq!(machine.execution.pc(), 1);
 }
 
 #[test]
@@ -192,5 +230,38 @@ fn cancelling_admission_releases_its_wait_and_suspended_issue_retires_once() -> 
         (machine.right.0, machine.left.0, machine.execution.pc()),
         (7, 0, 1)
     );
+    Ok(())
+}
+
+#[test]
+fn composed_stream_admission_precedes_issue_and_the_route_wait() -> eyre::Result<()> {
+    use vihaco_stdlib::{
+        IssueEvent,
+        route_builder::{AsyncRoutes, BuildRoutes},
+    };
+    let module = counter_module();
+    let mut machine = machine();
+    machine.execution.start(&module, &[])?;
+    let simulator = Simulator::default();
+    let clock = simulator.clock();
+    let routes = Pair::routes()
+        .add_context::<SimClock>()
+        .at(pair_routes::left::counters::Add, left)
+        .at(pair_routes::right::counters::Add, right)
+        .finish();
+    let mut events = Vec::new();
+    let mut stream = InstructionStream::new(&mut machine, &module);
+    let retired = simulator.run(stream.step_by(
+        &clock,
+        |fetch| routes.lookup_async(fetch, ()),
+        |event| events.push((clock.now().0, event)),
+    ))??;
+    assert_eq!(
+        events,
+        [(3, IssueEvent::Issued(0)), (3, IssueEvent::Deferred(0))]
+    );
+    assert_eq!(retired.pc, 0);
+    assert_eq!(clock.now(), GlobalTick(7));
+    assert_eq!((machine.right.0, machine.execution.pc()), (7, 1));
     Ok(())
 }

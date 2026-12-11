@@ -89,7 +89,7 @@
 -            quote!(fetched.run_control(machine, |machine, module| #function(machine, leaf, module)))
 +            quote!(fetched.run_control(machine, |machine| #function(machine, leaf, module)))
          } else {
-             quote!(fetched.run_route(machine, #function().bind(leaf, context, &())).await)
+             quote!(fetched.run_route(machine, #function().bind_async(leaf, context, &())).await)
          };
 @@ -194,7 +194,7 @@
          .collect::<Vec<_>>();
@@ -102,15 +102,10 @@
                  #[allow(unused_imports)]
 --- a/crates/vihaco-stdlib/src/instruction_stream.rs
 +++ b/crates/vihaco-stdlib/src/instruction_stream.rs
-@@ -120,7 +120,7 @@
-         Ok(Prepared {
-             pc: fetched.pc(),
-             admission,
--            run: M::get_route_for(fetched),
-+            run: M::get_route_for(fetched, self.program),
-         })
-     }
- }
+@@ -88,1 +88,2 @@
+-        self.step_by(context, M::get_route_for, observe)
++        let module = self.program;
++        self.step_by(context, move |fetched| M::get_route_for(fetched, module), observe)
 --- a/crates/vihaco-stdlib/examples/async_playback/cost/handwritten.rs
 +++ b/crates/vihaco-stdlib/examples/async_playback/cost/handwritten.rs
 @@ -12,7 +12,7 @@

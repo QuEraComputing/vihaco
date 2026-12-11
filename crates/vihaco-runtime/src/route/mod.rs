@@ -9,11 +9,12 @@
 //! the same path with its authored names for host configuration.
 //!
 //! Use `#[route(compile)]` to generate an executable declaration.
-//! [CompiledRouteDeclaration::bind] borrows the instruction, context and policy.
+//! [CompiledRouteDeclaration::bind_async] borrows the instruction, context and policy.
 //! Calling the result with a mutable machine creates the future a backend polls.
 //! Async operations and [await_work] may suspend it while retaining the payload
-//! for the next stage.
-
+//! for the next stage. [CompiledRouteDeclaration::bind_sync] returns a direct
+//! callable for a synchronous graph whose policy hooks all return ready waits.
+//!
 //! Give an operation a typed identity with `stage::<Key>()` and add a
 //! prerequisite with `after::<Key>()`. At setup, [Topology::control_edges]
 //! resolves these prerequisites independently of payload edges. A return bound of
@@ -79,8 +80,8 @@ pub use builder::{
 #[doc(hidden)]
 pub use compiled::join_delivery;
 pub use compiled::{
-    Compiled, CompiledEdge, CompiledNode, CompiledRouteDeclaration, CompiledSite, CompiledTag,
-    CompiledTopology, RouteBody, RoutePolicy,
+    Admit, AsyncRouteBody, Compiled, CompiledEdge, CompiledNode, CompiledRouteDeclaration,
+    CompiledSite, CompiledTag, CompiledTopology, Deliver, RouteBody, RoutePolicy, SyncRouteBody,
 };
 pub use control::ControlEdge;
 pub use inspection::{EdgeId, Link, NodeId, Topology, Vertex};
