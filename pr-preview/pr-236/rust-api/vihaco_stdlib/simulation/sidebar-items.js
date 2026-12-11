@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["Action","StepOutcome","TaskStatus"],"struct":["LamportClock","LamportTime","SimClock","Simulation","Simulator","Stamped","Task","TaskId","Timed","Timer","TimerId"],"type":["Candidate"]};
+window.SIDEBAR_ITEMS = {"enum":["Action","StepOutcome","TaskAction","TaskStatus"],"struct":["LamportClock","LamportTime","OrderedSimulation","Readiness","SimClock","Simulation","Simulator","Stamped","Task","TaskId","TaskOrder","TaskSet","Timed","Timer","TimerId"],"type":["Candidate","TaskSimulation"]};
