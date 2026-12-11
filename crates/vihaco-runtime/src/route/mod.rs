@@ -79,7 +79,7 @@ pub use builder::{
 };
 pub use compiled::{
     Compiled, CompiledEdge, CompiledNode, CompiledRouteDeclaration, CompiledSite, CompiledTag,
-    CompiledTopology, RouteBody,
+    CompiledTopology, RouteBody, SyncCompiledRouteDeclaration, SyncRouteBody,
 };
 pub use control::ControlEdge;
 pub use inline::InlinePath;

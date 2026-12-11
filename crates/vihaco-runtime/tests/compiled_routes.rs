@@ -117,7 +117,7 @@ fn fused_wait_resumes_or_drops_the_owned_handle_on_cancellation() {
         );
         // Binding on a temporary also checks that the callable can outlive
         // the declaration and use a shorter machine borrow.
-        let bound = submit().bind(&instruction, &(), &());
+        let bound = submit().bind_async(&instruction, &(), &());
         {
             let mut invocation = std::pin::pin!(bound(&mut machine));
             let mut cx = Context::from_waker(Waker::noop());
@@ -157,7 +157,7 @@ fn failed_producer_skips_the_fused_wait() {
         log: Log::default(),
         fail: true,
     };
-    let bound = submit().bind(&instruction, &(), &());
+    let bound = submit().bind_async(&instruction, &(), &());
     let mut invocation = std::pin::pin!(bound(&mut machine));
     assert!(
         matches!(invocation.as_mut().poll(&mut Context::from_waker(Waker::noop())), Poll::Ready(Err(e)) if e.to_string() == "issue failed")
@@ -202,7 +202,7 @@ mod pair_routes {
 fn repeated_waiting_fragments_move_distinct_handles_across_suspension() {
     let mut machine = machine();
     let i = Pair(Log::default());
-    let bound = pair_routes::pair().bind(&i, &(), &());
+    let bound = pair_routes::pair().bind_async(&i, &(), &());
     let mut invocation = std::pin::pin!(bound(&mut machine));
     let mut cx = Context::from_waker(Waker::noop());
     assert!(invocation.as_mut().poll(&mut cx).is_pending());
@@ -275,7 +275,7 @@ fn explicit_duplication_and_failed_success_prerequisite() {
     let mut machine = machine();
     for reject in [false, true] {
         let instruction = Broadcast(Log::default());
-        let bound = broadcast().bind(&instruction, &reject, &());
+        let bound = broadcast().bind_async(&instruction, &reject, &());
         let mut invocation = std::pin::pin!(bound(&mut machine));
         let Poll::Ready(result) = invocation
             .as_mut()
@@ -283,6 +283,23 @@ fn explicit_duplication_and_failed_success_prerequisite() {
         else {
             panic!("immediate route suspended")
         };
+        if reject {
+            assert_eq!(result.unwrap_err().to_string(), "invalid ticket");
+            assert_eq!(*instruction.0.borrow(), ["clone", "validate"]);
+        } else {
+            result.unwrap();
+            assert_eq!(*instruction.0.borrow(), ["clone", "validate", "publish"]);
+        }
+    }
+}
+
+#[test]
+fn direct_binding_delays_machine_access_and_preserves_prerequisites() {
+    for reject in [false, true] {
+        let instruction = Broadcast(Log::default());
+        let bound = broadcast().bind_sync(&instruction, &reject, &());
+        assert!(instruction.0.borrow().is_empty());
+        let result = bound(&mut machine());
         if reject {
             assert_eq!(result.unwrap_err().to_string(), "invalid ticket");
             assert_eq!(*instruction.0.borrow(), ["clone", "validate"]);

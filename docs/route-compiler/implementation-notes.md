@@ -214,3 +214,9 @@ Output grew by a constant number of tokens per segment. At the two largest
 fork sizes, doubling repeats doubled elapsed time. These measurements cover
 macro expansion; rustc's subsequent type checking and optimization take
 place outside the timed section.
+
+## PR 2 revision — Bind synchronous routes directly
+
+The compiler classifies the optimized operations, including waits folded into a producer. Eligible factories expose synchronous binding through their opaque declaration, and all factories support asynchronous binding. The first implementation accepts the immediate unit policy. See the [compiler pass reference](compiled-bodies.md) and the [route guide](../src/pages/guide/routes.md).
+
+On aarch64-apple-darwin with rustc 1.99.0, the paired release fixture emitted identical assembly for synchronous issue (136 bytes), suspending issue (264 bytes) and checked dispatch (2,656 bytes). Fault traces, allocations, polls and the 64-byte suspending future matched their handwritten counterparts.

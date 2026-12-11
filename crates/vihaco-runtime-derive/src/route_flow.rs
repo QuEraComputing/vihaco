@@ -138,6 +138,26 @@ impl Value {
 }
 
 impl Program<'_> {
+    /// Inspect the optimized program, including waits folded into a producer.
+    /// A fork's operations appear in this same schedule, so a wait in either
+    /// arm makes the complete route capable of suspension.
+    pub fn is_synchronous(&self) -> bool {
+        self.steps.iter().all(|step| {
+            step.waits.is_empty()
+                && match step.operation {
+                    Operation::Recipe(_, _, asynchronous)
+                    | Operation::Execute(_, asynchronous)
+                    | Operation::Apply(_, asynchronous)
+                    | Operation::Handle(_, _, asynchronous) => !asynchronous,
+                    Operation::Wait | Operation::AsyncBuild(_) => false,
+                    Operation::Build(_, _)
+                    | Operation::Duplicate
+                    | Operation::Move
+                    | Operation::Join => true,
+                }
+        })
+    }
+
     /// Move a handle straight into its wait when nothing observes the value
     /// between production and consumption. Tuple projections have independent
     /// ownership and keep their explicit moves. Policy calls and success edges

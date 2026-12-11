@@ -73,11 +73,21 @@ pub struct CompiledTopology {
 #[doc(hidden)]
 pub trait RouteBody<I, M, C: ?Sized> {
     const TOPOLOGY: &'static CompiledTopology;
-    fn bind<'a>(
+    fn bind_async<'a>(
         instruction: &'a I,
         context: &'a C,
         policy: &'a (),
     ) -> impl AsyncFnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C>;
+}
+
+/// A generated body whose operations can finish during the call.
+#[doc(hidden)]
+pub trait SyncRouteBody<I, M, C: ?Sized>: RouteBody<I, M, C> {
+    fn bind_sync<'a>(
+        instruction: &'a I,
+        context: &'a C,
+        policy: &'a (),
+    ) -> impl FnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C>;
 }
 
 pub trait CompiledRouteDeclaration<I, M, C: ?Sized>: StaticRouteDeclaration<I, M, C> {
@@ -91,18 +101,46 @@ pub trait CompiledRouteDeclaration<I, M, C: ?Sized>: StaticRouteDeclaration<I, M
     /// Bind inputs independently of the declaration borrow. The caller may
     /// drop the descriptor before lending the machine to this callable.
     #[inline]
-    fn bind<'a>(
+    fn bind_async<'a>(
         &self,
         instruction: &'a I,
         context: &'a C,
         policy: &'a (),
     ) -> impl AsyncFnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C> {
-        Self::Body::bind(instruction, context, policy)
+        Self::Body::bind_async(instruction, context, policy)
+    }
+
+    /// Bind a statically synchronous route. Invoking the returned function
+    /// executes the body directly and returns its first error or success.
+    #[inline]
+    fn bind_sync<'a>(
+        &self,
+        instruction: &'a I,
+        context: &'a C,
+        policy: &'a (),
+    ) -> impl FnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C>
+    where
+        Self::Body: SyncRouteBody<I, M, C>,
+    {
+        Self::Body::bind_sync(instruction, context, policy)
     }
 }
 
 #[doc(hidden)]
 pub struct Compiled<D, B>(D, PhantomData<fn() -> B>);
+
+/// Public return bound for a compiled route that supports both binding modes.
+/// The associated body constraint carries the proof across crate boundaries
+/// even when the author's function returns an opaque declaration.
+pub trait SyncCompiledRouteDeclaration<I, M, C: ?Sized>:
+    CompiledRouteDeclaration<I, M, C, Body: SyncRouteBody<I, M, C>>
+{
+}
+
+impl<I, M, C: ?Sized, D> SyncCompiledRouteDeclaration<I, M, C> for D where
+    D: CompiledRouteDeclaration<I, M, C, Body: SyncRouteBody<I, M, C>>
+{
+}
 
 impl<D, B> Compiled<D, B> {
     pub fn new(declaration: D, _: B) -> Self {

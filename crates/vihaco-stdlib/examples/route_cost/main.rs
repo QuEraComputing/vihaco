@@ -80,6 +80,17 @@ impl Execute<ops::Send> for Device {
 
 #[derive(Default)]
 struct Inbox(Vec<u32>);
+impl Apply<Reply> for Inbox {
+    type Effect = ();
+    type Error = eyre::Report;
+
+    fn apply(&mut self, reply: Reply) -> Result<()> {
+        ensure!(reply.0 != 2, "device fault");
+        self.0.push(reply.0);
+        Ok(())
+    }
+}
+
 impl Apply<u32> for Inbox {
     type Effect = ();
     type Error = std::convert::Infallible;
@@ -116,6 +127,26 @@ fn send() -> impl RouteDeclaration<ops::Send, Machine, Program> {
         .then(apply_effect_at::<InboxField>())
 }
 
+#[route(compile)]
+#[vihaco(crate = ::vihaco_runtime)]
+fn accept() -> impl RouteDeclaration<ops::Send, Machine, Program> {
+    step_graph::<ops::Send>()
+        .begin(prepare_message_at::<DeviceField, NoMessage>())
+        .then(execute_instruction_at::<DeviceField>())
+        .then(apply_effect_at::<InboxField>())
+}
+
+#[inline(never)]
+#[unsafe(no_mangle)]
+fn measured_sync(m: &mut Machine, i: &ops::Send, c: &Program) -> Result<()> {
+    if option_env!("ROUTE_COST_HAND").is_some() {
+        let message = <NoMessage as ReusableMessageRecipe<_, DeviceField, _, _>>::prepare(m, i, c)?;
+        m.inbox.apply(m.device.execute(i, message)?)
+    } else {
+        accept().bind_sync(i, c, &())(m)
+    }
+}
+
 static POLLS: AtomicUsize = AtomicUsize::new(0);
 static FUTURE_SIZE: AtomicUsize = AtomicUsize::new(0);
 
@@ -145,7 +176,7 @@ fn measured_issue(m: &mut Machine, i: &ops::Send, c: &Program) -> Result<()> {
         };
         drive(bound(m))
     } else {
-        drive(send().bind(i, c, &())(m))
+        drive(send().bind_async(i, c, &())(m))
     }
 }
 impl Step<DeviceField, ops::Send, Program> for Machine {
@@ -177,6 +208,11 @@ fn measured_dispatch(loaded: &mut Loadable<Image<Instruction>, Machine>) -> Resu
 }
 
 fn main() -> Result<()> {
+    let mut synchronous = Machine::default();
+    let module = Program::default();
+    measured_sync(&mut synchronous, black_box(&ops::Send(1)), &module)?;
+    ensure!(measured_sync(&mut synchronous, black_box(&ops::Send(2)), &module).is_err());
+    ensure!(synchronous.inbox.0 == [1]);
     for last in [1, 2] {
         let program = Program {
             code: vec![

@@ -81,6 +81,7 @@ pub(super) fn marker(
     types: (&Type, &Type, &Type),
     topology: TokenStream,
     body: TokenStream,
+    synchronous: bool,
 ) -> (TokenStream, TokenStream) {
     let (instruction, machine, context) = types;
     let (implementation, params, bounds) = generics.split_for_impl();
@@ -97,15 +98,33 @@ pub(super) fn marker(
         }
         GenericParam::Const(_) => None,
     });
+    let sync_impl = synchronous.then(|| quote! {
+        impl #implementation #api::SyncRouteBody<#instruction,#machine,#context> for __VihacoBody #params #bounds {
+            #[inline]
+            fn bind_sync<'__vihaco_bind>(instruction: &'__vihaco_bind #instruction, context: &'__vihaco_bind #context, _policy: &'__vihaco_bind ())
+                -> impl ::core::ops::FnOnce(&mut #machine) -> #root::runtime::eyre::Result<()>
+            {
+                move |machine: &mut #machine| #body
+            }
+        }
+    });
+    let asynchronous = if synchronous {
+        quote!(async move |machine: &mut #machine| {
+            <Self as #api::SyncRouteBody<#instruction,#machine,#context>>::bind_sync(instruction,context,_policy)(machine)
+        })
+    } else {
+        quote!(async move |machine: &mut #machine| #body)
+    };
     let declaration = quote! {
         struct __VihacoBody #implementation (::core::marker::PhantomData<fn() -> (#(#markers,)*)>) #bounds;
+        #sync_impl
         impl #implementation #api::RouteBody<#instruction,#machine,#context> for __VihacoBody #params #bounds {
             const TOPOLOGY: &'static #api::CompiledTopology = #topology;
             #[inline]
-            fn bind<'__vihaco_bind>(instruction: &'__vihaco_bind #instruction, context: &'__vihaco_bind #context, _policy: &'__vihaco_bind ())
+            fn bind_async<'__vihaco_bind>(instruction: &'__vihaco_bind #instruction, context: &'__vihaco_bind #context, _policy: &'__vihaco_bind ())
                 -> impl ::core::ops::AsyncFnOnce(&mut #machine) -> #root::runtime::eyre::Result<()>
             {
-                async move |machine: &mut #machine| #body
+                #asynchronous
             }
         }
     };
