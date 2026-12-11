@@ -4,8 +4,8 @@
 use super::instruction_out_of_bounds;
 use super::{ExecutionState, RunState};
 use std::ops::ControlFlow;
-use vihaco_abi::word::Word;
-use vihaco_module::module::LocalModule;
+use vihaco_abi::{Type, Value, word::Word};
+use vihaco_module::module::{LocalModule, NoInfo};
 use vihaco_runtime::{Dispatch, HasProgram};
 
 /// Enter main and execute through the composite's authored Steps.
@@ -149,21 +149,187 @@ pub fn execute_instruction_with_context<M, I, V, Ty, Info, S, C: ?Sized>(
 where
     M: HasProgram<Program = ExecutionState<S>> + Dispatch<C, Instruction = I>,
 {
+    let fetched = fetch_instruction(module, machine, instruction_override)?;
+    let instruction = fetched.instruction();
+    fetched.control_current(machine, |m, _| m.dispatch(instruction, context))
+}
+
+/// A checked borrow of an instruction and its originating module. An override
+/// replaces only the instruction. Both PCs and the module still describe the
+/// original fetch, so a delayed call or branch uses the correct metadata.
+#[must_use]
+pub struct FetchedInstruction<'a, I, V = Value, Ty = Type, Info = NoInfo> {
+    pc: u32,
+    next_pc: u32,
+    instruction: &'a I,
+    module: &'a LocalModule<I, V, Ty, Info>,
+}
+
+impl<'a, I, V, Ty, Info> FetchedInstruction<'a, I, V, Ty, Info> {
+    /// Borrow the instruction from the program image or its override.
+    pub fn instruction(&self) -> &'a I {
+        self.instruction
+    }
+
+    pub fn module(&self) -> &'a LocalModule<I, V, Ty, Info> {
+        self.module
+    }
+
+    pub fn pc(&self) -> u32 {
+        self.pc
+    }
+
+    /// Execute via generated dispatch. Program instructions see the next PC and
+    /// can replace it with their own control flow.
+    ///
+    /// # Errors
+    /// Rejects a stale fetch and propagates dispatch errors.
+    pub fn dispatch<M, S, C: ?Sized>(self, machine: &mut M, context: &C) -> eyre::Result<()>
+    where
+        M: HasProgram<Program = ExecutionState<S>> + Dispatch<C, Instruction = I>,
+    {
+        let instruction = self.instruction;
+        self.run_sync_control(machine, |m, _| m.dispatch(instruction, context))
+    }
+
+    /// Install the sequential PC before control execution. On runnable
+    /// success preserve the callback's branch target. On halt or fault
+    /// retain the originating PC for inspection.
+    pub fn run_sync_control<M, S>(
+        self,
+        machine: &mut M,
+        run: impl FnOnce(&mut M, &'a LocalModule<I, V, Ty, Info>) -> eyre::Result<()>,
+    ) -> eyre::Result<()>
+    where
+        M: HasProgram<Program = ExecutionState<S>>,
+    {
+        ensure_current(self.pc, machine)?;
+        self.control_current(machine, run)
+    }
+
+    fn control_current<M, S>(
+        self,
+        machine: &mut M,
+        run: impl FnOnce(&mut M, &'a LocalModule<I, V, Ty, Info>) -> eyre::Result<()>,
+    ) -> eyre::Result<()>
+    where
+        M: HasProgram<Program = ExecutionState<S>>,
+    {
+        machine.program_mut().pc = self.next_pc;
+        let result = run(machine, self.module);
+        let program = machine.program_mut();
+        if result.is_err() || !matches!(program.run_state, RunState::Runnable) {
+            program.pc = self.pc;
+        }
+        result
+    }
+
+    /// Execute a synchronous route against this fetch and retire its PC.
+    pub fn run_sync_route<M, S>(
+        self,
+        machine: &mut M,
+        run: impl FnOnce(&mut M) -> eyre::Result<()>,
+    ) -> eyre::Result<()>
+    where
+        M: HasProgram<Program = ExecutionState<S>>,
+    {
+        ensure_current(self.pc, machine)?;
+        let result = run(machine);
+        retire_sequential(self.pc, self.next_pc, machine, result)
+    }
+
+    /// Run an instruction route and install the sequential PC on success.
+    ///
+    /// The route must preserve the PC and runnable state. The original PC stays
+    /// visible while the future is pending.
+    ///
+    /// # Errors
+    /// Rejects a stale fetch or changes to the program control state and
+    /// propagates errors from the route.
+    pub fn run_async_route<M, S>(
+        self,
+        machine: &mut M,
+        run: impl AsyncFnOnce(&mut M) -> eyre::Result<()>,
+    ) -> impl Future<Output = eyre::Result<()>>
+    where
+        M: HasProgram<Program = ExecutionState<S>>,
+    {
+        // Only the two PCs participate in retirement. Extract them before
+        // creating the future so neither the instruction nor its module
+        // occupies a second slot across a device wait.
+        run_sequential(self.pc, self.next_pc, machine, run)
+    }
+}
+
+async fn run_sequential<M, S>(
+    pc: u32,
+    next_pc: u32,
+    machine: &mut M,
+    run: impl AsyncFnOnce(&mut M) -> eyre::Result<()>,
+) -> eyre::Result<()>
+where
+    M: HasProgram<Program = ExecutionState<S>>,
+{
+    ensure_current(pc, machine)?;
+    let result = run(machine).await;
+    retire_sequential(pc, next_pc, machine, result)
+}
+
+fn retire_sequential<M, S>(
+    pc: u32,
+    next_pc: u32,
+    machine: &mut M,
+    result: eyre::Result<()>,
+) -> eyre::Result<()>
+where
+    M: HasProgram<Program = ExecutionState<S>>,
+{
     let program = machine.program_mut();
+    let unchanged = program.pc == pc && matches!(program.run_state, RunState::Runnable);
+    program.pc = pc;
+    result?;
+    eyre::ensure!(unchanged, "instruction route changed program control state");
+    program.pc = next_pc;
+    Ok(())
+}
+
+fn ensure_current<M, S>(pc: u32, machine: &M) -> eyre::Result<()>
+where
+    M: HasProgram<Program = ExecutionState<S>>,
+{
+    let program = machine.program();
     program.ensure_running()?;
-    let position = program.pc;
-    let fetched = module
+    eyre::ensure!(program.pc == pc, "fetched instruction is at a different PC");
+    Ok(())
+}
+
+/// Borrow the instruction at the current PC and compute its sequential PC.
+/// An optional override replaces the payload at that position.
+///
+/// # Errors
+/// Rejects a non-runnable invocation, missing frame, invalid fetch, or PC overflow.
+pub fn fetch_instruction<'a, M, I, V, Ty, Info, S>(
+    module: &'a LocalModule<I, V, Ty, Info>,
+    machine: &M,
+    instruction_override: Option<&'a I>,
+) -> eyre::Result<FetchedInstruction<'a, I, V, Ty, Info>>
+where
+    M: HasProgram<Program = ExecutionState<S>>,
+{
+    let program = machine.program();
+    program.ensure_running()?;
+    let pc = program.pc;
+    let instruction = module
         .code
-        .get(position as usize)
-        .ok_or_else(|| instruction_out_of_bounds(position, module.code.len()))?;
-    let instruction = instruction_override.unwrap_or(fetched);
-    program.pc = position
+        .get(pc as usize)
+        .ok_or_else(|| instruction_out_of_bounds(pc, module.code.len()))?;
+    let next_pc = pc
         .checked_add(1)
         .ok_or_else(|| eyre::eyre!("program counter overflow"))?;
-    let result = machine.dispatch(instruction, context);
-    let program = machine.program_mut();
-    if result.is_err() || !matches!(program.run_state, RunState::Runnable) {
-        program.pc = position;
-    }
-    result
+    Ok(FetchedInstruction {
+        module,
+        pc,
+        next_pc,
+        instruction: instruction_override.unwrap_or(instruction),
+    })
 }

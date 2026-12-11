@@ -4,7 +4,7 @@ error[E0277]: the trait bound `Machine<u16>: Dispatch` is not satisfied
 14 |     require_dispatch::<Machine<u16>>();
    |                        ^^^^^^^^^^^^ unsatisfied trait bound
    |
-help: the trait `vihaco_runtime::Step<cpu, arithmetic::Add>` is not implemented for `Machine<u16>`
+help: the trait `vihaco_runtime::Step<__vihaco_fields_Machine::__markers::cpu, arithmetic::Add>` is not implemented for `Machine<u16>`
       but it is implemented for `Machine<u8>`
   --> tests/compile_fail/inventory/missing-generic-step.rs:9:1
    |

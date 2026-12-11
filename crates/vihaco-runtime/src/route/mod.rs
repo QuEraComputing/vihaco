@@ -8,12 +8,13 @@
 //! and returns a zero-sized route. [StepBuilder::registered_topology] projects
 //! the same path with its authored names for host configuration.
 //!
-//! Calling [Route::run_inline] selects the inline interpreter for a finished
-//! synchronous route and runs it under the current machine borrow.
-//! Async operations and [await_work] mark where a route may park. The route
-//! declaration checks the payloads across those stages. A runtime backend
-//! provides storage and drives suspended work.
-
+//! Use `#[route(compile)]` to generate an executable declaration.
+//! [AsyncCompiledRouteDeclaration::bind_async] borrows the instruction, context and policy.
+//! Calling the result with a mutable machine creates the future a backend polls.
+//! Async operations and [await_work] may suspend it while retaining the payload
+//! for the next stage. [SyncCompiledRouteDeclaration::bind_sync] returns a direct
+//! callable for a synchronous graph whose policy hooks all return ready waits.
+//!
 //! Give an operation a typed identity with `stage::<Key>()` and add a
 //! prerequisite with `after::<Key>()`. At setup, [Topology::control_edges]
 //! resolves these prerequisites independently of payload edges. A return bound of
@@ -66,7 +67,6 @@ mod annotations;
 mod builder;
 mod compiled;
 mod control;
-mod inline;
 mod inspection;
 mod operations;
 mod payload;
@@ -85,7 +85,6 @@ pub use compiled::{
     SyncCompiledRouteDeclaration, SyncRouteBody,
 };
 pub use control::ControlEdge;
-pub use inline::InlinePath;
 pub use inspection::{EdgeId, Link, NodeId, Topology, Vertex};
 pub use operations::{
     WorkHandle, apply_effect_at, async_apply_effect_at, async_build_message_at,

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 pub mod program;
+pub mod route_builder;
 
 pub mod clock;
 pub mod observer;
@@ -10,7 +11,9 @@ pub mod debugger;
 
 pub mod execution_state;
 
-pub use execution_state::{ExecutionState, NoCustomState, RunState};
+pub use execution_state::{
+    ExecutionState, FetchedInstruction, NoCustomState, RunState, fetch_instruction,
+};
 
 pub mod image;
 

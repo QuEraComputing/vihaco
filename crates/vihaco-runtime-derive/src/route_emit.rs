@@ -205,7 +205,7 @@ pub(super) fn marker(
         bodies.extend(quote! {
             impl #ig #api::#capability<'__vihaco_bind,#instruction,#machine,#context,__VihacoPolicy> for #name #params #wg {
                 #[inline]
-                fn #bind(instruction:&'__vihaco_bind #instruction,context:&'__vihaco_bind #context,_policy:&'__vihaco_bind __VihacoPolicy)
+                fn #bind<'__inputs>(instruction:&'__inputs #instruction,context:&'__inputs #context,_policy:&'__vihaco_bind __VihacoPolicy)
                     -> impl ::core::ops::#callable(&mut #machine)->#root::runtime::eyre::Result<()> {
                     #binding
                 }

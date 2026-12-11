@@ -11,7 +11,7 @@ note: expected this to be `std::future::Ready<()>`
    |                     ^^^^^^^^^^^
    = note: expected struct `std::future::Ready<()>`
               found struct `std::future::Pending<()>`
-note: required for `__VihacoRouteBody_publish` to implement `vihaco_runtime::route::SyncRouteBody<'_, Issue, Machine, str, Timing>`
+note: required for `__VihacoRouteBody_publish` to implement `vihaco_runtime::route::SyncRouteBody<'_, support::control::Issue, Machine, str, Timing>`
   --> tests/compile_fail/routes/../../support/policy_route.rs
    |
    | #[route(compile)]
@@ -21,7 +21,7 @@ note: required for `__VihacoRouteBody_publish` to implement `vihaco_runtime::rou
    = note: associated types for the current `impl` cannot be restricted in `where` clauses
    = note: associated types for the current `impl` cannot be restricted in `where` clauses
    = note: associated types for the current `impl` cannot be restricted in `where` clauses
-   = note: required for `impl AsyncCompiledRouteDeclaration<Issue, Machine, str, Body = __VihacoRouteBody_publish>` to implement `SyncCompiledRouteDeclaration<'_, Issue, Machine, str, Timing>`
+   = note: required for `impl AsyncCompiledRouteDeclaration<support::control::Issue, Machine, str, Body = __VihacoRouteBody_publish>` to implement `SyncCompiledRouteDeclaration<'_, support::control::Issue, Machine, str, Timing>`
    = note: this error originates in the attribute macro `route` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0271]: type mismatch resolving `<Timing as Deliver<Bus>>::Wait<'_> == Ready<()>`
@@ -39,7 +39,7 @@ note: expected this to be `std::future::Ready<()>`
    |                     ^^^^^^^^^^^
    = note: expected struct `std::future::Ready<()>`
               found struct `std::future::Pending<()>`
-note: required for `__VihacoRouteBody_publish` to implement `vihaco_runtime::route::SyncRouteBody<'_, Issue, Machine, str, Timing>`
+note: required for `__VihacoRouteBody_publish` to implement `vihaco_runtime::route::SyncRouteBody<'_, support::control::Issue, Machine, str, Timing>`
   --> tests/compile_fail/routes/../../support/policy_route.rs
    |
    | #[route(compile)]
@@ -55,6 +55,6 @@ note: required by a bound in `bind_sync`
    |     Self::Body: SyncRouteBody<'a, I, M, C, P>,
    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `SyncCompiledRouteDeclaration::bind_sync`
 ...
-   |     fn bind_sync(
+   |     fn bind_sync<'inputs>(
    |        --------- required by a bound in this associated function
    = note: this error originates in the attribute macro `route` (in Nightly builds, run with -Z macro-backtrace for more info)

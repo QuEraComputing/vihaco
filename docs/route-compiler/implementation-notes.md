@@ -257,6 +257,115 @@ before constructing the future. Stateful policies default to all typed waits.
 The unit policy selects the plain body. Routes without tags emit one body.
 The annotated paired build again has a 64-byte future, identical issue and
 dispatch assembly (264 and 2,656 bytes), and identical allocations and polls.
+
+## PR 4, step 1 — Checked fetch and retirement
+
+A fetch borrows the instruction and its module without borrowing the machine.
+Control operations see the sequential PC on entry and may replace it with a
+branch target. An ordinary route keeps the original PC until it returns unit
+successfully. Dropping a pending route leaves that PC available for inspection.
+The debugger's displaced instruction uses the original module and PC checks.
+
+The synchronous context-taking runner already has a fresh fetch, so it shares
+the control retirement logic without repeating the entry check. A callable
+issued later checks the machine again. Integration tests exercise an override,
+stale issue, and cancellation before retirement followed by explicit retry.
+
+Comments in the route compiler trace the compiled body back to the builder
+witness rustc checks. They explain how join operands keep declaration order,
+how fused waits retain their logical identities, and why policy selection
+happens before the invocation future is constructed.
+
+## PR 4, step 2 — Map the composite inventory
+
+`instruction_routes!` queries the inventory emitted by the composite, checks
+that every leaf has exactly one binding and emits an exhaustive match. An
+ordinary arm lends its leaf and context to the compiled callable. A control
+arm passes the leaf and the checked module to the selected synchronous
+callback. The mapping uses the same variant-name encoder as the composite.
+
+The plan left the spelling for custom module types open. The optional
+`module = (Value, Type, Info);` clause follows the module's type parameter
+order. The stdlib exports the macro and the facade re-exports it. A small
+declarative entry point carries the stdlib path through both expansion passes
+so callers may use the facade or rename the stdlib dependency.
+
+Integration tests bind two counters of the same component type using
+different field paths and a module with custom values, types and metadata.
+A second test drives call and return through the control mapping and checks
+the PC sequence 0, 2, 3, 1 and final stack. Compile-fail fixtures cover
+missing and overlapping bindings.
+
+## PR 4, step 3 — Retire interpreted execution
+
+The synchronous CPU and waveform examples now bind compiled futures. Their
+Step implementations poll once because the routes use synchronous hooks and
+the immediate policy. A pending result is an error in these examples. The
+loaded job example already drives suspending compiled routes under its scheduler.
+
+The borrowed-instruction, terminal-fork and pending-handoff tests now exercise
+compiled callables. The inline interpreter, its public execution trait and
+the fixture for its executor-specific prerequisite restriction were removed.
+The static topology and builder validation interfaces remain available.
+
+## PR 4, step 4 — Issue playback instructions
+
+The playback example loads requester and worker from the same SST file.
+The synchronous prepare helper inspects the checked leaf for reply admission
+and returns its bound callable before borrowing the machine for issue. The
+issuing task polls the pinned invocation with its own waker and records its
+first suspension and retirement. The requester leaves the reply in the inbox
+until Recv issues. Recv consumes it, writes it to the operand stack and
+retires in the same turn.
+
+The example reuses the prototype's two dedicated Tokio stream threads and
+its simple simulated replay for comparison. Independent simulation steps
+and causal timestamps belong to PR 5. Tokio is a dev dependency. The job
+and playback examples share their single-future scheduler.
+
+The checked-issue tests include a taken branch, call and return through
+the fetched module, halt, a debugger override, a stale fetch and a device
+fault at the original PC. The two-stream tests verify deferred worker
+instructions, same-turn reply consumption and playback completion after halt.
+
+The Windows run exposed an assumption in the branch and fault tests. They edit
+the embedded playback program using multiline SST fragments. The fixture now
+checks out with LF on every platform so those edits select the intended program.
+
+## PR 4, step 5 — Compare public playback dispatch with handwritten Rust
+
+Run `sh crates/vihaco-stdlib/examples/async_playback/cost/compare.sh` on
+Apple Silicon with rustc 1.99.0, target aarch64-apple-darwin. Each variant
+loads the same two SST streams. The handwritten mapping invokes the five
+port instructions, their handlers and waits directly. Both mappings use the
+checked PC rules and standard program control callback. Two additional
+builds pass the module separately at lookup.
+
+| Release build | Fetch | Callable | Invocation | Issue | Stream |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Generated, checked module | 24 | 24 | 344 | 456 | 928 |
+| Handwritten, checked module | 24 | 24 | 344 | 456 | 928 |
+| Generated, separate module | 16 | 24 | 344 | 456 | 928 |
+| Handwritten, separate module | 16 | 24 | 344 | 456 | 928 |
+
+Sizes are bytes. The first paired build matched generated to handwritten
+but retained the entire fetch inside sequential retirement, making the
+module-carrying stream 16 bytes larger than the separate-module control.
+Extracting the originating and sequential PCs before building that future
+removed the excess storage. The stale-PC check still runs on the first poll.
+Absolute sizes differ from the prototype's 912-byte reference on this build.
+
+Stock playback, branch and call/return traces agree between variants. The
+worker without a sample faults in both. Generated and handwritten replay
+each allocate 13 times and poll issued invocations 14 times. Rust inlines
+the dispatch poll into the stream poll on this target. Its linked code is
+16,296 bytes for each implementation, and each executes 3,380 instructions
+in that function over one replay. Timing includes its callees. A 24-pair
+run with 20,000 replays per sample measured medians of 1,029 and 1,037 ns
+for generated and handwritten, with a paired geometric mean ratio of 1.0002
+and a 95% bootstrap interval of 0.9848 to 1.0174.
+An independent run of the final script measured 988 and 983 ns, ratio
+1.0098 (95% interval 0.9861 to 1.0433). Both intervals include parity.
 ## PR 2 revision — Bind synchronous routes directly
 
 The compiler classifies the optimized operations, including waits folded into a producer. Eligible factories expose synchronous binding through their opaque declaration, and all factories support asynchronous binding. The first implementation accepts the immediate unit policy. See the [compiler pass reference](compiled-bodies.md) and the [route guide](../src/pages/guide/routes.md).
@@ -269,7 +378,20 @@ Stage and edge annotations independently require Admit and Deliver implementatio
 
 The first release comparison found that awaiting immediate hooks increased the suspending future from 64 to 72 bytes. Keeping the existing empty RoutePolicy implementation for a custom backend and performing unit-policy selection at binding recovered the handwritten layout and assembly. The unit-policy optimization skips only the unit implementation's known no-op hooks.
 
+## PR 4 revision — Compose checked instruction handlers
+
+The composite publishes field-qualified occurrence keys. Downstream providers attach functions with the typed builder and merge disjoint groups. A complete set selects its checked invocation in one exhaustive match. The existing mapping macro remains available. Checked ordinary handlers share PC retirement with compiled routes, and checked control handlers retain the typed originating module. The derive crate has no stdlib dependency. The four unpublished fixture crates exercise a machine, two providers and a consumer, including provider-local multi-binding return types.
+
+Binding now distinguishes the policy borrow retained at lookup from the shorter instruction and context borrows at issue. Carrying a reference to unit added eight bytes to the callable. The API accepts unit by value or a backend policy by reference. This restored the 24-byte callable, 344-byte invocation, 456-byte issue future, and 928-byte stream on Apple Silicon with rustc 1.99. Playback produces the same traces, 13 allocations and 14 polls. The time spent in the stream poll including callees had a builder/macro ratio of 0.995 (24 paired samples, bootstrap 95% interval 0.973–1.017). The builder outlines more code into callees, so instruction counts limited to the stream-poll symbol have different coverage.
+
+The release `dispatch_cost` fixture separately measures pre-fetched checked issue and validates both device totals and the final PC after each batch. Median ns per instruction for repeated / alternating / shuffled instructions were 3.97 / 3.92 / 3.97 for the async macro, 3.89 / 3.78 / 3.85 for the async builder, and 0.76 / 0.76 / 1.22 for direct synchronous builder lookup. These are local measurements. Run `cargo run --release -p route-test-app --bin dispatch_cost` and `sh crates/vihaco-stdlib/examples/async_playback/cost/compare.sh` to repeat them.
+
+The additional occurrence key names cause rustc to qualify some instruction and field types in existing diagnostic snapshots. Their error conditions remain the same.
+
 ## Review of the route compiler stack
 
 - **Validation and futures (PRs 1–2).** Fragment validation, operation lowering and node descriptor emission have separate entry points. The async declaration is named `AsyncCompiledRouteDeclaration`. Message, execution and effect-handling primitives keep their existing names.
 - **Policy (PR 3).** The declaration’s sync extension requires a synchronous body for the chosen policy. The compiler builds delivery indices after wait fusion so control prerequisites continue to address the correct schedule position. Operation emission owns the payload expression and the enclosing schedule owns hook timing.
+- **Invocation composition (PR 4).** The builder replaces the mapping macro and lookup trait. This intentionally breaks callers of the old interface. Attach compiled factories with `.at`, functions with `.handle_sync` or `.handle_async`, and module-aware control handlers with `.control_sync`. Downstream crates can merge partial providers. The handwritten exhaustive match is the maintained performance baseline. The older macro measurements above describe the earlier implementation.
+
+The revised two-leaf fixture timed pre-fetched issue with identical compiled factories. On Apple Silicon with rustc 1.99.0, median nanoseconds per instruction for repeated, alternating and shuffled inputs were 3.40 / 3.39 / 3.58 for a handwritten async match, 4.06 / 4.03 / 4.48 for the async builder, and 0.95 / 0.85 / 1.37 for the sync builder. Each median uses 36 samples. These timings include invocation and retirement. They do not isolate enum selection. Before stream-driver extraction, the paired playback benchmark measured a builder/handwritten time ratio of 1.024 (bootstrap 95% interval 1.001–1.047). Both variants used 13 allocations and 14 polls.
