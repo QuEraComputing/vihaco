@@ -57,33 +57,7 @@ fn expand_module(mut module: ItemMod) -> Result<TokenStream> {
     for item in items.drain(..) {
         match item {
             Item::Fn(f) if f.attrs.iter().any(|a| a.path().is_ident("fragment")) => {
-                for attr in &f.attrs {
-                    if attr.path().is_ident("fragment") {
-                        attr.meta.require_path_only()?;
-                    } else if !attr.path().is_ident("doc") {
-                        return Err(syn::Error::new_spanned(
-                            attr,
-                            "unsupported route fragment attribute",
-                        ));
-                    }
-                }
-                if !f.sig.inputs.is_empty()
-                    || !f.sig.generics.params.is_empty()
-                    || f.sig.generics.where_clause.is_some()
-                    || f.sig.asyncness.is_some()
-                    || f.sig.unsafety.is_some()
-                    || f.sig.constness.is_some()
-                    || f.sig.abi.is_some()
-                    || f.sig.variadic.is_some()
-                    || !matches!(f.vis, syn::Visibility::Inherited)
-                    || !matches!(f.sig.output, ReturnType::Default)
-                    || !matches!(f.block.stmts.as_slice(), [syn::Stmt::Expr(_, None)])
-                {
-                    return Err(syn::Error::new_spanned(
-                        f,
-                        "expected a parameterless fragment containing one builder expression",
-                    ));
-                }
+                validate_fragment(&f)?;
                 if fragments.insert(f.sig.ident.to_string(), f.block).is_some() {
                     return Err(syn::Error::new_spanned(
                         f.sig.ident,
@@ -104,6 +78,39 @@ fn expand_module(mut module: ItemMod) -> Result<TokenStream> {
     }
     *items = retained;
     Ok(quote!(#module))
+}
+
+/// A fragment is substituted as a builder expression. Reject function features
+/// whose meaning would be lost when its body is inserted into another scope.
+fn validate_fragment(f: &ItemFn) -> Result<()> {
+    for attr in &f.attrs {
+        if attr.path().is_ident("fragment") {
+            attr.meta.require_path_only()?;
+        } else if !attr.path().is_ident("doc") {
+            return Err(syn::Error::new_spanned(
+                attr,
+                "unsupported route fragment attribute",
+            ));
+        }
+    }
+    if !f.sig.inputs.is_empty()
+        || !f.sig.generics.params.is_empty()
+        || f.sig.generics.where_clause.is_some()
+        || f.sig.asyncness.is_some()
+        || f.sig.unsafety.is_some()
+        || f.sig.constness.is_some()
+        || f.sig.abi.is_some()
+        || f.sig.variadic.is_some()
+        || !matches!(f.vis, syn::Visibility::Inherited)
+        || !matches!(f.sig.output, ReturnType::Default)
+        || !matches!(f.block.stmts.as_slice(), [syn::Stmt::Expr(_, None)])
+    {
+        return Err(syn::Error::new_spanned(
+            f,
+            "expected a parameterless fragment containing one builder expression",
+        ));
+    }
+    Ok(())
 }
 
 fn expand_function(route: &mut ItemFn, fragments: &BTreeMap<String, Box<Block>>) -> Result<()> {
