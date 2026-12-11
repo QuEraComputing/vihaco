@@ -1,0 +1,223 @@
+<!DOCTYPE html><html lang="en"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Define and inspect a typed route and diagnose invalid stage dependencies."><title>Checked instruction routes — vihaco</title><script>
+      (() => {
+        // localStorage can throw when storage is blocked (hardened privacy
+        // settings, sandboxed frames); fall back to "auto" so the theme still
+        // applies before first paint.
+        let stored = "auto";
+        try { stored = localStorage.getItem("vihaco-theme") || "auto"; } catch (e) {}
+        const sysDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        const resolved = stored === "auto" ? (sysDark ? "dark" : "light") : stored;
+        document.documentElement.setAttribute("data-theme", resolved);
+        document.documentElement.setAttribute("data-theme-pref", stored);
+      })();
+    </script><link rel="stylesheet" href="/vihaco/pr-preview/pr-234/_astro/Base.Wd5z-zFf.css"></head> <body> <header class="masthead"> <div class="masthead-inner"> <a class="brand" href="/vihaco/pr-preview/pr-234/"> <span class="brand-mark" aria-hidden="true"></span> <span class="brand-mono">vihaco</span> <span class="brand-sub">/ virtual ISA &amp; machine framework</span> </a> <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Open navigation menu"> <span class="nav-toggle-bars" aria-hidden="true"></span> </button> <nav class="nav-links" id="primary-nav"> <a href="/vihaco/pr-preview/pr-234/">Overview</a><a href="/vihaco/pr-preview/pr-234/quickstart">Quick Start</a><a href="/vihaco/pr-preview/pr-234/guide" aria-current="page">Author’s Guide</a><a href="/vihaco/pr-preview/pr-234/reference">Reference</a> <div class="theme-toggle" role="group" aria-label="Theme"> <button type="button" data-theme-set="light" title="Light theme" aria-label="Light theme" aria-pressed="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <circle cx="12" cy="12" r="4"></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path> </svg> </button> <button type="button" data-theme-set="dark" title="Dark theme" aria-label="Dark theme" aria-pressed="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path> </svg> </button> <button type="button" data-theme-set="auto" title="Match system theme" aria-label="Auto (follow system)" aria-pressed="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <rect x="3" y="4" width="18" height="13" rx="2"></rect> <path d="M8 21h8M12 17v4"></path> </svg> </button> </div> </nav> </div> </header> <main> <div class="page-shell page-shell--3col"> <details class="page-sections side-nav" aria-label="Author’s guide"> <summary class="page-toc-label">Author’s guide</summary> <ol> <li> <a href="/vihaco/pr-preview/pr-234/guide">Start here</a> </li><li> <a href="/vihaco/pr-preview/pr-234/guide/mental-model">The mental model</a> </li><li> <a href="/vihaco/pr-preview/pr-234/guide/first-machine">Your first machine</a> </li><li> <a href="/vihaco/pr-preview/pr-234/guide/essentials">Essential concepts</a> </li><li> <a href="/vihaco/pr-preview/pr-234/guide/instructions">Dialects and instructions</a> </li><li> <a href="/vihaco/pr-preview/pr-234/guide/components">Writing components</a> </li><li> <a href="/vihaco/pr-preview/pr-234/guide/messages">Preparing messages</a> </li><li> <a href="/vihaco/pr-preview/pr-234/guide/stack">Stack inputs and outputs</a> </li><li> <a href="/vihaco/pr-preview/pr-234/guide/composites">Writing composites</a> </li><li> <a href="/vihaco/pr-preview/pr-234/guide/execution">Executing one instruction</a> </li><li> <a href="/vihaco/pr-preview/pr-234/guide/routes" aria-current="page">Checked instruction routes</a> </li><li> <a href="/vihaco/pr-preview/pr-234/guide/effects">Handling effects</a> </li><li> <a href="/vihaco/pr-preview/pr-234/guide/program-execution">Running programs</a> </li><li> <a href="/vihaco/pr-preview/pr-234/guide/loadables">Images and Loadables</a> </li><li> <a href="/vihaco/pr-preview/pr-234/guide/parser">Parsing source</a> </li><li> <a href="/vihaco/pr-preview/pr-234/guide/parser-advanced">Loading SST programs</a> </li><li> <a href="/vihaco/pr-preview/pr-234/guide/sst-reference">Emitting SST from a compiler</a> </li><li> <a href="/vihaco/pr-preview/pr-234/guide/instructions-advanced">Binary formats</a> </li><li> <a href="/vihaco/pr-preview/pr-234/guide/patterns">Patterns for larger machines</a> </li><li> <a href="/vihaco/pr-preview/pr-234/guide/testing">Testing and extending</a> </li><li> <a href="/vihaco/pr-preview/pr-234/guide/parser-patterns">Pattern parser reference</a> </li> </ol> </details> <div class="page-toc-content">  <article class="shell narrow guide-body"> <h1 id="checked-instruction-routes">Checked instruction routes</h1>
+<p>A route describes how a machine prepares a message for one instruction, executes it on a device and consumes the effect. Each use of an operation is an <strong>occurrence</strong>. A payload edge carries its result to the next consumer. A stage key lets another occurrence require its successful completion with <code>.after::&#x3C;Key>()</code>. The route’s context type specifies the data its handlers can borrow.</p>
+<p>Here a counter accepts a pulse. Its execution returns unit, so the route can finish immediately after execution. Inspecting its topology requires no machine instance.</p>
+<pre><code class="language-rust">use vihaco::{NoMessage, field};
+use vihaco::runtime::route::*;
+
+struct CounterBus;
+impl Annotation for CounterBus {
+    type Value = ();
+    const VALUE: &#x26;'static () = &#x26;();
+}
+
+#[derive(Default)]
+struct Trace(std::cell::Cell&#x3C;usize>);
+impl RoutePolicy for Trace {}
+impl Deliver&#x3C;CounterBus> for Trace {
+    type Wait&#x3C;'a> = std::future::Ready&#x3C;()>;
+    fn deliver(&#x26;self) -> Self::Wait&#x3C;'_> {
+        self.0.set(self.0.get() + 1);
+        std::future::ready(())
+    }
+}
+
+#[route(compile)]
+fn pulse_route() -> impl RouteDeclaration&#x3C;ops::Pulse, Machine, ()> {
+    step_graph::&#x3C;ops::Pulse>()
+        .begin(prepare_message_at::&#x3C;field!(Machine::counter), NoMessage>())
+        .then_via(
+            edge().annotate::&#x3C;CounterBus>(),
+            execute_instruction_at::&#x3C;field!(Machine::counter)>().stage::&#x3C;Counted>(),
+        )
+}
+
+let topology = pulse_route().registered_topology();
+assert_eq!(topology.nodes.len(), 2);
+assert_eq!(topology.edges.len(), 1);
+let mut machine = Machine { counter: Counter };
+let trace = Trace::default();
+let run = pulse_route().bind_sync(&#x26;ops::Pulse, &#x26;(), &#x26;trace);
+assert_eq!(trace.0.get(), 0);
+run(&#x26;mut machine).unwrap();
+assert_eq!(trace.0.get(), 1);
+</code></pre>
+<p>If the counter returned a payload, the next operation would need to consume it. A useful diagnostic in larger routes is an unknown stage reference. For example, if a fragment marks its execution <code>.stage::&#x3C;Counted>()</code>, an outer <code>.after::&#x3C;Counted>()</code> cannot name that private stage. When the outer consumer already receives the fragment’s result, remove that redundant dependency. If another arm needs an explicit prerequisite, mark a stage in their shared scope. Rust checks even a route function that nobody calls.</p>
+<p>Run <code>cargo run -p vihaco-stdlib --example static_graph_routes</code> to see a complete machine deliver a waveform to two sinks and join their receipts. The contributor reference traces the macro expansion and the type proof for declarations like these. <a href="https://github.com/QuEraComputing/vihaco/blob/work/route-compiler-validation/docs/route-compiler/validation.md">Declaration validation</a></p>
+<h2 id="binding-the-instruction">Binding the instruction</h2>
+<p>On a compiled declaration, <code>bind_sync(instruction, context, &#x26;())</code> captures the inputs. Calling the result with a mutable machine executes the route and returns its result directly. <code>bind_async</code> takes the same arguments and returns a callable whose invocation can be awaited. It also works for the pulse above. Binding can precede a scheduler’s admission decision because the machine borrow starts at invocation.</p>
+<p>A route using an async operation or <code>await_work()</code> exposes <code>bind_async</code>. Even a device that usually has a result ready can suspend on another invocation. An unavailable <code>SyncRouteBody</code> bound at a call to <code>bind_sync</code> means the caller should bind asynchronously and retain the future until completion.</p>
+<p>Code using the former <code>.bind(i, c, &#x26;())</code> spelling should use <code>.bind_async(i, c, &#x26;())</code> to preserve its existing polling behavior. A caller that only accepts synchronous execution can use <code>bind_sync</code> and call the result directly.</p>
+<h2 id="adding-simulated-latency">Adding simulated latency</h2>
+<p>The second argument to binding is the route context borrowed by its operations. The third selects how the backend interprets annotations. For the pulse, a simulation can implement <code>Deliver&#x3C;CounterBus></code> with a timer borrowing its clock. Even if its current latency is zero, its wait type can suspend. Use <code>pulse_route().bind_async(&#x26;instruction, &#x26;context, &#x26;simulation)</code>, invoke it with the machine and await the result. Between issuing the transfer and its deadline, another stream can observe that the counter has not yet executed. A stage annotation would require <code>Admit&#x3C;Tag></code> before the operation. A policy only needs the hooks used by this particular route.</p>
+<p>Use an empty <code>impl RoutePolicy for MyBackend {}</code> to select typed hooks. The unit policy supplies immediate hooks for every annotation. The compiler checks the hook’s concrete return type at synchronous binding. For a timed edge, rustc reports that the policy’s delivery wait must equal <code>Ready&#x3C;()></code>. A typical correction is to drive the invocation asynchronously. The simulator example provides an allocation-free timer with wakeup and cancellation. <a href="https://github.com/QuEraComputing/vihaco/tree/work/route-compiler-policy/crates/vihaco-stdlib/examples/compiled_route_future">Compiled route simulation</a></p> </article>  <nav class="section-pager" aria-label="Section navigation"> <a class="section-pager-link section-pager-prev" href="/vihaco/pr-preview/pr-234/guide/execution" rel="prev"> <span class="section-pager-dir">← Previous</span> <span class="section-pager-label">Executing one instruction</span> </a> <a class="section-pager-link section-pager-next" href="/vihaco/pr-preview/pr-234/guide/effects" rel="next"> <span class="section-pager-dir">Next →</span> <span class="section-pager-label">Handling effects</span> </a> </nav> </div> <details class="page-toc page-toc--right side-nav" aria-label="On this page"> <summary class="page-toc-label">On this page</summary> <ol> <li><a href="#binding-the-instruction" data-toc-link="#binding-the-instruction">Binding the instruction</a></li><li><a href="#adding-simulated-latency" data-toc-link="#adding-simulated-latency">Adding simulated latency</a></li> </ol> </details> </div> </main> <script>
+        // Scroll-spy: mark the TOC link for the section currently in view.
+        (() => {
+          const links = Array.from(document.querySelectorAll(".page-toc [data-toc-link]"));
+          if (!links.length) return;
+          const targets = links
+            .map((a) => {
+              const href = a.getAttribute("data-toc-link") || "";
+              const id = href.startsWith("#") ? href.slice(1) : null;
+              const el = id ? document.getElementById(id) : null;
+              return el ? { link: a, el } : null;
+            })
+            .filter(Boolean);
+          if (!targets.length) return;
+          const ANCHOR = 120;
+          function update() {
+            let activeIdx = 0;
+            for (let i = 0; i < targets.length; i++) {
+              const top = targets[i].el.getBoundingClientRect().top;
+              if (top - ANCHOR <= 0) activeIdx = i;
+              else break;
+            }
+            for (let i = 0; i < targets.length; i++) {
+              targets[i].link.setAttribute("aria-current", i === activeIdx ? "true" : "false");
+            }
+          }
+          update();
+          window.addEventListener("scroll", update, { passive: true });
+          window.addEventListener("resize", update);
+        })();
+      </script> <script>
+      // Mobile navigation drawer + responsive open-state for the sidebar TOCs.
+      (() => {
+        const mq = window.matchMedia("(min-width: 901px)");
+        const sideNavs = document.querySelectorAll("details.side-nav");
+        function syncSideNavs() {
+          for (const d of sideNavs) {
+            if (mq.matches) d.setAttribute("open", "");
+            else d.removeAttribute("open");
+          }
+        }
+        syncSideNavs();
+        mq.addEventListener("change", syncSideNavs);
+
+        const toggle = document.querySelector(".nav-toggle");
+        const nav = document.getElementById("primary-nav");
+        if (toggle && nav) {
+          function setOpen(open) {
+            toggle.setAttribute("aria-expanded", open ? "true" : "false");
+            toggle.setAttribute("aria-label", open ? "Close navigation menu" : "Open navigation menu");
+            nav.toggleAttribute("data-open", open);
+          }
+          toggle.addEventListener("click", () => {
+            const open = toggle.getAttribute("aria-expanded") !== "true";
+            setOpen(open);
+          });
+          nav.addEventListener("click", (e) => {
+            if (e.target && e.target.closest && e.target.closest("a")) setOpen(false);
+          });
+          const mqNav = window.matchMedia("(min-width: 721px)");
+          mqNav.addEventListener("change", () => setOpen(false));
+        }
+      })();
+    </script> <script>
+      // Inject a copy button into every <pre> block.
+      (() => {
+        const COPY_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+        const CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+        for (const pre of document.querySelectorAll("pre")) {
+          if (pre.querySelector(".copy-btn")) continue;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "copy-btn";
+          btn.setAttribute("aria-label", "Copy code to clipboard");
+          btn.innerHTML = COPY_SVG + "<span>Copy</span>";
+          pre.appendChild(btn);
+          btn.addEventListener("click", async () => {
+            const code = pre.querySelector("code");
+            let raw;
+            if (code) {
+              raw = code.innerText;
+            } else {
+              const clone = pre.cloneNode(true);
+              for (const el of clone.querySelectorAll(".copy-btn")) el.remove();
+              raw = clone.innerText;
+            }
+            const text = raw.replace(/\n$/, "");
+            try {
+              await navigator.clipboard.writeText(text);
+            } catch {
+              const ta = document.createElement("textarea");
+              ta.value = text;
+              ta.style.position = "fixed";
+              ta.style.opacity = "0";
+              document.body.appendChild(ta);
+              ta.select();
+              try { document.execCommand("copy"); } catch {}
+              document.body.removeChild(ta);
+            }
+            btn.dataset.state = "copied";
+            btn.innerHTML = CHECK_SVG + "<span>Copied</span>";
+            setTimeout(() => {
+              btn.removeAttribute("data-state");
+              btn.innerHTML = COPY_SVG + "<span>Copy</span>";
+            }, 1500);
+          });
+        }
+      })();
+    </script> <script>
+      // Theme switcher: light / dark / auto, persisted in localStorage.
+      (() => {
+        const root = document.documentElement;
+        const mql = window.matchMedia("(prefers-color-scheme: dark)");
+        const buttons = document.querySelectorAll(".theme-toggle button[data-theme-set]");
+        // localStorage may be unavailable (blocked storage); degrade gracefully
+        // so the toggle still themes the page for the current session.
+        const readPref = () => {
+          try { return localStorage.getItem("vihaco-theme") || "auto"; } catch (e) { return "auto"; }
+        };
+        function apply(pref) {
+          const resolved = pref === "auto" ? (mql.matches ? "dark" : "light") : pref;
+          root.setAttribute("data-theme", resolved);
+          root.setAttribute("data-theme-pref", pref);
+          try { localStorage.setItem("vihaco-theme", pref); } catch (e) {}
+          for (const b of buttons) {
+            b.setAttribute("aria-pressed", b.dataset.themeSet === pref ? "true" : "false");
+          }
+        }
+        apply(readPref());
+        for (const b of buttons) b.addEventListener("click", () => apply(b.dataset.themeSet));
+        mql.addEventListener("change", () => {
+          if (readPref() === "auto") apply("auto");
+        });
+      })();
+    </script> <button type="button" class="back-to-top" aria-label="Back to top" hidden> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path d="M12 19V5"></path> <path d="m5 12 7-7 7 7"></path> </svg> </button> <script>
+      (() => {
+        const btn = document.querySelector(".back-to-top");
+        if (!btn) return;
+        const threshold = () => Math.max(window.innerHeight * 1.2, 600);
+        function sync() {
+          btn.toggleAttribute("hidden", !(window.scrollY > threshold()));
+        }
+        btn.addEventListener("click", () => {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          const brand = document.querySelector(".brand");
+          if (brand && brand.focus) brand.focus({ preventScroll: true });
+        });
+        window.addEventListener("scroll", sync, { passive: true });
+        window.addEventListener("resize", sync);
+        sync();
+      })();
+    </script> <footer class="foot"> <div class="foot-inner"> <span>vihaco · QuEra Computing · open source, MIT License</span> <span> <a href="https://github.com/QuEraComputing/vihaco">source</a> ·
+          documentation generated <time>2026-12-11</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
+      (() => {
+        if (typeof hljs === "undefined") return;
+        for (const el of document.querySelectorAll("pre code[class*='language-']")) {
+          hljs.highlightElement(el);
+        }
+      })();
+    </script> </body> </html>
