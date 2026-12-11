@@ -77,7 +77,7 @@ fn downstream_groups_use_the_context_supplied_at_issue() -> Result<()> {
 fn another_context_on_the_same_inventory_accepts_a_compiled_factory() -> Result<()> {
     let policy = Machine::routes()
         .add_context::<()>()
-        .handle(left::ops::Play, async |m, leaf, _| {
+        .handle_async(left::ops::Play, async |m, leaf, _| {
             m.left.0 += leaf.0;
             Ok(())
         })
@@ -90,7 +90,7 @@ fn another_context_on_the_same_inventory_accepts_a_compiled_factory() -> Result<
 #[test]
 fn control_handler_gets_checked_module_and_sequential_pc() -> Result<()> {
     let policy = left_routes::group()
-        .control(right::ops::Play, |m, leaf, module| {
+        .control_sync(right::ops::Play, |m, leaf, module| {
             assert_eq!(m.state.pc(), 2);
             assert_eq!(module.code.len(), 2);
             m.right.0 += leaf.0;

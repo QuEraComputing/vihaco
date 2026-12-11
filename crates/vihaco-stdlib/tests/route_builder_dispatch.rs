@@ -10,10 +10,11 @@ use vihaco_module::module::{FunctionInfo, LocalModule, Signature};
 use vihaco_runtime::{
     Execute, HasInstructionSet, NoMessage, component, composite, dialect, field, route::*,
 };
+use vihaco_stdlib::route_builder::{AsyncRoutes, BuildRoutes};
 use vihaco_stdlib::{
-    ExecutionState, GetRouteFor, InstructionAdmission, InstructionStream, Retirement,
+    ExecutionState, InstructionAdmission, InstructionStream, Retirement,
     clock::GlobalTick,
-    fetch_instruction, instruction_routes,
+    fetch_instruction,
     simulation::{SimClock, Simulator},
 };
 
@@ -101,13 +102,12 @@ fn right() -> impl RouteDeclaration<counters::Add, Pair, SimClock> {
         .then(async_handle_effect_at::<Right>())
 }
 
-instruction_routes! {
-    for Pair {
-        context = SimClock;
-        module = (u32, bool, String);
-        left::counters::Add => left,
-        right::counters::Add => right,
-    }
+fn pair_routes() -> impl for<'p> AsyncRoutes<'p, Pair, SimClock, (), u32, bool, String> {
+    Pair::routes()
+        .add_context::<SimClock>()
+        .at(pair_routes::left::counters::Add, left)
+        .at(pair_routes::right::counters::Add, right)
+        .finish()
 }
 
 fn counter_module() -> LocalModule<<Pair as HasInstructionSet>::Runtime, u32, bool, String> {
@@ -149,7 +149,7 @@ fn identical_leaves_bind_to_their_own_field_in_a_custom_module() {
     machine.execution.start(&module, &[]).unwrap();
     for _ in 0..2 {
         let fetched = fetch_instruction(&module, &machine, None).unwrap();
-        let invoke = Pair::get_route_for(fetched);
+        let invoke = pair_routes().lookup_async(fetched, ());
         simulator
             .run(invoke(&mut machine, &simulator.clock()))
             .unwrap()
@@ -158,11 +158,10 @@ fn identical_leaves_bind_to_their_own_field_in_a_custom_module() {
     assert_eq!((machine.left.0, machine.right.0), (3, 7));
     assert_eq!(machine.execution.pc(), 2);
 
-    use vihaco_stdlib::route_builder::{AsyncRoutes, BuildRoutes};
     let routes = Pair::routes()
         .add_context::<SimClock>()
         .at(pair_routes::left::counters::Add, left)
-        .handle(
+        .handle_async(
             pair_routes::right::counters::Add,
             async |machine, instruction, _| {
                 let mut parked = false;
@@ -206,7 +205,11 @@ fn cancelling_admission_releases_its_wait_and_suspended_issue_retires_once() -> 
     let clock = simulator.clock();
     {
         let mut stream = InstructionStream::new(&mut machine, &module);
-        let mut step = pin!(stream.step(&clock));
+        let mut step = pin!(stream.step_async(
+            &clock,
+            |fetch| pair_routes().lookup_async(fetch, ()),
+            |_| {}
+        ));
         assert!(
             step.as_mut()
                 .poll(&mut Context::from_waker(Waker::noop()))
@@ -219,7 +222,11 @@ fn cancelling_admission_releases_its_wait_and_suspended_issue_retires_once() -> 
 
     let mut stream = InstructionStream::new(&mut machine, &module);
     assert_eq!(
-        simulator.run(stream.step(&clock))??,
+        simulator.run(stream.step_async(
+            &clock,
+            |fetch| pair_routes().lookup_async(fetch, ()),
+            |_| {}
+        ))??,
         Retirement {
             pc: 0,
             halted: false
@@ -251,7 +258,7 @@ fn composed_stream_admission_precedes_issue_and_the_route_wait() -> eyre::Result
         .finish();
     let mut events = Vec::new();
     let mut stream = InstructionStream::new(&mut machine, &module);
-    let retired = simulator.run(stream.step_by(
+    let retired = simulator.run(stream.step_async(
         &clock,
         |fetch| routes.lookup_async(fetch, ()),
         |event| events.push((clock.now().0, event)),

@@ -139,8 +139,8 @@ pub(crate) mod runner;
 mod storage;
 
 pub use runner::{
-    FetchedInstruction, GetRouteFor, execute, execute_instruction,
-    execute_instruction_with_context, fetch_instruction, resume, run,
+    FetchedInstruction, execute, execute_instruction, execute_instruction_with_context,
+    fetch_instruction, resume, run,
 };
 
 /// No custom execution state is available. By using this for the

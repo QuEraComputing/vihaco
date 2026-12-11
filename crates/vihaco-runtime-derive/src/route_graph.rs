@@ -370,6 +370,7 @@ impl<'a> Resolver<'a, '_> {
         }
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;

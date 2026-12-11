@@ -6,7 +6,7 @@ use super::{ExecutionState, RunState};
 use std::ops::ControlFlow;
 use vihaco_abi::{Type, Value, word::Word};
 use vihaco_module::module::{LocalModule, NoInfo};
-use vihaco_runtime::{Dispatch, HasInstructionSet, HasProgram};
+use vihaco_runtime::{Dispatch, HasProgram};
 
 /// Enter main and execute through the composite's authored Steps.
 ///
@@ -154,16 +154,6 @@ where
     fetched.control_current(machine, |m, _| m.dispatch(instruction, context))
 }
 
-/// Select the invocation associated with a checked instruction. The driver
-/// can retain this callable across admission before borrowing the machine.
-pub trait GetRouteFor<Context: ?Sized, V = Value, Ty = Type, Info = NoInfo>:
-    HasInstructionSet
-{
-    fn get_route_for<'a>(
-        fetched: FetchedInstruction<'a, Self::Runtime, V, Ty, Info>,
-    ) -> impl AsyncFnOnce(&mut Self, &Context) -> eyre::Result<()> + 'a;
-}
-
 /// A checked borrow of an instruction and its originating module. An override
 /// replaces only the instruction. Both PCs and the module still describe the
 /// original fetch, so a delayed call or branch uses the correct metadata.
@@ -199,13 +189,13 @@ impl<'a, I, V, Ty, Info> FetchedInstruction<'a, I, V, Ty, Info> {
         M: HasProgram<Program = ExecutionState<S>> + Dispatch<C, Instruction = I>,
     {
         let instruction = self.instruction;
-        self.run_control(machine, |m, _| m.dispatch(instruction, context))
+        self.run_sync_control(machine, |m, _| m.dispatch(instruction, context))
     }
 
     /// Install the sequential PC before control execution. On runnable
     /// success preserve the callback's branch target. On halt or fault
     /// retain the originating PC for inspection.
-    pub fn run_control<M, S>(
+    pub fn run_sync_control<M, S>(
         self,
         machine: &mut M,
         run: impl FnOnce(&mut M, &'a LocalModule<I, V, Ty, Info>) -> eyre::Result<()>,
@@ -256,7 +246,7 @@ impl<'a, I, V, Ty, Info> FetchedInstruction<'a, I, V, Ty, Info> {
     /// # Errors
     /// Rejects a stale fetch or changes to the program control state and
     /// propagates errors from the route.
-    pub fn run_route<M, S>(
+    pub fn run_async_route<M, S>(
         self,
         machine: &mut M,
         run: impl AsyncFnOnce(&mut M) -> eyre::Result<()>,

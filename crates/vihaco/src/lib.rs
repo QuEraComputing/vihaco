@@ -15,14 +15,15 @@ pub use vihaco_syntax as syntax;
 // The runtime layer and standard-library observers now live in their focused
 // crates; re-export them at the original paths (see design/crate-split.md §7).
 pub use vihaco_runtime as runtime;
-pub use vihaco_stdlib::instruction_routes;
 pub use vihaco_stdlib::observer;
+pub use vihaco_stdlib::route_builder;
 
 pub mod instruction;
 pub mod macros;
 
 #[doc(hidden)]
 pub mod traits;
+
 pub mod value {
     pub use vihaco_abi::{Type, Value};
 }

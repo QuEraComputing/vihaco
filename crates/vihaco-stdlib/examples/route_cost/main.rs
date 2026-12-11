@@ -24,6 +24,7 @@ use vihaco_stdlib::{ExecutionState, Image, Loadable, program::program};
 
 struct CountAlloc;
 static ALLOCS: AtomicUsize = AtomicUsize::new(0);
+
 // SAFETY: every request and release uses System with the caller's original
 // layout. The counter allocates no storage and does not touch the pointer.
 unsafe impl GlobalAlloc for CountAlloc {
@@ -52,6 +53,7 @@ mod ops {
 struct Device;
 
 struct Reply(u32);
+
 impl WorkHandle for Reply {
     type Output = u32;
     async fn wait(self) -> Result<u32> {
@@ -69,6 +71,7 @@ impl WorkHandle for Reply {
         Ok(self.0)
     }
 }
+
 impl Execute<ops::Send> for Device {
     type Message = NoMessage;
     type Effect = Reply;
@@ -80,6 +83,7 @@ impl Execute<ops::Send> for Device {
 
 #[derive(Default)]
 struct Inbox(Vec<u32>);
+
 impl Apply<Reply> for Inbox {
     type Effect = ();
     type Error = eyre::Report;
@@ -118,6 +122,7 @@ type DeviceField = field!(Machine::device);
 type InboxField = field!(Machine::inbox);
 
 struct Handoff;
+
 impl Annotation for Handoff {
     type Value = ();
     const VALUE: &'static () = &();
@@ -188,12 +193,14 @@ fn measured_issue(m: &mut Machine, i: &ops::Send, c: &Program) -> Result<()> {
         drive(send().bind_async(i, c, &())(m))
     }
 }
+
 impl Step<DeviceField, ops::Send, Program> for Machine {
     #[inline]
     fn step(&mut self, i: &ops::Send, c: &Program) -> Result<()> {
         measured_issue(self, i, c)
     }
 }
+
 impl<I> Step<StateField, I, Program> for Machine
 where
     ExecutionState: Execute<I, Effect = (), Error = eyre::Report>,

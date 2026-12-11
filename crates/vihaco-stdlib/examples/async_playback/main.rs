@@ -182,9 +182,9 @@ mod tests {
         assert_eq!(machine.program().pc(), 0);
         let backend = Backend::new();
         let result = vihaco_stdlib::simulation::Simulator::default().run(
-            InstructionStream::new(machine, &image.module).step_by(
+            InstructionStream::new(machine, &image.module).step_async(
                 &backend,
-                crate::bindings::select,
+                crate::bindings::select_async,
                 |_| {},
             ),
         )?;
@@ -208,7 +208,9 @@ mod tests {
         let original = fetch_instruction(&image.module, machine, None)?;
         let replacement = fetch_instruction(&image.module, machine, Some(&image.module.code[1]))?;
         let backend = Backend::new();
-        synchronous::complete(crate::bindings::select(replacement)(machine, &backend))?;
+        synchronous::complete(crate::bindings::select_async(replacement)(
+            machine, &backend,
+        ))?;
         assert_eq!(machine.program().pc(), 1);
         assert!(
             backend
@@ -216,8 +218,9 @@ mod tests {
                 .iter()
                 .any(|entry| entry.event == Event::Mark)
         );
-        let error = synchronous::complete(crate::bindings::select(original)(machine, &backend))
-            .unwrap_err();
+        let error =
+            synchronous::complete(crate::bindings::select_async(original)(machine, &backend))
+                .unwrap_err();
         assert!(error.to_string().contains("different PC"));
         assert_eq!(machine.program().pc(), 1);
         assert!(
@@ -243,9 +246,9 @@ mod tests {
         let backend = Backend::new();
         for (origin, next, halted) in [(0, 2, false), (2, 4, false), (4, 3, false), (3, 3, true)] {
             let retirement = vihaco_stdlib::simulation::Simulator::default().run(
-                InstructionStream::new(machine, &image.module).step_by(
+                InstructionStream::new(machine, &image.module).step_async(
                     &backend,
-                    crate::bindings::select,
+                    crate::bindings::select_async,
                     |_| {},
                 ),
             )??;
@@ -275,7 +278,7 @@ mod tests {
         assert!(std::ptr::eq(fetched.instruction(), &image.module.code[0]));
         {
             let backend = Backend::new();
-            let run = crate::bindings::select(fetched);
+            let run = crate::bindings::select_async(fetched);
             let mut invocation = pin!(run(machine, &backend));
             let mut cx = Context::from_waker(Waker::noop());
             assert!(invocation.as_mut().poll(&mut cx).is_pending());

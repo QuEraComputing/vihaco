@@ -12,6 +12,7 @@ use support::{CpuField, Issue, Machine, Message, RelayField, SinkField};
 use vihaco_runtime::{BuildMessage, Execute, HandleEffect, NoMessage, eyre::Result, route::*};
 
 struct First;
+
 struct Last;
 
 impl Annotation for First {
@@ -176,6 +177,7 @@ fn split_payloads_join_in_order_and_attribute_the_join_result() {
 }
 
 struct Issued;
+
 struct MonitorRecorded;
 
 #[route]
@@ -439,7 +441,9 @@ fn invalid_routes_do_not_finish() {
 }
 
 struct BorrowedInstruction(u32);
+
 struct InstructionMessage(*const BorrowedInstruction);
+
 struct BorrowedEffect(u32);
 
 impl BuildMessage<CpuField, BorrowedInstruction, str, InstructionMessage> for Machine {

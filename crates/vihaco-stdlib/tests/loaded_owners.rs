@@ -23,11 +23,43 @@ type MachineImage<M> = Image<<M as HasInstructionSet>::Runtime>;
 
 impl vihaco_stdlib::InstructionAdmission<()> for ControllerMachine {}
 
-vihaco_stdlib::instruction_routes! {
-    for ControllerMachine {
-        context = ();
-        control execution::* => controller_step,
-    }
+fn controller_routes()
+-> impl for<'p> vihaco_stdlib::route_builder::AsyncRoutes<'p, ControllerMachine, (), ()> {
+    use controller_machine_routes::execution::program;
+    use vihaco_stdlib::route_builder::BuildRoutes;
+    ControllerMachine::routes()
+        .add_context::<()>()
+        .control_sync(program::Branch, controller_step)
+        .control_sync(program::ConditionalBranch, controller_step)
+        .control_sync(program::Return, controller_step)
+        .control_sync(program::IndirectCall, controller_step)
+        .control_sync(program::Call, controller_step)
+        .control_sync(program::Halt, controller_step)
+        .control_sync(program::LoadI32, controller_step)
+        .control_sync(program::LoadI64, controller_step)
+        .control_sync(program::LoadU32, controller_step)
+        .control_sync(program::LoadU64, controller_step)
+        .control_sync(program::LoadF32, controller_step)
+        .control_sync(program::LoadF64, controller_step)
+        .control_sync(program::LoadBool, controller_step)
+        .control_sync(program::StoreI32, controller_step)
+        .control_sync(program::StoreI64, controller_step)
+        .control_sync(program::StoreU32, controller_step)
+        .control_sync(program::StoreU64, controller_step)
+        .control_sync(program::StoreF32, controller_step)
+        .control_sync(program::StoreF64, controller_step)
+        .control_sync(program::StoreBool, controller_step)
+        .control_sync(program::Dup, controller_step)
+        .control_sync(program::ConstI32, controller_step)
+        .control_sync(program::ConstI64, controller_step)
+        .control_sync(program::ConstU32, controller_step)
+        .control_sync(program::ConstU64, controller_step)
+        .control_sync(program::ConstF32, controller_step)
+        .control_sync(program::ConstF64, controller_step)
+        .control_sync(program::ConstBool, controller_step)
+        .control_sync(program::ConstString, controller_step)
+        .control_sync(program::ConstFunctionRef, controller_step)
+        .finish()
 }
 
 fn controller_step<I>(
@@ -459,7 +491,7 @@ fn checked_override_keeps_module_and_rejects_stale_issue() {
     execution_state::execute_instruction(&image.module, machine, None).unwrap();
     assert_ne!(machine.execution.pc(), pc);
     let error = delayed
-        .run_control(machine, |_, _| unreachable!())
+        .run_sync_control(machine, |_, _| unreachable!())
         .unwrap_err();
     assert!(error.to_string().contains("different PC"));
 }
@@ -481,18 +513,30 @@ fn instruction_stream_reports_sequential_branch_and_halt_retirement() -> eyre::R
         fail_once: true,
     };
     machine.execution.start(&image.module, &[])?;
+    use vihaco_stdlib::route_builder::AsyncRoutes;
     let sim = Simulator::default();
     let mut stream = InstructionStream::new(&mut machine, &image.module);
     assert!(
-        sim.run(stream.step(&()))?
-            .unwrap_err()
-            .to_string()
-            .contains("injected")
+        sim.run(stream.step_async(
+            &(),
+            |fetch| controller_routes().lookup_async(fetch, ()),
+            |_| {}
+        ))?
+        .unwrap_err()
+        .to_string()
+        .contains("injected")
     );
     // The caller explicitly retries the failed instruction. Each subsequent
     // call returns exactly one originating PC, including the taken branch.
     for (pc, halted) in [(0, false), (1, false), (3, true)] {
-        assert_eq!(sim.run(stream.step(&()))??, Retirement { pc, halted });
+        assert_eq!(
+            sim.run(stream.step_async(
+                &(),
+                |fetch| controller_routes().lookup_async(fetch, ()),
+                |_| {}
+            ))??,
+            Retirement { pc, halted }
+        );
     }
     assert_eq!(machine.execution.stack(), &[11]);
     assert_eq!(machine.execution.pc(), 3);
@@ -507,7 +551,7 @@ fn mapped_control_uses_the_fetched_module_for_call_and_return() {
         pin::pin,
         task::{Context, Poll, Waker},
     };
-    use vihaco_stdlib::GetRouteFor;
+    use vihaco_stdlib::route_builder::AsyncRoutes;
 
     let mut loaded = controller();
     loaded.start(&[]).unwrap();
@@ -516,7 +560,7 @@ fn mapped_control_uses_the_fetched_module_for_call_and_return() {
     for _ in 0..4 {
         let fetched = execution_state::fetch_instruction(&image.module, machine, None).unwrap();
         pcs.push(fetched.pc());
-        let invoke = ControllerMachine::get_route_for(fetched);
+        let invoke = controller_routes().lookup_async(fetched, ());
         assert!(matches!(
             pin!(invoke(machine, &()))
                 .as_mut()
@@ -544,7 +588,7 @@ fn dropping_a_pending_route_leaves_the_instruction_available_for_retry() {
     let pc = fetched.pc();
     let mut cx = Context::from_waker(Waker::noop());
     {
-        let mut pending = pin!(fetched.run_route(machine, async |machine| {
+        let mut pending = pin!(fetched.run_async_route(machine, async |machine| {
             assert_eq!(machine.execution.pc(), pc);
             std::future::pending().await
         }));
@@ -553,7 +597,7 @@ fn dropping_a_pending_route_leaves_the_instruction_available_for_retry() {
     assert_eq!(machine.execution.pc(), pc);
     let retry = execution_state::fetch_instruction(&image.module, machine, None).unwrap();
     assert!(matches!(
-        pin!(retry.run_route(machine, async |_| Ok(())))
+        pin!(retry.run_async_route(machine, async |_| Ok(())))
             .as_mut()
             .poll(&mut cx),
         std::task::Poll::Ready(Ok(()))

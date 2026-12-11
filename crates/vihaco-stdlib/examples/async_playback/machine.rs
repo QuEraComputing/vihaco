@@ -8,7 +8,7 @@ use vihaco_abi::{Type, Value};
 use vihaco_module::module::LocalModule;
 use vihaco_runtime::{
     Execute, HasInstructionSet, ReusableMessageRecipe, composite, eyre::Result, field,
-    route::CompiledRouteDeclaration,
+    route::SyncCompiledRouteDeclaration,
 };
 use vihaco_stdlib::{ExecutionState, execution_state::control_route};
 

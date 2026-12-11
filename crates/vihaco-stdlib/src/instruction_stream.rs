@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The vihaco Authors
 // SPDX-License-Identifier: MIT
 
-use crate::{ExecutionState, FetchedInstruction, GetRouteFor, fetch_instruction};
+use crate::{ExecutionState, FetchedInstruction, fetch_instruction};
 use eyre::Result;
 use std::{future::poll_fn, pin::pin};
 use vihaco_abi::{Type, Value};
@@ -57,42 +57,11 @@ impl<'m, 'p, M: HasInstructionSet, V, Ty, Info> InstructionStream<'m, 'p, M, V, 
         Self { machine, program }
     }
 
-    /// Issue one checked invocation and wait for retirement. An error
-    /// propagates to the caller at the originating PC. Dropping a pending
-    /// invocation cancels the step; already accepted device work may continue.
-    pub fn step<'s, C: ?Sized, S>(
-        &'s mut self,
-        context: &'s C,
-    ) -> impl Future<Output = Result<Retirement>>
-    where
-        M: GetRouteFor<C, V, Ty, Info>
-            + InstructionAdmission<C>
-            + HasProgram<Program = ExecutionState<S>>,
-    {
-        self.step_with(context, |_| {})
-    }
-
-    /// Drive the same step with synchronous notifications at issue and first
-    /// suspension. Admission waits precede both notifications. The caller can
-    /// record retirement from the return value and schedule its next turn.
-    pub fn step_with<'s, C: ?Sized, S>(
-        &'s mut self,
-        context: &'s C,
-        observe: impl FnMut(IssueEvent),
-    ) -> impl Future<Output = Result<Retirement>>
-    where
-        M: GetRouteFor<C, V, Ty, Info>
-            + InstructionAdmission<C>
-            + HasProgram<Program = ExecutionState<S>>,
-    {
-        self.step_by(context, M::get_route_for, observe)
-    }
-
     /// Select a checked invocation with a composed set or a provider function.
     /// Lookup runs once before admission. Its result receives the mutable
     /// machine only after admission succeeds. A selector that constructs its
     /// set locally can release the set before either wait.
-    pub async fn step_by<'f, C: ?Sized, S, Run>(
+    pub async fn step_async<'f, C: ?Sized, S, Run>(
         &mut self,
         context: &C,
         select: impl FnOnce(FetchedInstruction<'f, M::Runtime, V, Ty, Info>) -> Run,

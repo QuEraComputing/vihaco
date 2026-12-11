@@ -11,8 +11,9 @@ use std::{
 };
 use vihaco_module::module::{FunctionInfo, LocalModule, Signature};
 use vihaco_runtime::eyre::Result;
+use vihaco_runtime::route::AsyncCompiledRouteDeclaration;
 use vihaco_stdlib::{
-    FetchedInstruction, GetRouteFor, fetch_instruction,
+    FetchedInstruction, fetch_instruction,
     route_builder::{AsyncRoutes, SyncRoutes},
 };
 
@@ -30,13 +31,23 @@ fn ready(f: impl Future<Output = Result<()>>, cx: &mut Context<'_>) {
 
 // Drain keeps the backing allocation alive across the timing boundary.
 #[inline(never)]
-fn by_macro(tickets: &mut Vec<Ticket<'_>>, m: &mut Machine, cx: &mut Context<'_>) {
+fn by_direct_match(tickets: &mut Vec<Ticket<'_>>, m: &mut Machine, cx: &mut Context<'_>) {
     for t in tickets.drain(..) {
-        ready(Machine::get_route_for(t)(m, &()), cx);
+        match t.instruction() {
+            Instruction::V_left__ops__Play(i) => ready(
+                t.run_async_route(m, dispatch_fixture::left_play().bind_async(i, &(), &())),
+                cx,
+            ),
+            Instruction::V_right__ops__Play(i) => ready(
+                t.run_async_route(m, dispatch_fixture::right_play().bind_async(i, &(), &())),
+                cx,
+            ),
+        }
     }
 }
+
 #[inline(never)]
-fn by_builder(
+fn by_async_builder(
     tickets: &mut Vec<Ticket<'_>>,
     m: &mut Machine,
     cx: &mut Context<'_>,
@@ -57,6 +68,7 @@ fn by_sync_builder(
         routes.lookup_sync(fetched, ())(machine, &()).unwrap();
     }
 }
+
 fn main() -> Result<()> {
     let policy = dispatch_fixture::builder();
     let mut cx = Context::from_waker(Waker::noop());
@@ -127,8 +139,8 @@ fn main() -> Result<()> {
                     let m = black_box(&mut machine);
                     let start = Instant::now();
                     match variant {
-                        0 => by_macro(inputs, m, &mut cx),
-                        1 => by_builder(inputs, m, &mut cx, &policy),
+                        0 => by_direct_match(inputs, m, &mut cx),
+                        1 => by_async_builder(inputs, m, &mut cx, &policy),
                         _ => by_sync_builder(inputs, m, &policy),
                     }
                     duration += start.elapsed();
@@ -138,7 +150,7 @@ fn main() -> Result<()> {
                 if round >= 6 {
                     println!(
                         "{pattern},{round},{},{:.6}",
-                        ["macro", "builder_async", "builder_sync"][variant],
+                        ["direct_match", "builder_async", "builder_sync"][variant],
                         duration.as_secs_f64() * 1e9 / (N * BATCHES) as f64
                     );
                 }

@@ -58,59 +58,12 @@ pub(super) fn lower<'a>(graph: &Graph<'a>) -> Result<Program<'a>> {
     let mut steps = Vec::with_capacity(graph.nodes.len());
     for id in graph.execution_order()? {
         let operands = std::mem::take(&mut inputs[id]);
-        let (operation, span) = if let Some(call) = graph.nodes[id].operation {
-            let Expr::Path(path) = &*call.func else {
-                unreachable!("parsed route constructor")
-            };
-            let segment = path.path.segments.last().unwrap();
-            let mut types = Vec::new();
-            if let PathArguments::AngleBracketed(args) = &segment.arguments {
-                for arg in &args.args {
-                    let GenericArgument::Type(ty) = arg else {
-                        return Err(Error::new_spanned(
-                            arg,
-                            "expected a route operation type argument",
-                        ));
-                    };
-                    types.push(ty);
-                }
-            }
-            let name = route_syntax::ident(call)?.to_string();
-            let source = operands
-                .first()
-                .and_then(|v| graph.nodes[v.producer].origin);
-            let op = match (name.as_str(), types.as_slice()) {
-                ("prepare_message_at" | "async_prepare_message_at", &[field, msg]) => {
-                    Operation::Recipe(field, msg, name.starts_with("async"))
-                }
-                ("build_message_at", &[field, msg]) => Operation::Build(field, msg),
-                ("async_build_message_at", &[field]) => Operation::AsyncBuild(field),
-                ("execute_instruction_at" | "execute_async_instruction_at", &[field]) => {
-                    Operation::Execute(field, name == "execute_async_instruction_at")
-                }
-                ("apply_effect_at" | "async_apply_effect_at", &[field]) => {
-                    Operation::Apply(field, name.starts_with("async"))
-                }
-                ("handle_effect_at" | "async_handle_effect_at", &[dest]) => Operation::Handle(
-                    source.ok_or_else(|| {
-                        Error::new_spanned(call, "effect handler needs a single source field")
-                    })?,
-                    dest,
-                    name.starts_with("async"),
-                ),
-                ("attribute_to", &[_]) => Operation::Move,
-                ("duplicate", &[]) => Operation::Duplicate,
-                ("await_work", &[]) => Operation::Wait,
-                _ => {
-                    return Err(Error::new_spanned(
-                        segment,
-                        "unsupported compiled route operation type arguments",
-                    ));
-                }
-            };
-            (op, segment.span())
-        } else {
-            (Operation::Join, Span::mixed_site())
+        let source = operands
+            .first()
+            .and_then(|v| graph.nodes[v.producer].origin);
+        let (operation, span) = match graph.nodes[id].operation {
+            Some(call) => lower_operation(call, source)?,
+            None => (Operation::Join, Span::mixed_site()),
         };
         steps.push(Step {
             id,
@@ -121,6 +74,61 @@ pub(super) fn lower<'a>(graph: &Graph<'a>) -> Result<Program<'a>> {
         });
     }
     Ok(Program { steps })
+}
+
+/// Decode one authored constructor. A handler also needs the origin of its
+/// incoming payload to select the correct machine implementation.
+fn lower_operation<'a>(
+    call: &'a syn::ExprCall,
+    source: Option<&'a Type>,
+) -> Result<(Operation<'a>, Span)> {
+    let Expr::Path(path) = &*call.func else {
+        unreachable!("parsed route constructor")
+    };
+    let segment = path.path.segments.last().unwrap();
+    let mut types = Vec::new();
+    if let PathArguments::AngleBracketed(args) = &segment.arguments {
+        for arg in &args.args {
+            let GenericArgument::Type(ty) = arg else {
+                return Err(Error::new_spanned(
+                    arg,
+                    "expected a route operation type argument",
+                ));
+            };
+            types.push(ty);
+        }
+    }
+    let name = route_syntax::ident(call)?.to_string();
+    let op = match (name.as_str(), types.as_slice()) {
+        ("prepare_message_at" | "async_prepare_message_at", &[field, msg]) => {
+            Operation::Recipe(field, msg, name.starts_with("async"))
+        }
+        ("build_message_at", &[field, msg]) => Operation::Build(field, msg),
+        ("async_build_message_at", &[field]) => Operation::AsyncBuild(field),
+        ("execute_instruction_at" | "execute_async_instruction_at", &[field]) => {
+            Operation::Execute(field, name == "execute_async_instruction_at")
+        }
+        ("apply_effect_at" | "async_apply_effect_at", &[field]) => {
+            Operation::Apply(field, name.starts_with("async"))
+        }
+        ("handle_effect_at" | "async_handle_effect_at", &[dest]) => Operation::Handle(
+            source.ok_or_else(|| {
+                Error::new_spanned(call, "effect handler needs a single source field")
+            })?,
+            dest,
+            name.starts_with("async"),
+        ),
+        ("attribute_to", &[_]) => Operation::Move,
+        ("duplicate", &[]) => Operation::Duplicate,
+        ("await_work", &[]) => Operation::Wait,
+        _ => {
+            return Err(Error::new_spanned(
+                segment,
+                "unsupported compiled route operation type arguments",
+            ));
+        }
+    };
+    Ok((op, segment.span()))
 }
 
 fn variable(id: usize) -> syn::Ident {
@@ -144,6 +152,43 @@ pub(super) enum Hooks {
     Immediate,
     Synchronous,
     Asynchronous,
+}
+
+/// Indices used to order annotation delivery against logical prerequisites.
+struct DeliverySchedule<'graph, 'syntax> {
+    transfers: Vec<&'graph [&'syntax Type]>,
+    prerequisites: Vec<Vec<usize>>,
+    positions: Vec<usize>,
+}
+
+impl<'graph, 'syntax> DeliverySchedule<'graph, 'syntax> {
+    /// Resolve occurrence IDs against the final schedule after wait fusion.
+    fn new(graph: &'graph Graph<'syntax>, steps: &[Step<'_>], hooks: Hooks) -> Self {
+        let mut transfers = vec![&[][..]; graph.nodes.len()];
+        let mut prerequisites = vec![Vec::new(); graph.nodes.len()];
+        for e in &graph.edges {
+            if hooks != Hooks::Immediate && !e.site.annotations.is_empty() {
+                transfers[e.to] = &e.site.annotations;
+            }
+        }
+        for &(p, d) in &graph.controls {
+            prerequisites[d].push(p);
+        }
+        let mut positions = vec![0; graph.nodes.len()];
+        // Prerequisites refer to logical occurrences. A fused wait completes
+        // in its producer's step, so both IDs map to the same schedule position.
+        for (index, step) in steps.iter().enumerate() {
+            positions[step.id] = index;
+            for &wait in &step.waits {
+                positions[wait] = index;
+            }
+        }
+        Self {
+            transfers,
+            prerequisites,
+            positions,
+        }
+    }
 }
 
 impl Program<'_> {
@@ -211,29 +256,16 @@ impl Program<'_> {
         Self { steps }
     }
 
+    /// Surround each scheduled operation with its delivery and admission hooks.
     pub fn body(&self, root: &Path, graph: &Graph<'_>, hooks: Hooks) -> Result<TokenStream> {
         let synchronous = hooks == Hooks::Synchronous;
         let rt = quote!(#root::runtime);
         let mut code = Vec::new();
-        let mut transfers = vec![&[][..]; graph.nodes.len()];
-        let mut prerequisites = vec![Vec::new(); graph.nodes.len()];
-        for e in &graph.edges {
-            if hooks != Hooks::Immediate && !e.site.annotations.is_empty() {
-                transfers[e.to] = &e.site.annotations;
-            }
-        }
-        for &(p, d) in &graph.controls {
-            prerequisites[d].push(p);
-        }
-        let mut positions = vec![0; graph.nodes.len()];
-        // Prerequisites refer to logical occurrences. A fused wait completes
-        // in its producer's step, so both IDs map to the same schedule position.
-        for (index, step) in self.steps.iter().enumerate() {
-            positions[step.id] = index;
-            for &wait in &step.waits {
-                positions[wait] = index;
-            }
-        }
+        let DeliverySchedule {
+            transfers,
+            prerequisites,
+            positions,
+        } = DeliverySchedule::new(graph, &self.steps, hooks);
         for (index, step) in self.steps.iter().enumerate() {
             let args: Vec<_> = step.inputs.iter().map(|v| v.read()).collect();
             // Rust checks arity and types on the builder witness. Missing inputs
@@ -292,52 +324,11 @@ impl Program<'_> {
             } else {
                 graph.nodes[step.id].site.annotations.as_slice()
             };
-            let child = |field: &Type| quote!(<_ as #rt::Field<#field>>::get_mut(machine));
-            let hook = |sync, asynchronous, flag| if flag { asynchronous } else { sync };
-            let wait = |flag: bool| flag.then(|| quote!(.await));
-            let error = quote!(.map_err(::core::convert::Into::<#rt::eyre::Report>::into));
             let mut fallible = !matches!(
                 step.operation,
                 Operation::Move | Operation::Duplicate | Operation::Join
             );
-            let mut expr = match &step.operation {
-                Operation::Recipe(field, msg, a) => {
-                    let tr = hook(
-                        quote!(ReusableMessageRecipe),
-                        quote!(AsyncReusableMessageRecipe),
-                        *a,
-                    );
-                    let w = wait(*a);
-                    quote!(<#msg as #rt::#tr<_,#field,_,_>>::prepare(machine,instruction,context)#w #error)
-                }
-                Operation::Build(field, msg) => {
-                    quote!(<_ as #rt::BuildMessage<#field,_,_,#msg>>::build_message(machine,instruction,context))
-                }
-                Operation::AsyncBuild(field) => {
-                    quote!(<_ as #rt::AsyncBuildMessage<#field,_,_>>::build_message(machine,instruction,context).await #error)
-                }
-                Operation::Execute(field, a) => {
-                    let tr = hook(quote!(Execute), quote!(AsyncExecute), *a);
-                    let w = wait(*a);
-                    let child = child(field);
-                    quote!(#rt::#tr::execute(#child,instruction,#arg)#w #error)
-                }
-                Operation::Apply(field, a) => {
-                    let tr = hook(quote!(Apply), quote!(AsyncApply), *a);
-                    let w = wait(*a);
-                    let child = child(field);
-                    quote!(#rt::#tr::apply(#child,#arg)#w #error)
-                }
-                Operation::Handle(src, dest, a) => {
-                    let tr = hook(quote!(HandleEffect), quote!(AsyncHandleEffect), *a);
-                    let w = wait(*a);
-                    quote!(<_ as #rt::#tr<#src,#dest,_,_>>::handle_effect(machine,#arg,context)#w)
-                }
-                Operation::Move => arg,
-                Operation::Duplicate => quote!((::core::clone::Clone::clone(&#arg), #arg)),
-                Operation::Wait => quote!(#rt::route::WorkHandle::wait(#arg).await),
-                Operation::Join => quote!((#(#args,)*)),
-            };
+            let mut expr = step.operation.emit_expression(&rt, arg, &args);
             for _ in &step.waits {
                 let propagate = fallible.then(|| quote!(?));
                 expr = quote!(#rt::route::WorkHandle::wait(#expr #propagate).await);
@@ -354,6 +345,60 @@ impl Program<'_> {
             code.push(quote_spanned!(step.span=> #enter let #output = #expr #propagate;));
         }
         Ok(quote!({ #(#code)* ::core::result::Result::<(), #rt::eyre::Report>::Ok(()) }))
+    }
+}
+
+impl Operation<'_> {
+    /// Emit only the operation's payload computation. Its caller surrounds this
+    /// expression with policy hooks, fused waits and terminal error handling.
+    fn emit_expression(
+        &self,
+        rt: &TokenStream,
+        arg: TokenStream,
+        args: &[TokenStream],
+    ) -> TokenStream {
+        let child = |field: &Type| quote!(<_ as #rt::Field<#field>>::get_mut(machine));
+        let hook = |sync, asynchronous, flag| if flag { asynchronous } else { sync };
+        let wait = |flag: bool| flag.then(|| quote!(.await));
+        let error = quote!(.map_err(::core::convert::Into::<#rt::eyre::Report>::into));
+        match self {
+            Operation::Recipe(field, msg, a) => {
+                let tr = hook(
+                    quote!(ReusableMessageRecipe),
+                    quote!(AsyncReusableMessageRecipe),
+                    *a,
+                );
+                let w = wait(*a);
+                quote!(<#msg as #rt::#tr<_,#field,_,_>>::prepare(machine,instruction,context)#w #error)
+            }
+            Operation::Build(field, msg) => {
+                quote!(<_ as #rt::BuildMessage<#field,_,_,#msg>>::build_message(machine,instruction,context))
+            }
+            Operation::AsyncBuild(field) => {
+                quote!(<_ as #rt::AsyncBuildMessage<#field,_,_>>::build_message(machine,instruction,context).await #error)
+            }
+            Operation::Execute(field, a) => {
+                let tr = hook(quote!(Execute), quote!(AsyncExecute), *a);
+                let w = wait(*a);
+                let child = child(field);
+                quote!(#rt::#tr::execute(#child,instruction,#arg)#w #error)
+            }
+            Operation::Apply(field, a) => {
+                let tr = hook(quote!(Apply), quote!(AsyncApply), *a);
+                let w = wait(*a);
+                let child = child(field);
+                quote!(#rt::#tr::apply(#child,#arg)#w #error)
+            }
+            Operation::Handle(src, dest, a) => {
+                let tr = hook(quote!(HandleEffect), quote!(AsyncHandleEffect), *a);
+                let w = wait(*a);
+                quote!(<_ as #rt::#tr<#src,#dest,_,_>>::handle_effect(machine,#arg,context)#w)
+            }
+            Operation::Move => arg,
+            Operation::Duplicate => quote!((::core::clone::Clone::clone(&#arg), #arg)),
+            Operation::Wait => quote!(#rt::route::WorkHandle::wait(#arg).await),
+            Operation::Join => quote!((#(#args,)*)),
+        }
     }
 }
 

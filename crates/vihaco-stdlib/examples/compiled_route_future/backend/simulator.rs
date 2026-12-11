@@ -42,6 +42,7 @@ impl Admit<Validation> for Timing {
         self.clock.sleep(self.validation_delay)
     }
 }
+
 impl Deliver<OutputTransfer> for Timing {
     type Wait<'a> = Timer<'a>;
     fn deliver(&self) -> Timer<'_> {
@@ -152,7 +153,7 @@ impl Drop for Timer<'_> {
 mod tests {
     use super::*;
     use crate::route::run_job;
-    use vihaco_runtime::route::{CompiledRouteDeclaration, RouteDeclaration};
+    use vihaco_runtime::route::{AsyncCompiledRouteDeclaration, RouteDeclaration};
 
     #[test]
     fn dropping_a_wait_releases_its_timer() {

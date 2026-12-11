@@ -29,6 +29,7 @@ struct Register {
 }
 
 struct Payload(u32, Rc<Register>);
+
 impl Drop for Payload {
     fn drop(&mut self) {
         self.1.dropped.set(self.1.dropped.get() + 1);
@@ -38,6 +39,7 @@ impl Drop for Payload {
 #[component]
 #[instructions {ops}]
 struct Writer(Rc<Register>);
+
 impl Execute<ops::Write> for Writer {
     type Effect = Payload;
     type Message = NoMessage;
@@ -47,7 +49,9 @@ impl Execute<ops::Write> for Writer {
         Ok(Payload(instruction.0, self.0.clone()))
     }
 }
+
 struct Publisher;
+
 impl Apply<Payload> for Publisher {
     type Effect = ();
     type Error = Infallible;
@@ -56,6 +60,7 @@ impl Apply<Payload> for Publisher {
         Ok(())
     }
 }
+
 #[composite]
 struct Machine {
     #[device(0)]
@@ -63,6 +68,7 @@ struct Machine {
     publisher: Publisher,
     state: ExecutionState,
 }
+
 impl InstructionAdmission<()> for Machine {}
 impl HasProgram for Machine {
     type Program = ExecutionState;
@@ -73,12 +79,16 @@ impl HasProgram for Machine {
         &mut self.state
     }
 }
+
 struct Validation;
+
 struct OutputTransfer;
+
 impl Annotation for Validation {
     type Value = ();
     const VALUE: &'static () = &();
 }
+
 impl Annotation for OutputTransfer {
     type Value = ();
     const VALUE: &'static () = &();
@@ -96,11 +106,13 @@ fn write() -> impl RouteDeclaration<ops::Write, Machine, ()> {
             apply_effect_at::<Sink>(),
         )
 }
+
 struct Timing {
     clock: SimClock,
     stage: u64,
     edge: u64,
 }
+
 impl RoutePolicy for Timing {}
 impl Admit<Validation> for Timing {
     type Wait<'a> = Timer<'a>;
@@ -109,6 +121,7 @@ impl Admit<Validation> for Timing {
             .sleep_until(GlobalTick(self.clock.now().0 + self.stage))
     }
 }
+
 impl Deliver<OutputTransfer> for Timing {
     type Wait<'a> = Timer<'a>;
     fn deliver(&self) -> Timer<'_> {
@@ -160,7 +173,7 @@ fn timeline(stage: u64, edge: u64, cancel: bool) -> Result<()> {
         let writer: Stream<'_> = Box::pin(async {
             let mut stream = InstructionStream::new(&mut machine, &program);
             let result = stream
-                .step_by(
+                .step_async(
                     &(),
                     |fetch| routes.lookup_async(fetch, &timing),
                     |event| observations.push((clock.now(), event)),
@@ -219,6 +232,7 @@ fn timeline(stage: u64, edge: u64, cancel: bool) -> Result<()> {
     assert_eq!(register.dropped.get(), u32::from(!cancel || stage == 0));
     Ok(())
 }
+
 #[test]
 fn reader_interleaves_with_stage_and_transfer() -> Result<()> {
     for (stage, edge) in [(5, 0), (0, 5), (0, 0)] {
@@ -226,6 +240,7 @@ fn reader_interleaves_with_stage_and_transfer() -> Result<()> {
     }
     Ok(())
 }
+
 #[test]
 fn cancellation_drops_the_timer_and_any_in_flight_payload() -> Result<()> {
     timeline(5, 0, true)?;
