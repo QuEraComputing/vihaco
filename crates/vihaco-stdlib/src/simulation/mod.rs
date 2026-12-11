@@ -2,9 +2,37 @@
 // SPDX-License-Identifier: MIT
 
 //! An owner-local backend for running concrete route futures in virtual time.
+//!
+//! Register model-defined roles with [`Simulator::task_set`]. At the earliest
+//! tick, due timers fire first, then [`TaskOrder`] resolves ties among tasks.
+//!
+//! ```
+//! use vihaco_stdlib::clock::GlobalTick;
+//! use vihaco_stdlib::simulation::{Simulator, TaskAction, TaskOrder};
+//!
+//! let mut tasks = Simulator::default().task_set(TaskOrder::new([("update", "read")])?);
+//! let read = tasks.add_ready("read", |value: &mut u64, _| Ok(*value));
+//! let update = tasks.add_ready("update", |value: &mut u64, _| {
+//!     *value += 1;
+//!     Ok(*value)
+//! });
+//! let mut driver = tasks.build();
+//! let mut value = 0;
+//! read.ready_at(GlobalTick(10))?;
+//! update.ready_at(GlobalTick(10))?;
+//! for role in ["update", "read"] {
+//!     assert_eq!(driver.next_tick(), Some(GlobalTick(10)));
+//!     assert_eq!(driver.step_with_context(&mut value)?,
+//!         TaskAction::Turn { role, at: GlobalTick(10), output: 1 });
+//! }
+//! assert_eq!(driver.next_tick(), None);
+//! assert_eq!(driver.step_with_context(&mut value)?, TaskAction::Idle);
+//! # Ok::<(), eyre::Report>(())
+//! ```
 
 mod clock;
 mod lamport;
+mod ordered;
 mod stepwise;
 
 use std::{
@@ -22,6 +50,7 @@ use crate::clock::GlobalTick;
 
 pub use clock::{SimClock, Timer, TimerId};
 pub use lamport::{LamportClock, LamportTime, Stamped};
+pub use ordered::{OrderedSimulation, Readiness, TaskAction, TaskOrder, TaskSet, TaskSimulation};
 pub use stepwise::{Action, Candidate, Simulation, StepOutcome, Task, TaskId, TaskStatus, Timed};
 
 #[derive(Default)]

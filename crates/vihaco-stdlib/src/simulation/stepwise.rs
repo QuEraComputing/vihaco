@@ -21,8 +21,8 @@ pub struct Task<F> {
     future: F,
     notification: Arc<Notification>,
     waker: Waker,
-    not_before: GlobalTick,
-    finished: bool,
+    pub(super) not_before: GlobalTick,
+    pub(super) finished: bool,
 }
 
 impl<F: Future<Output = Result<()>> + Unpin> Task<F> {
@@ -44,11 +44,11 @@ impl<F: Future<Output = Result<()>> + Unpin> Task<F> {
         self.not_before = at;
     }
 
-    fn is_runnable(&self) -> bool {
+    pub(super) fn is_runnable(&self) -> bool {
         !self.finished && self.notification.0.load(Ordering::Acquire)
     }
 
-    fn poll(&mut self) -> Result<TaskStatus> {
+    pub(super) fn poll(&mut self) -> Result<TaskStatus> {
         self.notification.0.store(false, Ordering::Release);
         match Pin::new(&mut self.future).poll(&mut Context::from_waker(&self.waker)) {
             Poll::Ready(result) => {
