@@ -1,0 +1,5 @@
+error: unknown route stage key `Issued`
+  --> tests/compile_fail/routes/private-fragment-key.rs:21:58
+   |
+21 |             .then(apply_effect_at::<SinkField>().after::<Issued>())
+   |                                                          ^^^^^^

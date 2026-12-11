@@ -1,0 +1,33 @@
+error[E0277]: the trait bound `Machine: HandleEffect<sink, relay, (), str>` is not satisfied
+  --> tests/compile_fail/routes/fragment-incompatible-use.rs:15:20
+   |
+15 |       fn unused() -> impl RouteDeclaration<Issue, Machine, str> {
+   |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+16 | /         step_graph::<Issue>()
+17 | |             .begin(prepare_message_at::<CpuField, NoMessage>())
+18 | |             .then(execute_instruction_at::<CpuField>())
+19 | |             .then(deliver())
+20 | |             .then(deliver())
+   | |____________________________- return type was inferred to be `StepBuilder<Issue, route::builder::Sequence<route::builder::Sequence<route::builder::Sequence<route::builder::Node<route::operations::PrepareAt<cpu, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction>, route::annotations::Unannotated, route::builder::Node<route::operations::ExecuteAt<cpu>, route::annotations::Unannotated, route::builder::OneInstruction, route::builder::EmitsFrom<cpu>>>, route::annotations::Unannotated, route::builder::Sequence<route::builder::Node<route::operations::HandleAt<relay>, route::annotations::Unannotated, route::builder::NoInstruction, route::builder::BindOrigin>, route::annotations::Unannotated, route::builder::Node<route::operations::ApplyAt<sink>, route::annotations::Unannotated, route::builder::NoInstruction, route::builder::EmitsFrom<sink>>>>, route::annotations::Unannotated, route::builder::Sequence<route::builder::Node<route::operations::HandleAt<relay>, route::annotations::Unannotated, route::builder::NoInstruction, route::builder::BindOrigin>, route::annotations::Unannotated, route::builder::Node<route::operations::ApplyAt<sink>, route::annotations::Unannotated, route::builder::NoInstruction, route::builder::EmitsFrom<sink>>>>, ((((), (), ()), (), ((), (), ())), (), ((), (), ()))>` here
+   |
+help: the trait `HandleEffect<sink, relay, (), str>` is not implemented for `Machine`
+  --> tests/compile_fail/routes/../../support/routes.rs
+   |
+   | pub struct Machine {
+   | ^^^^^^^^^^^^^^^^^^
+help: `Machine` implements trait `HandleEffect<Source, Destination, E, Context>`
+  --> tests/compile_fail/routes/../../support/routes.rs
+   |
+   | impl HandleEffect<CpuField, RelayField, u32, str> for Machine {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `HandleEffect<cpu, relay, u32, str>`
+...
+   | impl HandleEffect<RelayField, SinkField, u32, str> for Machine {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `HandleEffect<relay, sink, u32, str>`
+...
+   | impl HandleEffect<RelayField, SinkField, (u64, u8), str> for Machine {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `HandleEffect<relay, sink, (u64, u8), str>`
+   = note: required for `route::operations::HandleBetween<sink, relay>` to implement `route::payload::Payload<Machine, Issue, str, ()>`
+   = note: 1 redundant requirement hidden
+   = note: required for `route::builder::Sequence<route::builder::Node<route::operations::HandleBetween<sink, relay>, route::annotations::Unannotated, route::builder::NoInstruction>, route::annotations::Unannotated, route::builder::Node<route::operations::ApplyAt<sink>, route::annotations::Unannotated, route::builder::NoInstruction>>` to implement `route::payload::Payload<Machine, Issue, str, ()>`
+   = note: required for `StepBuilder<Issue, route::builder::Sequence<route::builder::Sequence<route::builder::Sequence<route::builder::Node<route::operations::PrepareAt<cpu, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction>, route::annotations::Unannotated, route::builder::Node<route::operations::ExecuteAt<cpu>, route::annotations::Unannotated, route::builder::OneInstruction, route::builder::EmitsFrom<cpu>>>, route::annotations::Unannotated, route::builder::Sequence<route::builder::Node<route::operations::HandleAt<relay>, route::annotations::Unannotated, route::builder::NoInstruction, route::builder::BindOrigin>, route::annotations::Unannotated, route::builder::Node<route::operations::ApplyAt<sink>, route::annotations::Unannotated, route::builder::NoInstruction, route::builder::EmitsFrom<sink>>>>, route::annotations::Unannotated, route::builder::Sequence<route::builder::Node<route::operations::HandleAt<relay>, route::annotations::Unannotated, route::builder::NoInstruction, route::builder::BindOrigin>, route::annotations::Unannotated, route::builder::Node<route::operations::ApplyAt<sink>, route::annotations::Unannotated, route::builder::NoInstruction, route::builder::EmitsFrom<sink>>>>, ((((), (), ()), (), ((), (), ())), (), ((), (), ()))>` to implement `RouteDeclaration<Issue, Machine, str>`
+   = note: required for `StepBuilder<Issue, route::builder::Sequence<route::builder::Sequence<route::builder::Sequence<route::builder::Node<route::operations::PrepareAt<cpu, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction>, route::annotations::Unannotated, route::builder::Node<route::operations::ExecuteAt<cpu>, route::annotations::Unannotated, route::builder::OneInstruction, route::builder::EmitsFrom<cpu>>>, route::annotations::Unannotated, route::builder::Sequence<route::builder::Node<route::operations::HandleAt<relay>, route::annotations::Unannotated, route::builder::NoInstruction, route::builder::BindOrigin>, route::annotations::Unannotated, route::builder::Node<route::operations::ApplyAt<sink>, route::annotations::Unannotated, route::builder::NoInstruction, route::builder::EmitsFrom<sink>>>>, route::annotations::Unannotated, route::builder::Sequence<route::builder::Node<route::operations::HandleAt<relay>, route::annotations::Unannotated, route::builder::NoInstruction, route::builder::BindOrigin>, route::annotations::Unannotated, route::builder::Node<route::operations::ApplyAt<sink>, route::annotations::Unannotated, route::builder::NoInstruction, route::builder::EmitsFrom<sink>>>>, ((((), (), ()), (), ((), (), ())), (), ((), (), ()))>` to implement `StaticRouteDeclaration<Issue, Machine, str>`

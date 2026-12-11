@@ -11,12 +11,15 @@ error[E0599]: the method `finish` exists for struct `StepBuilder<Issue, route::b
   ::: src/route/builder.rs
    |
    |   pub struct Node<N, A, Execution, Origin = PreserveOrigin, S = Stage>(
-   |   -------------------------------------------------------------------- doesn't satisfy `<_ as InstructionCount>::Count = OneInstruction`
+   |   -------------------------------------------------------------------- doesn't satisfy `<_ as InstructionCount>::Count = OneInstruction` or `<_ as Payload<_, Issue, _, Entry>>::Output = ()`
 ...
    |   pub struct StepBuilder<I, P, Names>(TypeMarker<(I, P)>, Names);
    |   ----------------------------------- doesn't satisfy `_: RouteDeclaration<Issue, _, _>`
    |
    = note: the following trait bounds were not satisfied:
            `<route::builder::Node<route::operations::PrepareAt<cpu, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction> as route::builder::InstructionCount>::Count = route::builder::OneInstruction`
+           `<route::builder::Node<route::operations::PrepareAt<cpu, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction> as route::payload::Payload<_, Issue, _, route::payload::Entry>>::Output = ()`
            `<route::builder::Node<route::operations::PrepareAt<cpu, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction> as route::builder::InstructionCount>::Count = route::builder::OneInstruction`
+           which is required by `StepBuilder<Issue, route::builder::Node<route::operations::PrepareAt<cpu, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction>, ()>: vihaco_runtime::route::RouteDeclaration<Issue, _, _>`
+           `<route::builder::Node<route::operations::PrepareAt<cpu, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction> as route::payload::Payload<_, Issue, _, route::payload::Entry>>::Output = ()`
            which is required by `StepBuilder<Issue, route::builder::Node<route::operations::PrepareAt<cpu, NoMessage>, route::annotations::Unannotated, route::builder::NoInstruction>, ()>: vihaco_runtime::route::RouteDeclaration<Issue, _, _>`
