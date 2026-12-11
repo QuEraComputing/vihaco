@@ -12,13 +12,13 @@ use vihaco_stdlib::{Image, Loadable};
 
 use backend::{Backend, simulator::Timing};
 use machine::{Instruction, Machine, Record};
-use vihaco_runtime::route::RoutePolicy;
+use vihaco_runtime::route::{Admit, Deliver};
 
 fn simulator(stage_delay: u64, edge_delay: u64) -> Backend<Timing> {
     Backend::new(10, |clock| Timing::new(clock, stage_delay, edge_delay))
 }
 
-fn run<T: RoutePolicy>(
+fn run<T: Deliver<route::OutputTransfer> + Admit<route::Validation>>(
     image: Image<Instruction>,
     backend: &Backend<T>,
 ) -> eyre::Result<Loadable<Image<Instruction>, Machine>> {

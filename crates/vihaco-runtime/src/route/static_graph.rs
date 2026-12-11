@@ -36,6 +36,13 @@ pub struct KeyNext<Previous>(PhantomData<fn() -> Previous>);
 ///
 /// A route function with this return bound is checked at its definition,
 /// even if the function is never called.
+///
+/// The `#[route]` attribute supplies this bound for a function returning
+/// [RouteDeclaration]. Its labels name occurrences within that function or
+/// fragment. A caller can reuse a fragment twice because each use introduces
+/// fresh keys. Dependencies may cross sibling arms through keys in their
+/// shared scope. Every requested key must occur in the returned path, and
+/// payload flow together with explicit prerequisites must be acyclic.
 pub trait StaticRouteDeclaration<I, M, C: ?Sized>:
     RouteDeclaration<I, M, C> + sealed::Valid<I, M, C>
 {

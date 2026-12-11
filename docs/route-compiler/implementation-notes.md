@@ -1,5 +1,7 @@
 # Route compiler implementation notes
 
+See the [validation reference](validation.md) for the current proof and the [backend scheduling design](backend-scheduling/README.md) for the proposed stack revisions.
+
 ## PR 1, step 1 — Validate the typed dependency graph
 
 A function returning `impl StaticRouteDeclaration<I, M, C>` now checks its
@@ -255,3 +257,14 @@ before constructing the future. Stateful policies default to all typed waits.
 The unit policy selects the plain body. Routes without tags emit one body.
 The annotated paired build again has a 64-byte future, identical issue and
 dispatch assembly (264 and 2,656 bytes), and identical allocations and polls.
+## PR 2 revision — Bind synchronous routes directly
+
+The compiler classifies the optimized operations, including waits folded into a producer. Eligible factories expose synchronous binding through their opaque declaration, and all factories support asynchronous binding. The first implementation accepts the immediate unit policy. See the [compiler pass reference](compiled-bodies.md) and the [route guide](../src/pages/guide/routes.md).
+
+On aarch64-apple-darwin with rustc 1.99.0, the paired release fixture emitted identical assembly for synchronous issue (136 bytes), suspending issue (264 bytes) and checked dispatch (2,656 bytes). Fault traces, allocations, polls and the 64-byte suspending future matched their handwritten counterparts.
+
+## PR 3 revision — Bind typed backend hooks
+
+Stage and edge annotations independently require Admit and Deliver implementations. Returning Ready enables direct synchronous binding, including observable tracing hooks. The named body marker carries each policy-dependent implementation across the opaque factory boundary. The simulator exposes its real timer future and removes its runtime annotation type comparisons.
+
+The first release comparison found that awaiting immediate hooks increased the suspending future from 64 to 72 bytes. Keeping the existing empty RoutePolicy implementation for a custom backend and performing unit-policy selection at binding recovered the handwritten layout and assembly. The unit-policy optimization skips only the unit implementation's known no-op hooks.

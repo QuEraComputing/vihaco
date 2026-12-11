@@ -137,7 +137,34 @@ impl Value {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Hooks {
+    Immediate,
+    Synchronous,
+    Asynchronous,
+}
+
 impl Program<'_> {
+    /// Inspect the optimized program, including waits folded into a producer.
+    /// A fork's operations appear in this same schedule, so a wait in either
+    /// arm makes the complete route capable of suspension.
+    pub fn is_synchronous(&self) -> bool {
+        self.steps.iter().all(|step| {
+            step.waits.is_empty()
+                && match step.operation {
+                    Operation::Recipe(_, _, asynchronous)
+                    | Operation::Execute(_, asynchronous)
+                    | Operation::Apply(_, asynchronous)
+                    | Operation::Handle(_, _, asynchronous) => !asynchronous,
+                    Operation::Wait | Operation::AsyncBuild(_) => false,
+                    Operation::Build(_, _)
+                    | Operation::Duplicate
+                    | Operation::Move
+                    | Operation::Join => true,
+                }
+        })
+    }
+
     /// Move a handle straight into its wait when nothing observes the value
     /// between production and consumption. Tuple projections have independent
     /// ownership and keep their explicit moves. Policy calls and success edges
@@ -182,13 +209,14 @@ impl Program<'_> {
         Self { steps }
     }
 
-    pub fn body(&self, root: &Path, graph: &Graph<'_>, hooks: bool) -> Result<TokenStream> {
+    pub fn body(&self, root: &Path, graph: &Graph<'_>, hooks: Hooks) -> Result<TokenStream> {
+        let synchronous = hooks == Hooks::Synchronous;
         let rt = quote!(#root::runtime);
         let mut code = Vec::new();
         let mut transfers = vec![&[][..]; graph.nodes.len()];
         let mut prerequisites = vec![Vec::new(); graph.nodes.len()];
         for e in &graph.edges {
-            if hooks && !e.site.annotations.is_empty() {
+            if hooks != Hooks::Immediate && !e.site.annotations.is_empty() {
                 transfers[e.to] = &e.site.annotations;
             }
         }
@@ -208,8 +236,12 @@ impl Program<'_> {
             // in an invalid declaration must still yield a regular diagnostic.
             let mut arg = args.first().cloned().unwrap_or_else(|| quote!(()));
             let tags = transfers[step.id];
-            let mut delivery =
-                quote!(#(#rt::route::RoutePolicy::deliver::<#tags>(_policy).await;)*);
+            let consume = if synchronous {
+                quote!(.into_inner())
+            } else {
+                quote!(.await)
+            };
+            let mut delivery = quote!(#(let () = <__VihacoPolicy as #rt::route::Deliver<#tags>>::deliver(_policy)#consume;)*);
             if !tags.is_empty()
                 && let [input] = step.inputs.as_slice()
                 && prerequisites[step.id]
@@ -236,19 +268,25 @@ impl Program<'_> {
                     .expect("sibling was emitted immediately before its dependent");
                 let received =
                     format_ident!("__vihaco_received_{}", step.id, span = Span::mixed_site());
-                delivery = quote! {
-                    let #received = #arg;
-                    let (#received,#sibling) = #rt::route::join_delivery(
-                        async { #delivery Ok(#received) },
-                        async { #preceding Ok(#sibling) },
-                    ).await?;
+                delivery = if synchronous {
+                    quote!(#delivery #preceding)
+                } else {
+                    quote! {
+                        let #received = #arg;
+                        let (#received,#sibling) = #rt::route::join_delivery(
+                            async { #delivery Ok(#received) },
+                            async { #preceding Ok(#sibling) },
+                        ).await?;
+                    }
                 };
-                arg = quote!(#received);
+                if !synchronous {
+                    arg = quote!(#received);
+                }
             }
-            let admission = if hooks {
-                graph.nodes[step.id].site.annotations.as_slice()
-            } else {
+            let admission = if hooks == Hooks::Immediate {
                 &[]
+            } else {
+                graph.nodes[step.id].site.annotations.as_slice()
             };
             let child = |field: &Type| quote!(<_ as #rt::Field<#field>>::get_mut(machine));
             let hook = |sync, asynchronous, flag| if flag { asynchronous } else { sync };
@@ -296,7 +334,7 @@ impl Program<'_> {
                 expr = quote!(#rt::route::WorkHandle::wait(#expr).await?);
             }
             let output = variable(step.output());
-            code.push(quote_spanned!(step.span=> #delivery #(#rt::route::RoutePolicy::admit::<#admission>(_policy).await;)* let #output = #expr;));
+            code.push(quote_spanned!(step.span=> #delivery #(let () = <__VihacoPolicy as #rt::route::Admit<#admission>>::admit(_policy)#consume;)* let #output = #expr;));
         }
         Ok(quote!({ #(#code)* ::core::result::Result::<(), #rt::eyre::Report>::Ok(()) }))
     }
