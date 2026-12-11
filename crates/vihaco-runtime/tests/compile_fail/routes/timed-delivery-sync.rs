@@ -5,7 +5,7 @@ mod policy_route;
 
 use policy_route::{Bus, publish};
 use std::future::{Pending, Ready, pending, ready};
-use vihaco_runtime::route::{Admit, CompiledRouteDeclaration, Deliver};
+use vihaco_runtime::route::{Admit, SyncCompiledRouteDeclaration, Deliver};
 
 struct Timing;
 impl vihaco_runtime::route::RoutePolicy for Timing {}

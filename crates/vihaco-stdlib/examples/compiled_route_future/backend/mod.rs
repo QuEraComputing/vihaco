@@ -14,7 +14,7 @@ use vihaco_module::module::LocalModule;
 use vihaco_runtime::{
     Dispatch, HasProgram,
     eyre::Result,
-    route::{AsyncRouteBody, CompiledRouteDeclaration},
+    route::{AsyncCompiledRouteDeclaration, AsyncRouteBody},
 };
 use vihaco_stdlib::{ExecutionState, Image, Loadable, execution_state};
 
@@ -79,7 +79,7 @@ impl<T> Backend<T> {
         )
     }
 
-    pub(crate) fn run_route<'a, M, I, C: ?Sized, D: CompiledRouteDeclaration<I, M, C>>(
+    pub(crate) fn run_route<'a, M, I, C: ?Sized, D: AsyncCompiledRouteDeclaration<I, M, C>>(
         &'a self,
         route: D,
         machine: &mut M,

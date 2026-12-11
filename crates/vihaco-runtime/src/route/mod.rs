@@ -80,8 +80,9 @@ pub use builder::{
 #[doc(hidden)]
 pub use compiled::join_delivery;
 pub use compiled::{
-    Admit, AsyncRouteBody, Compiled, CompiledEdge, CompiledNode, CompiledRouteDeclaration,
-    CompiledSite, CompiledTag, CompiledTopology, Deliver, RouteBody, RoutePolicy, SyncRouteBody,
+    Admit, AsyncCompiledRouteDeclaration, AsyncRouteBody, Compiled, CompiledEdge, CompiledNode,
+    CompiledSite, CompiledTag, CompiledTopology, Deliver, RouteBodyMetadata, RoutePolicy,
+    SyncCompiledRouteDeclaration, SyncRouteBody,
 };
 pub use control::ControlEdge;
 pub use inline::InlinePath;

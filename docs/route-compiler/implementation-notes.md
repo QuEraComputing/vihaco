@@ -268,3 +268,8 @@ On aarch64-apple-darwin with rustc 1.99.0, the paired release fixture emitted id
 Stage and edge annotations independently require Admit and Deliver implementations. Returning Ready enables direct synchronous binding, including observable tracing hooks. The named body marker carries each policy-dependent implementation across the opaque factory boundary. The simulator exposes its real timer future and removes its runtime annotation type comparisons.
 
 The first release comparison found that awaiting immediate hooks increased the suspending future from 64 to 72 bytes. Keeping the existing empty RoutePolicy implementation for a custom backend and performing unit-policy selection at binding recovered the handwritten layout and assembly. The unit-policy optimization skips only the unit implementation's known no-op hooks.
+
+## Review of the route compiler stack
+
+- **Validation and futures (PRs 1–2).** Fragment validation, operation lowering and node descriptor emission have separate entry points. The async declaration is named `AsyncCompiledRouteDeclaration`. Message, execution and effect-handling primitives keep their existing names.
+- **Policy (PR 3).** The declaration’s sync extension requires a synchronous body for the chosen policy. The compiler builds delivery indices after wait fusion so control prerequisites continue to address the correct schedule position. Operation emission owns the payload expression and the enclosing schedule owns hook timing.

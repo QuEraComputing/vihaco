@@ -27,6 +27,43 @@ fn site(api: &TokenStream, site: &Site<'_>) -> TokenStream {
     quote!(#api::CompiledSite {name: #name, annotations: &[#(#api::CompiledTag::of::<#tags>()),*]})
 }
 
+/// Reflect the logical operation and its payload source for topology inspection.
+fn node_descriptor(
+    api: &TokenStream,
+    n: &crate::route_graph::Node<'_>,
+    source: Option<&Type>,
+) -> Result<TokenStream> {
+    let (name, field) = if let Some(c) = n.operation {
+        let Expr::Path(p) = &*c.func else {
+            unreachable!()
+        };
+        let field = p.path.segments.last().and_then(|s| match &s.arguments {
+            PathArguments::AngleBracketed(a) => match a.args.first() {
+                Some(GenericArgument::Type(ty)) => Some(ty),
+                _ => None,
+            },
+            _ => None,
+        });
+        (ident(c)?.to_string(), field)
+    } else {
+        ("join".into(), None)
+    };
+    let source = if matches!(name.as_str(), "handle_effect_at" | "async_handle_effect_at") {
+        source
+    } else {
+        None
+    };
+    let reflect = |ty: Option<&Type>| optional(ty.map(|t| quote!(::core::any::type_name::<#t>)));
+    let field = reflect(field);
+    let source_field = reflect(source);
+    let meta = site(api, &n.site);
+    let key = optional(n.stage.map(|k| quote!(#k)));
+    Ok(
+        quote!(#api::CompiledNode {operation: #name, field: #field, source_field: #source_field, site: #meta, stage_key: #key}),
+    )
+}
+
+/// Emit nodes in authored order, even when scheduling moves an operation.
 pub(super) fn descriptor(root: &Path, graph: &Graph<'_>) -> Result<TokenStream> {
     let api = quote!(#root::runtime::route);
     let mut incoming = vec![None; graph.nodes.len()];
@@ -35,33 +72,7 @@ pub(super) fn descriptor(root: &Path, graph: &Graph<'_>) -> Result<TokenStream> 
     }
     let mut nodes = Vec::new();
     for (n, source) in graph.nodes.iter().zip(incoming) {
-        let (name, field) = if let Some(c) = n.operation {
-            let Expr::Path(p) = &*c.func else {
-                unreachable!()
-            };
-            let field = p.path.segments.last().and_then(|s| match &s.arguments {
-                PathArguments::AngleBracketed(a) => match a.args.first() {
-                    Some(GenericArgument::Type(ty)) => Some(ty),
-                    _ => None,
-                },
-                _ => None,
-            });
-            (ident(c)?.to_string(), field)
-        } else {
-            ("join".into(), None)
-        };
-        let source = if matches!(name.as_str(), "handle_effect_at" | "async_handle_effect_at") {
-            source
-        } else {
-            None
-        };
-        let reflect =
-            |ty: Option<&Type>| optional(ty.map(|t| quote!(::core::any::type_name::<#t>)));
-        let field = reflect(field);
-        let source_field = reflect(source);
-        let meta = site(&api, &n.site);
-        let key = optional(n.stage.map(|k| quote!(#k)));
-        nodes.push(quote!(#api::CompiledNode {operation: #name, field: #field, source_field: #source_field, site: #meta, stage_key: #key}));
+        nodes.push(node_descriptor(&api, n, source)?);
     }
     let edges = graph.edges.iter().map(|e| {
         let (from,to) = (e.from,e.to);
@@ -73,6 +84,55 @@ pub(super) fn descriptor(root: &Path, graph: &Graph<'_>) -> Result<TokenStream> 
     Ok(
         quote!(&#api::CompiledTopology {nodes:&[#(#nodes),*],edges:&[#(#edges),*],controls:&[#(#controls),*]}),
     )
+}
+
+/// Add each distinct hook obligation once. Synchronous binding requires
+/// its associated wait type to prove that the hook completes immediately.
+fn policy_generics(
+    generics: &syn::Generics,
+    graph: &Graph<'_>,
+    api: &TokenStream,
+    synchronous: bool,
+) -> (syn::Generics, bool) {
+    let mut generics = generics.clone();
+    generics.params.insert(0, syn::parse_quote!('__vihaco_bind));
+    generics
+        .params
+        .push(syn::parse_quote!(__VihacoPolicy: ?Sized + '__vihaco_bind));
+    let mut required = std::collections::BTreeSet::new();
+    for (hook, tags) in [
+        (
+            quote!(Admit),
+            graph
+                .nodes
+                .iter()
+                .flat_map(|n| &n.site.annotations)
+                .collect::<Vec<_>>(),
+        ),
+        (
+            quote!(Deliver),
+            graph
+                .edges
+                .iter()
+                .flat_map(|e| &e.site.annotations)
+                .collect::<Vec<_>>(),
+        ),
+    ] {
+        for tag in tags {
+            let bound = if synchronous {
+                quote!(#api::#hook<#tag, Wait<'__vihaco_bind> = ::core::future::Ready<()>>)
+            } else {
+                quote!(#api::#hook<#tag>)
+            };
+            if required.insert(bound.to_string()) {
+                generics
+                    .make_where_clause()
+                    .predicates
+                    .push(syn::parse_quote!(__VihacoPolicy:#bound));
+            }
+        }
+    }
+    (generics, !required.is_empty())
 }
 
 /// Name the body alongside its declaration so a consumer can resolve its
@@ -108,42 +168,7 @@ pub(super) fn marker(
         if synchronous && !flow.is_synchronous() {
             continue;
         }
-        let mut g = generics.clone();
-        g.params.insert(0, syn::parse_quote!('__vihaco_bind));
-        g.params
-            .push(syn::parse_quote!(__VihacoPolicy: ?Sized + '__vihaco_bind));
-        let mut required = std::collections::BTreeSet::new();
-        for (hook, tags) in [
-            (
-                quote!(Admit),
-                graph
-                    .nodes
-                    .iter()
-                    .flat_map(|n| &n.site.annotations)
-                    .collect::<Vec<_>>(),
-            ),
-            (
-                quote!(Deliver),
-                graph
-                    .edges
-                    .iter()
-                    .flat_map(|e| &e.site.annotations)
-                    .collect::<Vec<_>>(),
-            ),
-        ] {
-            for tag in tags {
-                let bound = if synchronous {
-                    quote!(#api::#hook<#tag, Wait<'__vihaco_bind> = ::core::future::Ready<()>>)
-                } else {
-                    quote!(#api::#hook<#tag>)
-                };
-                if required.insert(bound.to_string()) {
-                    g.make_where_clause()
-                        .predicates
-                        .push(syn::parse_quote!(__VihacoPolicy:#bound));
-                }
-            }
-        }
+        let (g, has_hooks) = policy_generics(generics, graph, &api, synchronous);
         let (ig, _, wg) = g.split_for_impl();
         use crate::route_flow::Hooks;
         let body = flow.body(
@@ -171,9 +196,9 @@ pub(super) fn marker(
             )
         };
         let binding = quote!(#asynchronous move |machine:&mut #machine| #body);
-        let binding = if !synchronous && !required.is_empty() {
+        let binding = if !synchronous && has_hooks {
             let plain = flow.body(root, graph, Hooks::Immediate)?;
-            quote!(<__VihacoPolicy as #api::RoutePolicy>::select(async move |machine:&mut #machine| #plain,#binding))
+            quote!(<__VihacoPolicy as #api::RoutePolicy>::select_async(async move |machine:&mut #machine| #plain,#binding))
         } else {
             binding
         };
@@ -192,7 +217,7 @@ pub(super) fn marker(
             #[doc(hidden)]
             #[allow(non_camel_case_types)]
             #visibility struct #name #implementation (::core::marker::PhantomData<fn()->(#(#markers,)*)>) #bounds;
-            impl #implementation #api::RouteBody<#instruction,#machine,#context> for #name #params #bounds {
+            impl #implementation #api::RouteBodyMetadata<#instruction,#machine,#context> for #name #params #bounds {
                 const TOPOLOGY:&'static #api::CompiledTopology=#topology;
             }
             #bodies
