@@ -9,9 +9,8 @@ use vihaco_runtime::{
     eyre::Result, field, route::*,
 };
 use vihaco_stdlib::{
-    ExecutionState,
+    ExecutionState, InstructionAdmission, InstructionStream, IssueEvent,
     clock::GlobalTick,
-    fetch_instruction,
     route_builder::{AsyncRoutes, BuildRoutes},
     simulation::{SimClock, Simulator, StepOutcome, Task, TaskId, TaskStatus, Timer},
 };
@@ -70,6 +69,7 @@ struct Machine {
     state: ExecutionState,
 }
 
+impl InstructionAdmission<()> for Machine {}
 impl HasProgram for Machine {
     type Program = ExecutionState;
     fn program(&self) -> &ExecutionState {
@@ -166,13 +166,22 @@ fn timeline(stage: u64, edge: u64, cancel: bool) -> Result<()> {
         .add_context::<()>()
         .at(machine_routes::writer::ops::Write, write)
         .finish();
+    let mut observations = Vec::new();
     let snapshot = Cell::new(None);
     {
-        let fetched = fetch_instruction(&program, &machine, None)?;
-        assert_eq!(fetched.pc(), 0);
-        let run = routes.lookup_async(fetched, &timing);
         type Stream<'a> = Pin<Box<dyn Future<Output = Result<()>> + 'a>>;
-        let writer: Stream<'_> = Box::pin(run(&mut machine, &()));
+        let writer: Stream<'_> = Box::pin(async {
+            let mut stream = InstructionStream::new(&mut machine, &program);
+            let result = stream
+                .step_async(
+                    &(),
+                    |fetch| routes.lookup_async(fetch, &timing),
+                    |event| observations.push((clock.now(), event)),
+                )
+                .await?;
+            assert_eq!(result.pc, 0);
+            Ok(())
+        });
         let reader: Stream<'_> = Box::pin(async {
             snapshot.set(Some((
                 clock.now().0,
@@ -206,6 +215,11 @@ fn timeline(stage: u64, edge: u64, cancel: bool) -> Result<()> {
         }
         assert_eq!(deferred, usize::from(stage + edge > 0));
     }
+    let mut expected = vec![(GlobalTick(10), IssueEvent::Issued(0))];
+    if stage + edge > 0 {
+        expected.push((GlobalTick(10), IssueEvent::Deferred(0)));
+    }
+    assert_eq!(observations, expected);
     let delayed = stage + edge > 0;
     assert_eq!(
         snapshot.get(),

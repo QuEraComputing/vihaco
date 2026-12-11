@@ -21,6 +21,8 @@ use vihaco_stdlib::{ExecutionState, Image, Loadable, execution_state, program::p
 type Module<M> = LocalModule<<M as HasInstructionSet>::Runtime, Value, Type>;
 type MachineImage<M> = Image<<M as HasInstructionSet>::Runtime>;
 
+impl vihaco_stdlib::InstructionAdmission<()> for ControllerMachine {}
+
 fn controller_routes()
 -> impl for<'p> vihaco_stdlib::route_builder::AsyncRoutes<'p, ControllerMachine, (), ()> {
     use controller_machine_routes::execution::program;
@@ -492,6 +494,54 @@ fn checked_override_keeps_module_and_rejects_stale_issue() {
         .run_sync_control(machine, |_, _| unreachable!())
         .unwrap_err();
     assert!(error.to_string().contains("different PC"));
+}
+
+#[test]
+fn instruction_stream_reports_sequential_branch_and_halt_retirement() -> eyre::Result<()> {
+    use vihaco_stdlib::{InstructionStream, Retirement, simulation::Simulator};
+    let mut image = controller_image(11);
+    let build = ControllerMachine::instruction_at::<field!(ControllerMachine::execution)>();
+    image.module.code = vec![
+        build.build(program::ConstU64(11)),
+        build.build(program::Branch(3)),
+        build.build(program::ConstU64(99)),
+        build.build(program::Halt),
+    ];
+    let mut machine = ControllerMachine {
+        execution: ExecutionState::new(),
+        visits: 0,
+        fail_once: true,
+    };
+    machine.execution.start(&image.module, &[])?;
+    use vihaco_stdlib::route_builder::AsyncRoutes;
+    let sim = Simulator::default();
+    let mut stream = InstructionStream::new(&mut machine, &image.module);
+    assert!(
+        sim.run(stream.step_async(
+            &(),
+            |fetch| controller_routes().lookup_async(fetch, ()),
+            |_| {}
+        ))?
+        .unwrap_err()
+        .to_string()
+        .contains("injected")
+    );
+    // The caller explicitly retries the failed instruction. Each subsequent
+    // call returns exactly one originating PC, including the taken branch.
+    for (pc, halted) in [(0, false), (1, false), (3, true)] {
+        assert_eq!(
+            sim.run(stream.step_async(
+                &(),
+                |fetch| controller_routes().lookup_async(fetch, ()),
+                |_| {}
+            ))??,
+            Retirement { pc, halted }
+        );
+    }
+    assert_eq!(machine.execution.stack(), &[11]);
+    assert_eq!(machine.execution.pc(), 3);
+    assert_eq!(machine.visits, 4);
+    Ok(())
 }
 
 #[test]

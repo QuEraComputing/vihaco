@@ -172,25 +172,22 @@ mod tests {
     #[test]
     fn deferred_fault_keeps_the_origin_pc() -> Result<()> {
         use vihaco_runtime::HasProgram;
-        use vihaco_stdlib::{
-            Loadable, execution_state::fetch_instruction, route_builder::AsyncRoutes,
-        };
+        use vihaco_stdlib::{InstructionStream, Loadable};
 
         let source = PLAYBACK.replace("    port::playback::read_sample\n", "");
         let [_, worker] = program::load(&source)?;
         let mut loaded = Loadable::new(worker, machine::Machine::new(Stream::Worker));
         loaded.start(&[])?;
         let (image, machine) = loaded.parts_mut();
-        let fetched = fetch_instruction(&image.module, machine, None)?;
-        let run = crate::bindings::complete().lookup_async(fetched, ());
         assert_eq!(machine.program().pc(), 0);
         let backend = Backend::new();
-        let result = vihaco_stdlib::simulation::Simulator::default().run(backend.issue(
-            Stream::Worker,
-            0,
-            machine,
-            run,
-        ))?;
+        let result = vihaco_stdlib::simulation::Simulator::default().run(
+            InstructionStream::new(machine, &image.module).step_async(
+                &backend,
+                crate::bindings::select_async,
+                |_| {},
+            ),
+        )?;
         assert_eq!(
             result.unwrap_err().to_string(),
             "processing requires a sample"
@@ -203,7 +200,7 @@ mod tests {
     #[test]
     fn checked_issue_accepts_an_override_then_rejects_the_stale_fetch() -> Result<()> {
         use vihaco_runtime::HasProgram;
-        use vihaco_stdlib::{Loadable, fetch_instruction, route_builder::AsyncRoutes};
+        use vihaco_stdlib::{Loadable, fetch_instruction};
         let [requester, _] = program::load(PLAYBACK)?;
         let mut loaded = Loadable::new(requester, machine::Machine::new(Stream::Requester));
         loaded.start(&[])?;
@@ -211,11 +208,8 @@ mod tests {
         let original = fetch_instruction(&image.module, machine, None)?;
         let replacement = fetch_instruction(&image.module, machine, Some(&image.module.code[1]))?;
         let backend = Backend::new();
-        synchronous::complete(backend.issue(
-            Stream::Requester,
-            0,
-            machine,
-            crate::bindings::complete().lookup_async(replacement, ()),
+        synchronous::complete(crate::bindings::select_async(replacement)(
+            machine, &backend,
         ))?;
         assert_eq!(machine.program().pc(), 1);
         assert!(
@@ -224,13 +218,9 @@ mod tests {
                 .iter()
                 .any(|entry| entry.event == Event::Mark)
         );
-        let error = synchronous::complete(backend.issue(
-            Stream::Requester,
-            0,
-            machine,
-            crate::bindings::complete().lookup_async(original, ()),
-        ))
-        .unwrap_err();
+        let error =
+            synchronous::complete(crate::bindings::select_async(original)(machine, &backend))
+                .unwrap_err();
         assert!(error.to_string().contains("different PC"));
         assert_eq!(machine.program().pc(), 1);
         assert!(
@@ -245,7 +235,7 @@ mod tests {
     #[test]
     fn checked_issue_preserves_branch_call_return_and_halt_pcs() -> Result<()> {
         use vihaco_runtime::HasProgram;
-        use vihaco_stdlib::{Loadable, fetch_instruction, route_builder::AsyncRoutes};
+        use vihaco_stdlib::{InstructionStream, Loadable};
         let source = PLAYBACK.replacen("    .entry @main", "    .func @helper() -> (), locals 0\n    .entry @main", 1)
             .replacen("    port::playback::play 30, 42\n    port::playback::mark\n    port::playback::recv", "    execution::program::br @call\n    port::playback::mark\n@call:\n    execution::program::call 0, @helper", 1)
             .replacen(".section worker", "@helper:\n    execution::program::ret 0\n\n.section worker", 1);
@@ -255,14 +245,14 @@ mod tests {
         let (image, machine) = loaded.parts_mut();
         let backend = Backend::new();
         for (origin, next, halted) in [(0, 2, false), (2, 4, false), (4, 3, false), (3, 3, true)] {
-            let fetched = fetch_instruction(&image.module, machine, None)?;
-            assert_eq!(fetched.pc(), origin);
-            synchronous::complete(backend.issue(
-                Stream::Requester,
-                origin,
-                machine,
-                crate::bindings::complete().lookup_async(fetched, ()),
-            ))?;
+            let retirement = vihaco_stdlib::simulation::Simulator::default().run(
+                InstructionStream::new(machine, &image.module).step_async(
+                    &backend,
+                    crate::bindings::select_async,
+                    |_| {},
+                ),
+            )??;
+            assert_eq!((retirement.pc, retirement.halted), (origin, halted));
             assert_eq!(
                 (machine.program().pc(), machine.program().is_halted()),
                 (next, halted)
@@ -278,9 +268,7 @@ mod tests {
             task::{Context, Waker},
         };
         use vihaco_runtime::HasProgram;
-        use vihaco_stdlib::{
-            Loadable, execution_state::fetch_instruction, route_builder::AsyncRoutes,
-        };
+        use vihaco_stdlib::{Loadable, execution_state::fetch_instruction};
 
         let [_, worker] = program::load(PLAYBACK)?;
         let mut loaded = Loadable::new(worker, machine::Machine::new(Stream::Worker));
@@ -290,7 +278,7 @@ mod tests {
         assert!(std::ptr::eq(fetched.instruction(), &image.module.code[0]));
         {
             let backend = Backend::new();
-            let run = crate::bindings::complete().lookup_async(fetched, ());
+            let run = crate::bindings::select_async(fetched);
             let mut invocation = pin!(run(machine, &backend));
             let mut cx = Context::from_waker(Waker::noop());
             assert!(invocation.as_mut().poll(&mut cx).is_pending());

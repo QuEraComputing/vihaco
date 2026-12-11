@@ -19,15 +19,12 @@ use std::{
 
 use tokio::{sync::Notify, time::Instant};
 use vihaco_runtime::{
-    HasProgram,
     eyre::{Result, ensure, eyre},
-    instruction_pat,
     route::WorkHandle,
 };
 use vihaco_stdlib::{
-    Image, Loadable,
+    Image, InstructionStream, IssueEvent, Loadable,
     clock::GlobalTick,
-    execution_state::fetch_instruction,
     simulation::{
         LamportClock, LamportTime, SimClock, Simulator, Stamped, StepOutcome, Task, Timed,
     },
@@ -96,21 +93,6 @@ pub(crate) struct Receive<T> {
     receiver: fn(&mut DeviceState) -> &mut LamportClock,
     received: fn(&T) -> Event,
     clock: Rc<PlaybackClock>,
-}
-
-impl<T> Receive<T> {
-    /// Each inbox has one consumer. Admission observes the word and leaves it queued.
-    async fn wait_until_ready(&self) {
-        poll_fn(|cx| {
-            let mut device = self.device.state();
-            let inbox = (self.inbox)(&mut device);
-            if !inbox.queue.is_empty() {
-                return Poll::Ready(());
-            }
-            inbox.park(cx.waker(), &self.device.progress)
-        })
-        .await
-    }
 }
 
 impl<T> WorkHandle for Receive<T> {
@@ -305,6 +287,17 @@ impl Backend {
         }
     }
 
+    /// Admission only needs the inbox and its waker. The issued route
+    /// constructs the receive handle that consumes and timestamps the reply.
+    pub(super) fn poll_reply_ready(&self, waker: &Waker) -> Poll<()> {
+        let mut device = self.device.state();
+        if device.replies.queue.is_empty() {
+            device.replies.park(waker, &self.device.progress)
+        } else {
+            Poll::Ready(())
+        }
+    }
+
     pub(crate) fn receive_reply(&self) -> Receive<Reply> {
         Receive {
             device: self.device.clone(),
@@ -414,62 +407,24 @@ impl Backend {
         let mut loaded = Loadable::new(image, Machine::new(stream));
         loaded.start(&[])?;
         let (image, machine) = loaded.parts_mut();
+        let mut instructions = InstructionStream::new(machine, &image.module);
         loop {
-            let pc = machine.program().pc();
-            let (needs_reply, run) = prepare(&image.module, machine, stream)?;
-            if needs_reply {
-                self.receive_reply().wait_until_ready().await;
-            }
-            self.issue(stream, pc, machine, run).await?;
-            if machine.program().is_halted() {
+            let retired = instructions
+                .step_async(self, crate::bindings::select_async, move |event| {
+                    self.record(match event {
+                        IssueEvent::Issued(pc) => Event::Issued(stream, pc),
+                        IssueEvent::Deferred(pc) => Event::Deferred(stream, pc),
+                    });
+                })
+                .await?;
+            self.record(Event::Retired(stream, retired.pc));
+            if retired.halted {
                 self.record(Event::Halted(stream));
                 return Ok(());
             }
             yield_turn().await;
         }
     }
-
-    pub(crate) async fn issue(
-        &self,
-        stream: Stream,
-        pc: u32,
-        machine: &mut Machine,
-        run: impl AsyncFnOnce(&mut Machine, &Backend) -> Result<()>,
-    ) -> Result<()> {
-        self.record(Event::Issued(stream, pc));
-        let mut invocation = pin!(run(machine, self));
-        let mut first_poll = true;
-        poll_fn(|cx| {
-            let result = invocation.as_mut().poll(cx);
-            if first_poll && result.is_pending() {
-                self.record(Event::Deferred(stream, pc));
-            }
-            first_poll = false;
-            result
-        })
-        .await?;
-        self.record(Event::Retired(stream, pc));
-        Ok(())
-    }
-}
-
-/// The callable borrows only the program. Keeping the fetch temporary inside
-/// this synchronous helper ends its lifetime before the admission await.
-fn prepare<'a>(
-    program: &'a crate::machine::Program,
-    machine: &Machine,
-    stream: Stream,
-) -> Result<(
-    bool,
-    impl AsyncFnOnce(&mut Machine, &Backend) -> Result<()> + use<'a>,
-)> {
-    let fetched = fetch_instruction(program, machine, None)?;
-    let needs_reply = stream == Stream::Requester
-        && matches!(
-            fetched.instruction(),
-            instruction_pat!(port::playback::Recv(_) in Instruction)
-        );
-    Ok((needs_reply, crate::bindings::select_async(fetched)))
 }
 
 async fn yield_turn() {

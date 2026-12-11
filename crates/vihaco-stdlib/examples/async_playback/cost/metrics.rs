@@ -10,7 +10,6 @@ use std::{
 
 struct Allocator;
 static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
-static POLLS: AtomicUsize = AtomicUsize::new(0);
 
 // SAFETY: forward each request with its original layout. Both counters are
 // allocation-free and neither retains nor modifies allocator pointers.
@@ -34,16 +33,12 @@ unsafe impl GlobalAlloc for Allocator {
 #[global_allocator]
 static ALLOCATOR: Allocator = Allocator;
 
-pub(super) fn poll() {
-    POLLS.fetch_add(1, Relaxed);
-}
-
 pub(super) fn replay() -> eyre::Result<()> {
     let images = crate::program::load(crate::PLAYBACK)?;
     let backend = crate::Backend::new();
     let before = ALLOCATIONS.load(Relaxed);
     backend.run(images)?;
     let allocations = ALLOCATIONS.load(Relaxed) - before;
-    println!("allocations {allocations}\npolls {}", POLLS.load(Relaxed));
+    println!("allocations {allocations}\npolls {}", vihaco_stdlib::PLAYBACK_POLLS.load(Relaxed));
     Ok(())
 }
