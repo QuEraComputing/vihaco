@@ -109,7 +109,7 @@ impl HandleEffect<PortField, PortField, ProcessedSample, Backend> for Machine {
         backend: &Backend,
     ) -> Result<Self::Effect> {
         let cleanup = backend.after(5, ())?;
-        backend.send_reply(value);
+        backend.send_reply(value)?;
         Ok(cleanup)
     }
 }
@@ -125,9 +125,8 @@ impl HandleEffect<PortField, PortField, ReadReply, Backend> for Machine {
 impl HandleEffect<PortField, PortField, Reply, Backend> for Machine {
     type Effect = ();
 
-    fn handle_effect(&mut self, Reply(value): Reply, backend: &Backend) -> Result<()> {
+    fn handle_effect(&mut self, Reply(value): Reply, _: &Backend) -> Result<()> {
         vihaco_runtime::PushStack::push(vihaco_runtime::HasProgram::program_mut(self), value);
-        backend.record(Event::ReplyRead(value));
         Ok(())
     }
 }

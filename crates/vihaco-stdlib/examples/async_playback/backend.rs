@@ -18,19 +18,24 @@ use std::{
 };
 
 use tokio::{sync::Notify, time::Instant};
-use vihaco_runtime::instruction_pat;
 use vihaco_runtime::{
     HasProgram,
     eyre::{Result, ensure, eyre},
+    instruction_pat,
     route::WorkHandle,
 };
-use vihaco_stdlib::{Image, Loadable, execution_state::fetch_instruction};
+use vihaco_stdlib::{
+    Image, Loadable,
+    clock::GlobalTick,
+    execution_state::fetch_instruction,
+    simulation::{
+        LamportClock, LamportTime, SimClock, Simulator, Stamped, StepOutcome, Task, Timed,
+    },
+};
 
 use crate::{
-    clock::Clock,
     machine::{Instruction, Machine},
     port::{Reply, Sample, Stream},
-    scheduler::Scheduler,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +44,7 @@ pub(crate) enum Event {
     Accepted { start: u64, end: u64 },
     Mark,
     Sample(u64),
+    SampleRead(u64),
     ReplySent(u64),
     ReplyRead(u64),
     Issued(Stream, u32),
@@ -52,11 +58,12 @@ pub(crate) enum Event {
 pub(crate) struct Trace {
     pub(crate) tick: u64,
     pub(crate) event: Event,
+    pub(crate) lamport: Option<LamportTime>,
 }
 
 /// This mailbox has one receive instruction in flight at a time.
 struct Inbox<T> {
-    queue: VecDeque<T>,
+    queue: VecDeque<Stamped<T>>,
     waiter: Option<Waker>,
 }
 
@@ -77,7 +84,7 @@ impl<T> Inbox<T> {
         Poll::Pending
     }
 
-    fn send(&mut self, value: T) -> Option<Waker> {
+    fn send(&mut self, value: Stamped<T>) -> Option<Waker> {
         self.queue.push_back(value);
         self.waiter.take()
     }
@@ -86,6 +93,24 @@ impl<T> Inbox<T> {
 pub(crate) struct Receive<T> {
     device: Arc<Device>,
     inbox: fn(&mut DeviceState) -> &mut Inbox<T>,
+    receiver: fn(&mut DeviceState) -> &mut LamportClock,
+    received: fn(&T) -> Event,
+    clock: Rc<PlaybackClock>,
+}
+
+impl<T> Receive<T> {
+    /// Each inbox has one consumer. Admission observes the word and leaves it queued.
+    async fn wait_until_ready(&self) {
+        poll_fn(|cx| {
+            let mut device = self.device.state();
+            let inbox = (self.inbox)(&mut device);
+            if !inbox.queue.is_empty() {
+                return Poll::Ready(());
+            }
+            inbox.park(cx.waker(), &self.device.progress)
+        })
+        .await
+    }
 }
 
 impl<T> WorkHandle for Receive<T> {
@@ -95,26 +120,12 @@ impl<T> WorkHandle for Receive<T> {
         poll_fn(|cx| {
             let mut device = self.device.state();
             let inbox = (self.inbox)(&mut device);
-            if let Some(value) = inbox.queue.pop_front() {
-                return Poll::Ready(Ok(value));
-            }
-            inbox.park(cx.waker(), &self.device.progress)
-        })
-        .await
-    }
-}
-
-impl<T> Receive<T> {
-    /// Admission borrows the inbox. The route consumes the queued item after
-    /// issue in the same task turn. Each stream has exclusive receive access.
-    async fn wait_until_ready(&self) {
-        poll_fn(|cx| {
-            let mut device = self.device.state();
-            let inbox = (self.inbox)(&mut device);
-            if !inbox.queue.is_empty() {
-                return Poll::Ready(());
-            }
-            inbox.park(cx.waker(), &self.device.progress)
+            let Some(Stamped { value, time }) = inbox.queue.pop_front() else {
+                return inbox.park(cx.waker(), &self.device.progress);
+            };
+            let observed = (self.receiver)(&mut device).observe(time)?;
+            device.record_causal(&self.clock, (self.received)(&value), observed);
+            Poll::Ready(Ok(value))
         })
         .await
     }
@@ -145,21 +156,21 @@ impl<T> WorkHandle for After<T> {
 const SAMPLE_PERIOD: Duration = Duration::from_millis(10);
 
 enum PlaybackClock {
-    Simulated(Clock),
+    Simulated(SimClock),
     Realtime(Instant),
 }
 
 impl PlaybackClock {
     fn now(&self) -> Duration {
         match self {
-            Self::Simulated(clock) => Duration::from_millis(clock.now()),
+            Self::Simulated(clock) => Duration::from_millis(clock.now().0),
             Self::Realtime(epoch) => epoch.elapsed(),
         }
     }
 
     async fn sleep_until(&self, deadline: Duration) -> Result<()> {
         match self {
-            Self::Simulated(clock) => clock.sleep_until(milliseconds(deadline)).await,
+            Self::Simulated(clock) => clock.sleep_until(GlobalTick(milliseconds(deadline))).await,
             Self::Realtime(epoch) => {
                 let instant = epoch
                     .checked_add(deadline)
@@ -175,11 +186,11 @@ fn milliseconds(elapsed: Duration) -> u64 {
     u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
 }
 
-#[derive(Clone, Copy)]
 struct Claim {
     sample: u64,
     next: Duration,
     end: Duration,
+    accepted_at: LamportTime,
 }
 
 #[derive(Default)]
@@ -194,6 +205,9 @@ struct DeviceState {
     samples: Inbox<Sample>,
     replies: Inbox<Reply>,
     trace: Vec<Trace>,
+    requester: LamportClock,
+    worker: LamportClock,
+    playback: LamportClock,
 }
 
 impl Device {
@@ -205,9 +219,18 @@ impl Device {
 
 impl DeviceState {
     fn record(&mut self, clock: &PlaybackClock, event: Event) {
+        self.push_trace(clock, event, None);
+    }
+
+    fn record_causal(&mut self, clock: &PlaybackClock, event: Event, lamport: LamportTime) {
+        self.push_trace(clock, event, Some(lamport));
+    }
+
+    fn push_trace(&mut self, clock: &PlaybackClock, event: Event, lamport: Option<LamportTime>) {
         self.trace.push(Trace {
             tick: milliseconds(clock.now()),
             event,
+            lamport,
         });
     }
 
@@ -223,7 +246,10 @@ pub(crate) struct Backend {
 
 impl Backend {
     pub(crate) fn new() -> Self {
-        Self::with_clock(PlaybackClock::Simulated(Clock::default()), Arc::default())
+        Self::with_clock(
+            PlaybackClock::Simulated(SimClock::default()),
+            Arc::default(),
+        )
     }
 
     fn with_clock(clock: PlaybackClock, device: Arc<Device>) -> Self {
@@ -249,17 +275,20 @@ impl Backend {
             let now = self.clock.now();
             let start = device.claims.back().map_or(now, |claim| now.max(claim.end));
             let end = self.deadline(start, duration, "playback deadline overflow")?;
+            let accepted_at = device.requester.tick()?;
             device.claims.push_back(Claim {
                 sample,
                 next: start + SAMPLE_PERIOD.min(duration),
                 end,
+                accepted_at,
             });
-            device.record(
+            device.record_causal(
                 &self.clock,
                 Event::Accepted {
                     start: milliseconds(start),
                     end: milliseconds(end),
                 },
+                accepted_at,
             );
         }
         self.device.progress.notify_one();
@@ -270,6 +299,9 @@ impl Backend {
         Receive {
             device: self.device.clone(),
             inbox: |device| &mut device.samples,
+            receiver: |device| &mut device.worker,
+            received: |sample| Event::SampleRead(sample.0),
+            clock: self.clock.clone(),
         }
     }
 
@@ -277,18 +309,26 @@ impl Backend {
         Receive {
             device: self.device.clone(),
             inbox: |device| &mut device.replies,
+            receiver: |device| &mut device.requester,
+            received: |reply| Event::ReplyRead(reply.0),
+            clock: self.clock.clone(),
         }
     }
 
-    pub(crate) fn send_reply(&self, value: u64) {
+    pub(crate) fn send_reply(&self, value: u64) -> Result<()> {
         let waiter = {
             let mut device = self.device.state();
-            device.record(&self.clock, Event::ReplySent(value));
-            device.replies.send(Reply(value))
+            let time = device.worker.tick()?;
+            device.record_causal(&self.clock, Event::ReplySent(value), time);
+            device.replies.send(Stamped {
+                time,
+                value: Reply(value),
+            })
         };
         if let Some(waiter) = waiter {
             waiter.wake();
         }
+        Ok(())
     }
 
     pub(crate) fn after<T>(&self, ticks: u64, value: T) -> Result<After<T>> {
@@ -317,79 +357,57 @@ impl Backend {
             .ok_or_else(|| eyre!("{message}"))
     }
 
-    fn advance(&self, clock: &Clock) -> Result<()> {
-        let next = self
-            .device
-            .state()
-            .next_playback()
-            .into_iter()
-            .chain(clock.next_deadline().map(Duration::from_millis))
-            .min()
-            .ok_or_else(|| eyre!("both streams are parked with no scheduled event"))?;
-        clock.advance_to(milliseconds(next));
-        self.deliver_playback(next);
-        Ok(())
-    }
-
-    fn deliver_playback(&self, deadline: Duration) {
+    fn deliver_playback(&self, deadline: Duration) -> Result<()> {
         let waiter = {
-            let mut device = self.device.state();
+            let device = &mut *self.device.state();
             let Some(claim) = device
                 .claims
                 .front_mut()
                 .filter(|claim| claim.next == deadline)
             else {
-                return;
+                return Ok(());
             };
+            let time = device.playback.observe(claim.accepted_at)?;
             if deadline == claim.end {
                 device.claims.pop_front();
-                device.record(&self.clock, Event::PlaybackFinished);
+                device.record_causal(&self.clock, Event::PlaybackFinished, time);
                 None
             } else {
                 let sample = claim.sample;
                 claim.next = deadline + SAMPLE_PERIOD.min(claim.end - deadline);
-                device.record(&self.clock, Event::Sample(sample));
-                device.samples.send(Sample(sample))
+                device.record_causal(&self.clock, Event::Sample(sample), time);
+                device.samples.send(Stamped {
+                    time,
+                    value: Sample(sample),
+                })
             }
         };
         if let Some(waiter) = waiter {
             waiter.wake();
         }
+        Ok(())
     }
 
     pub(crate) fn run(&self, [requester, worker]: [Image<Instruction>; 2]) -> Result<()> {
         let PlaybackClock::Simulated(clock) = self.clock.as_ref() else {
             return Err(eyre!("the simulated driver requires a simulated clock"));
         };
-        let scheduler = Scheduler::default();
-        let streams = async {
-            let mut requester = pin!(self.run_stream(Stream::Requester, requester));
-            let mut worker = pin!(self.run_stream(Stream::Worker, worker));
-            let mut requester_done = false;
-            let mut worker_done = false;
-            poll_fn(|cx| {
-                if !requester_done && let Poll::Ready(result) = requester.as_mut().poll(cx) {
-                    result?;
-                    requester_done = true;
-                }
-                if !worker_done && let Poll::Ready(result) = worker.as_mut().poll(cx) {
-                    result?;
-                    worker_done = true;
-                }
-                if requester_done && worker_done && self.device.state().claims.is_empty() {
-                    Poll::Ready(Ok(()))
-                } else {
-                    Poll::Pending
-                }
-            })
-            .await
-        };
-        scheduler.drive(streams, || {
-            self.advance(clock)?;
-            // Playback may progress with no subscriber or runnable stream.
-            scheduler.context().waker().wake_by_ref();
-            Ok(())
-        })?
+        let requester = pin!(self.run_stream(Stream::Requester, requester));
+        let worker = pin!(self.run_stream(Stream::Worker, worker));
+        let mut simulation =
+            Simulator::new(clock.clone()).stepwise([Task::new(requester), Task::new(worker)]);
+        loop {
+            let playback_event = self.device.state().next_playback().map(|deadline| Timed {
+                at: GlobalTick(milliseconds(deadline)),
+                event: deadline,
+            });
+            if matches!(
+                simulation.step(playback_event, |event| self.deliver_playback(event.event))?,
+                StepOutcome::Finished
+            ) {
+                return Ok(());
+            }
+        }
     }
 
     async fn run_stream(&self, stream: Stream, image: Image<Instruction>) -> Result<()> {
@@ -466,4 +484,72 @@ async fn yield_turn() {
         }
     })
     .await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vihaco_stdlib::simulation::TaskStatus;
+
+    #[test]
+    fn eligible_receive_and_halt_each_retire_in_their_issue_turn() -> Result<()> {
+        use Event::{Halted, Issued, ReplyRead, ReplySent, Retired};
+        let source = crate::PLAYBACK
+            .replace("    port::playback::play 30, 42\n", "")
+            .replace("    port::playback::mark\n", "");
+        let [image, _] = crate::program::load(&source)?;
+        let simulator = Simulator::default();
+        let backend =
+            Backend::with_clock(PlaybackClock::Simulated(simulator.clock()), Arc::default());
+        let stream = Stream::Requester;
+        let task = pin!(backend.run_stream(stream, image));
+        let mut simulation = simulator.stepwise([Task::new(task)]);
+        let mut step = || simulation.step(None::<Timed<()>>, |_| Ok(()));
+
+        assert!(matches!(
+            step()?,
+            StepOutcome::Polled {
+                status: TaskStatus::Parked,
+                ..
+            }
+        ));
+        assert!(backend.trace().is_empty());
+        backend.send_reply(42)?;
+        assert!(matches!(
+            step()?,
+            StepOutcome::Polled {
+                status: TaskStatus::Runnable,
+                ..
+            }
+        ));
+        let events = || {
+            backend
+                .trace()
+                .into_iter()
+                .map(|entry| entry.event)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            events(),
+            [
+                ReplySent(42),
+                Issued(stream, 0),
+                ReplyRead(42),
+                Retired(stream, 0)
+            ]
+        );
+
+        assert!(matches!(
+            step()?,
+            StepOutcome::Polled {
+                status: TaskStatus::Finished,
+                ..
+            }
+        ));
+        assert_eq!(
+            &events()[4..],
+            [Issued(stream, 1), Retired(stream, 1), Halted(stream)]
+        );
+        Ok(())
+    }
 }

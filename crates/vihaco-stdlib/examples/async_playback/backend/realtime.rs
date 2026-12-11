@@ -121,7 +121,7 @@ async fn run_device(
                 worker_done = true;
             }
             result = playback_deadline(backend, next) => {
-                backend.deliver_playback(result?);
+                backend.deliver_playback(result?)?;
             }
             () = backend.device.progress.notified() => {}
         }

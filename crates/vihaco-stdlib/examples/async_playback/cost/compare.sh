@@ -5,6 +5,11 @@
 # Run from a checkout on Apple Silicon. Preserve binaries, assembly, IR,
 # layout reports and replay output in the printed directory for inspection.
 set -eu
+case "${1:-}" in
+    '') variants="builder handwritten" ;;
+    --traces) variants="builder handwritten" ;;
+    *) echo "usage: compare.sh [--traces]" >&2; exit 2 ;;
+esac
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 out=$(mktemp -d "${TMPDIR:-/tmp}/vihaco-playback-cost.XXXXXXXX")
@@ -40,7 +45,7 @@ awk '
     !worker && /port::playback::mark/ {print "    execution::program::call 0, @helper"; next}
     {print}
 ' "$example/playback.sst" > "$out/call.sst"
-for variant in builder handwritten; do
+for variant in $variants; do
     case "$variant" in
         *handwritten) cp "$cost/handwritten.rs" "$example/bindings.rs" ;;
     esac
@@ -70,6 +75,7 @@ for variant in builder handwritten; do
         echo "missing playback fault" >&2; exit 1
     fi
     grep -F "processing requires a sample" "$out/$variant.fault" > /dev/null
+    if [ "${1:-}" = --traces ]; then continue; fi
     if [ "$variant" = builder ] || [ "$variant" = handwritten ]; then
         export PLAYBACK_PROBE_BASE="$out/$variant"
         symbol=$(perl "$cost/probe.pl" symbol "$out/$variant.s")
@@ -100,5 +106,9 @@ for variant in builder handwritten; do
         cp "$out/backend.rs" "$example/backend.rs"
     fi
 done
+if [ "${1:-}" = --traces ]; then
+    echo "Generated and handwritten playback match for stock, branch, call and fault workloads."
+    exit 0
+fi
 paste "$out/builder.sizes" "$out/handwritten.sizes" | awk '$1 != $3 || $2 > $4 {print; exit 1}'
 perl "$cost/report.pl" "$out" builder handwritten
