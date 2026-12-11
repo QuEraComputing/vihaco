@@ -1,5 +1,7 @@
 # Route compiler implementation notes
 
+See the [validation reference](validation.md) for the current proof and the [backend scheduling design](backend-scheduling/README.md) for the proposed stack revisions.
+
 ## PR 1, step 1 — Validate the typed dependency graph
 
 A function returning `impl StaticRouteDeclaration<I, M, C>` now checks its
