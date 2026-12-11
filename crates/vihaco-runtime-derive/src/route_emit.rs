@@ -7,7 +7,7 @@
 
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::{Expr, GenericArgument, GenericParam, Generics, Path, PathArguments, Result, Type};
+use syn::{Expr, GenericArgument, GenericParam, Ident, ItemFn, Path, PathArguments, Result, Type};
 
 use crate::{
     route_graph::{Graph, Site},
@@ -86,22 +86,76 @@ pub(super) fn descriptor(root: &Path, graph: &Graph<'_>) -> Result<TokenStream> 
     )
 }
 
+/// Add each distinct hook obligation once. Synchronous binding requires
+/// its associated wait type to prove that the hook completes immediately.
+fn policy_generics(
+    generics: &syn::Generics,
+    graph: &Graph<'_>,
+    api: &TokenStream,
+    synchronous: bool,
+) -> (syn::Generics, bool) {
+    let mut generics = generics.clone();
+    generics.params.insert(0, syn::parse_quote!('__vihaco_bind));
+    generics
+        .params
+        .push(syn::parse_quote!(__VihacoPolicy: ?Sized + '__vihaco_bind));
+    let mut required = std::collections::BTreeSet::new();
+    for (hook, tags) in [
+        (
+            quote!(Admit),
+            graph
+                .nodes
+                .iter()
+                .flat_map(|n| &n.site.annotations)
+                .collect::<Vec<_>>(),
+        ),
+        (
+            quote!(Deliver),
+            graph
+                .edges
+                .iter()
+                .flat_map(|e| &e.site.annotations)
+                .collect::<Vec<_>>(),
+        ),
+    ] {
+        for tag in tags {
+            let bound = if synchronous {
+                quote!(#api::#hook<#tag, Wait<'__vihaco_bind> = ::core::future::Ready<()>>)
+            } else {
+                quote!(#api::#hook<#tag>)
+            };
+            if required.insert(bound.to_string()) {
+                generics
+                    .make_where_clause()
+                    .predicates
+                    .push(syn::parse_quote!(__VihacoPolicy:#bound));
+            }
+        }
+    }
+    (generics, !required.is_empty())
+}
+
+/// Name the body alongside its declaration so a consumer can resolve its
+/// hook bounds using a backend type defined in another crate.
 pub(super) fn marker(
     root: &Path,
-    generics: &Generics,
+    route: &ItemFn,
+    name: &Ident,
     types: (&Type, &Type, &Type),
     topology: TokenStream,
-    body: TokenStream,
-    synchronous: bool,
-) -> (TokenStream, TokenStream) {
+    flow: &crate::route_flow::Program<'_>,
+    graph: &Graph<'_>,
+) -> Result<(TokenStream, TokenStream)> {
     let (instruction, machine, context) = types;
+    let visibility = &route.vis;
+    let generics = &route.sig.generics;
     let (implementation, params, bounds) = generics.split_for_impl();
     let turbo = params.as_turbofish();
     let api = quote!(#root::runtime::route);
     let markers = generics.params.iter().filter_map(|p| match p {
         GenericParam::Type(t) => {
-            let name = &t.ident;
-            Some(quote!(*const #name))
+            let n = &t.ident;
+            Some(quote!(*const #n))
         }
         GenericParam::Lifetime(l) => {
             let lt = &l.lifetime;
@@ -109,38 +163,65 @@ pub(super) fn marker(
         }
         GenericParam::Const(_) => None,
     });
-    let sync_impl = synchronous.then(|| quote! {
-        impl #implementation #api::SyncRouteBody<#instruction,#machine,#context> for __VihacoBody #params #bounds {
-            #[inline]
-            fn bind_sync<'__vihaco_bind>(instruction: &'__vihaco_bind #instruction, context: &'__vihaco_bind #context, _policy: &'__vihaco_bind ())
-                -> impl ::core::ops::FnOnce(&mut #machine) -> #root::runtime::eyre::Result<()>
-            {
-                move |machine: &mut #machine| #body
-            }
+    let mut bodies = TokenStream::new();
+    for synchronous in [false, true] {
+        if synchronous && !flow.is_synchronous() {
+            continue;
         }
-    });
-    let asynchronous = if synchronous {
-        quote!(async move |machine: &mut #machine| {
-            <Self as #api::SyncRouteBody<#instruction,#machine,#context>>::bind_sync(instruction,context,_policy)(machine)
-        })
-    } else {
-        quote!(async move |machine: &mut #machine| #body)
-    };
-    let declaration = quote! {
-        struct __VihacoBody #implementation (::core::marker::PhantomData<fn() -> (#(#markers,)*)>) #bounds;
-        #sync_impl
-        impl #implementation #api::AsyncRouteBody<#instruction,#machine,#context> for __VihacoBody #params #bounds {
-            const TOPOLOGY: &'static #api::CompiledTopology = #topology;
-            #[inline]
-            fn bind_async<'__vihaco_bind>(instruction: &'__vihaco_bind #instruction, context: &'__vihaco_bind #context, _policy: &'__vihaco_bind ())
-                -> impl ::core::ops::AsyncFnOnce(&mut #machine) -> #root::runtime::eyre::Result<()>
-            {
-                #asynchronous
+        let (g, has_hooks) = policy_generics(generics, graph, &api, synchronous);
+        let (ig, _, wg) = g.split_for_impl();
+        use crate::route_flow::Hooks;
+        let body = flow.body(
+            root,
+            graph,
+            if synchronous {
+                Hooks::Synchronous
+            } else {
+                Hooks::Asynchronous
+            },
+        )?;
+        let (capability, bind, callable, asynchronous) = if synchronous {
+            (
+                quote!(SyncRouteBody),
+                quote!(bind_sync),
+                quote!(FnOnce),
+                quote!(),
+            )
+        } else {
+            (
+                quote!(AsyncRouteBody),
+                quote!(bind_async),
+                quote!(AsyncFnOnce),
+                quote!(async),
+            )
+        };
+        let binding = quote!(#asynchronous move |machine:&mut #machine| #body);
+        let binding = if !synchronous && has_hooks {
+            let plain = flow.body(root, graph, Hooks::Immediate)?;
+            quote!(<__VihacoPolicy as #api::RoutePolicy>::select_async(async move |machine:&mut #machine| #plain,#binding))
+        } else {
+            binding
+        };
+        bodies.extend(quote! {
+            impl #ig #api::#capability<'__vihaco_bind,#instruction,#machine,#context,__VihacoPolicy> for #name #params #wg {
+                #[inline]
+                fn #bind(instruction:&'__vihaco_bind #instruction,context:&'__vihaco_bind #context,_policy:&'__vihaco_bind __VihacoPolicy)
+                    -> impl ::core::ops::#callable(&mut #machine)->#root::runtime::eyre::Result<()> {
+                    #binding
+                }
             }
-        }
-    };
-    (
-        declaration,
-        quote!(__VihacoBody #turbo (::core::marker::PhantomData)),
-    )
+        });
+    }
+    Ok((
+        quote! {
+            #[doc(hidden)]
+            #[allow(non_camel_case_types)]
+            #visibility struct #name #implementation (::core::marker::PhantomData<fn()->(#(#markers,)*)>) #bounds;
+            impl #implementation #api::RouteBodyMetadata<#instruction,#machine,#context> for #name #params #bounds {
+                const TOPOLOGY:&'static #api::CompiledTopology=#topology;
+            }
+            #bodies
+        },
+        quote!(#name #turbo (::core::marker::PhantomData)),
+    ))
 }

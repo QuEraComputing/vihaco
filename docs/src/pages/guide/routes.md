@@ -30,11 +30,31 @@ use vihaco::runtime::route::*;
 #     }
 # }
 
+struct CounterBus;
+impl Annotation for CounterBus {
+    type Value = ();
+    const VALUE: &'static () = &();
+}
+
+#[derive(Default)]
+struct Trace(std::cell::Cell<usize>);
+impl RoutePolicy for Trace {}
+impl Deliver<CounterBus> for Trace {
+    type Wait<'a> = std::future::Ready<()>;
+    fn deliver(&self) -> Self::Wait<'_> {
+        self.0.set(self.0.get() + 1);
+        std::future::ready(())
+    }
+}
+
 #[route(compile)]
 fn pulse_route() -> impl RouteDeclaration<ops::Pulse, Machine, ()> {
     step_graph::<ops::Pulse>()
         .begin(prepare_message_at::<field!(Machine::counter), NoMessage>())
-        .then(execute_instruction_at::<field!(Machine::counter)>().stage::<Counted>())
+        .then_via(
+            edge().annotate::<CounterBus>(),
+            execute_instruction_at::<field!(Machine::counter)>().stage::<Counted>(),
+        )
 }
 
 # fn main() {
@@ -42,8 +62,11 @@ let topology = pulse_route().registered_topology();
 assert_eq!(topology.nodes.len(), 2);
 assert_eq!(topology.edges.len(), 1);
 let mut machine = Machine { counter: Counter };
-let run = pulse_route().bind_sync(&ops::Pulse, &(), &());
+let trace = Trace::default();
+let run = pulse_route().bind_sync(&ops::Pulse, &(), &trace);
+assert_eq!(trace.0.get(), 0);
 run(&mut machine).unwrap();
+assert_eq!(trace.0.get(), 1);
 # }
 ```
 
@@ -55,6 +78,12 @@ Run `cargo run -p vihaco-stdlib --example static_graph_routes` to see a complete
 
 On a compiled declaration, `bind_sync(instruction, context, &())` captures the inputs. Calling the result with a mutable machine executes the route and returns its result directly. `bind_async` takes the same arguments and returns a callable whose invocation can be awaited. It also works for the pulse above. Binding can precede a scheduler's admission decision because the machine borrow starts at invocation.
 
-A route using an async operation or `await_work()` exposes `bind_async`. Even a device that usually has a result ready can suspend on another invocation. An unavailable `SyncRouteBody` bound at a call to `bind_sync` means the caller should bind asynchronously and retain the future until completion. The policy argument on this branch is unit. Policy-specific annotation waits are introduced on the policy branch.
+A route using an async operation or `await_work()` exposes `bind_async`. Even a device that usually has a result ready can suspend on another invocation. An unavailable `SyncRouteBody` bound at a call to `bind_sync` means the caller should bind asynchronously and retain the future until completion.
 
 Code using the former `.bind(i, c, &())` spelling should use `.bind_async(i, c, &())` to preserve its existing polling behavior. A caller that only accepts synchronous execution can use `bind_sync` and call the result directly.
+
+## Adding simulated latency
+
+The second argument to binding is the route context borrowed by its operations. The third selects how the backend interprets annotations. For the pulse, a simulation can implement `Deliver<CounterBus>` with a timer borrowing its clock. Even if its current latency is zero, its wait type can suspend. Use `pulse_route().bind_async(&instruction, &context, &simulation)`, invoke it with the machine and await the result. Between issuing the transfer and its deadline, another stream can observe that the counter has not yet executed. A stage annotation would require `Admit<Tag>` before the operation. A policy only needs the hooks used by this particular route.
+
+Use an empty `impl RoutePolicy for MyBackend {}` to select typed hooks. The unit policy supplies immediate hooks for every annotation. The compiler checks the hook's concrete return type at synchronous binding. For a timed edge, rustc reports that the policy's delivery wait must equal `Ready<()>`. A typical correction is to drive the invocation asynchronously. The simulator example provides an allocation-free timer with wakeup and cancellation. [Compiled route simulation](https://github.com/QuEraComputing/vihaco/tree/work/route-compiler-policy/crates/vihaco-stdlib/examples/compiled_route_future)
