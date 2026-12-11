@@ -3,100 +3,123 @@
 <a href=#3 id=3 data-nosnippet>3</a>
 <a href=#4 id=4 data-nosnippet>4</a></span><span class="doccomment">//! Structural contracts emitted by the existing composite inventory.
 <a href=#5 id=5 data-nosnippet>5</a></span><span class="kw">use crate</span>::{HasInstructionSet, eyre::Result};
-<a href=#6 id=6 data-nosnippet>6</a><span class="kw">pub trait </span>Inventory: HasInstructionSet {
-<a href=#7 id=7 data-nosnippet>7</a>    <span class="kw">type </span>Empty: Default;
-<a href=#8 id=8 data-nosnippet>8</a>}
-<a href=#9 id=9 data-nosnippet>9</a><span class="kw">pub trait </span>Key&lt;M&gt; {
-<a href=#10 id=10 data-nosnippet>10</a>    <span class="kw">type </span>Leaf;
-<a href=#11 id=11 data-nosnippet>11</a>}
-<a href=#12 id=12 data-nosnippet>12</a><span class="kw">pub trait </span>Insert&lt;K, V&gt; {
-<a href=#13 id=13 data-nosnippet>13</a>    <span class="kw">type </span>Out;
-<a href=#14 id=14 data-nosnippet>14</a>    <span class="kw">fn </span>insert(<span class="self">self</span>, k: K, v: V) -&gt; <span class="self">Self</span>::Out;
+<a href=#6 id=6 data-nosnippet>6</a>
+<a href=#7 id=7 data-nosnippet>7</a><span class="doccomment">/// Each composite starts with one empty slot per field-qualified instruction occurrence.
+<a href=#8 id=8 data-nosnippet>8</a></span><span class="kw">pub trait </span>Inventory: HasInstructionSet {
+<a href=#9 id=9 data-nosnippet>9</a>    <span class="kw">type </span>Empty: Default;
+<a href=#10 id=10 data-nosnippet>10</a>}
+<a href=#11 id=11 data-nosnippet>11</a>
+<a href=#12 id=12 data-nosnippet>12</a><span class="doccomment">/// Connect a field-qualified key to the instruction type received by its handler.
+<a href=#13 id=13 data-nosnippet>13</a></span><span class="kw">pub trait </span>Key&lt;M&gt; {
+<a href=#14 id=14 data-nosnippet>14</a>    <span class="kw">type </span>Leaf;
 <a href=#15 id=15 data-nosnippet>15</a>}
-<a href=#16 id=16 data-nosnippet>16</a><span class="kw">pub trait </span>Merge&lt;R&gt; {
-<a href=#17 id=17 data-nosnippet>17</a>    <span class="kw">type </span>Out;
-<a href=#18 id=18 data-nosnippet>18</a>    <span class="kw">fn </span>merge(<span class="self">self</span>, r: R) -&gt; <span class="self">Self</span>::Out;
-<a href=#19 id=19 data-nosnippet>19</a>}
-<a href=#20 id=20 data-nosnippet>20</a><span class="kw">pub trait </span>Full {}
-<a href=#21 id=21 data-nosnippet>21</a><span class="attr">#[derive(Default)]
-<a href=#22 id=22 data-nosnippet>22</a></span><span class="kw">pub struct </span>Empty;
-<a href=#23 id=23 data-nosnippet>23</a><span class="attr">#[derive(Clone, Copy)]
-<a href=#24 id=24 data-nosnippet>24</a></span><span class="kw">pub struct </span>Filled&lt;T&gt;(<span class="kw">pub </span>T);
-<a href=#25 id=25 data-nosnippet>25</a><span class="kw">pub trait </span>Disjoint&lt;B&gt; {
-<a href=#26 id=26 data-nosnippet>26</a>    <span class="kw">type </span>Out;
-<a href=#27 id=27 data-nosnippet>27</a>    <span class="kw">fn </span>combine(<span class="self">self</span>, b: B) -&gt; <span class="self">Self</span>::Out;
-<a href=#28 id=28 data-nosnippet>28</a>}
-<a href=#29 id=29 data-nosnippet>29</a><span class="kw">impl</span>&lt;B&gt; Disjoint&lt;B&gt; <span class="kw">for </span>Empty {
-<a href=#30 id=30 data-nosnippet>30</a>    <span class="kw">type </span>Out = B;
-<a href=#31 id=31 data-nosnippet>31</a>    <span class="kw">fn </span>combine(<span class="self">self</span>, b: B) -&gt; B {
-<a href=#32 id=32 data-nosnippet>32</a>        b
-<a href=#33 id=33 data-nosnippet>33</a>    }
-<a href=#34 id=34 data-nosnippet>34</a>}
-<a href=#35 id=35 data-nosnippet>35</a><span class="kw">impl</span>&lt;T&gt; Disjoint&lt;Empty&gt; <span class="kw">for </span>Filled&lt;T&gt; {
-<a href=#36 id=36 data-nosnippet>36</a>    <span class="kw">type </span>Out = <span class="self">Self</span>;
-<a href=#37 id=37 data-nosnippet>37</a>    <span class="kw">fn </span>combine(<span class="self">self</span>, <span class="kw">_</span>: Empty) -&gt; <span class="self">Self </span>{
-<a href=#38 id=38 data-nosnippet>38</a>        <span class="self">self
-<a href=#39 id=39 data-nosnippet>39</a>    </span>}
-<a href=#40 id=40 data-nosnippet>40</a>}
-<a href=#41 id=41 data-nosnippet>41</a>
-<a href=#42 id=42 data-nosnippet>42</a><span class="comment">// The caller supplies a ticket and a typed leaf action. The runtime knows
-<a href=#43 id=43 data-nosnippet>43</a>// the enum and its occurrences. The stdlib owns checked fetch and retirement.
-<a href=#44 id=44 data-nosnippet>44</a></span><span class="kw">pub trait </span>Action&lt;<span class="lifetime">'p</span>, M, C: <span class="question-mark">?</span>Sized, T, I, P: <span class="question-mark">?</span>Sized&gt;: Copy {
-<a href=#45 id=45 data-nosnippet>45</a>    <span class="kw">fn </span>issue&lt;<span class="lifetime">'s</span>&gt;(
-<a href=#46 id=46 data-nosnippet>46</a>        <span class="self">self</span>,
-<a href=#47 id=47 data-nosnippet>47</a>        ticket: T,
-<a href=#48 id=48 data-nosnippet>48</a>        leaf: <span class="kw-2">&amp;</span><span class="lifetime">'s </span>I,
-<a href=#49 id=49 data-nosnippet>49</a>        machine: <span class="kw-2">&amp;</span><span class="lifetime">'s </span><span class="kw-2">mut </span>M,
-<a href=#50 id=50 data-nosnippet>50</a>        context: <span class="kw-2">&amp;</span><span class="lifetime">'s </span>C,
-<a href=#51 id=51 data-nosnippet>51</a>        policy: <span class="kw-2">&amp;</span><span class="lifetime">'p </span>P,
-<a href=#52 id=52 data-nosnippet>52</a>    ) -&gt; <span class="kw">impl </span>Future&lt;Output = <span class="prelude-ty">Result</span>&lt;()&gt;&gt;;
-<a href=#53 id=53 data-nosnippet>53</a>}
-<a href=#54 id=54 data-nosnippet>54</a>
-<a href=#55 id=55 data-nosnippet>55</a><span class="kw">pub trait </span>SyncAction&lt;<span class="lifetime">'p</span>, M, C: <span class="question-mark">?</span>Sized, T, I, P: <span class="question-mark">?</span>Sized&gt;: Copy {
-<a href=#56 id=56 data-nosnippet>56</a>    <span class="kw">fn </span>issue_sync(
-<a href=#57 id=57 data-nosnippet>57</a>        <span class="self">self</span>,
-<a href=#58 id=58 data-nosnippet>58</a>        ticket: T,
-<a href=#59 id=59 data-nosnippet>59</a>        leaf: <span class="kw-2">&amp;</span>I,
-<a href=#60 id=60 data-nosnippet>60</a>        machine: <span class="kw-2">&amp;mut </span>M,
-<a href=#61 id=61 data-nosnippet>61</a>        context: <span class="kw-2">&amp;</span>C,
-<a href=#62 id=62 data-nosnippet>62</a>        policy: <span class="kw-2">&amp;</span><span class="lifetime">'p </span>P,
-<a href=#63 id=63 data-nosnippet>63</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;()&gt;;
-<a href=#64 id=64 data-nosnippet>64</a>}
-<a href=#65 id=65 data-nosnippet>65</a>
-<a href=#66 id=66 data-nosnippet>66</a><span class="kw">pub trait </span>Ticket&lt;<span class="lifetime">'p</span>, I&gt; {
-<a href=#67 id=67 data-nosnippet>67</a>    <span class="kw">fn </span>instruction(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="kw-2">&amp;</span><span class="lifetime">'p </span>I;
-<a href=#68 id=68 data-nosnippet>68</a>}
-<a href=#69 id=69 data-nosnippet>69</a><span class="doccomment">/// What a checked invocation retains between lookup and issue. Unit carries
-<a href=#70 id=70 data-nosnippet>70</a>/// no data. A backend with state lends its policy for the invocation lifetime.
-<a href=#71 id=71 data-nosnippet>71</a></span><span class="kw">pub trait </span>PolicyHandle&lt;<span class="lifetime">'p</span>&gt;: Copy {
-<a href=#72 id=72 data-nosnippet>72</a>    <span class="kw">type </span>Policy: <span class="question-mark">?</span>Sized + <span class="lifetime">'p</span>;
-<a href=#73 id=73 data-nosnippet>73</a>    <span class="kw">fn </span>policy(<span class="self">self</span>) -&gt; <span class="kw-2">&amp;</span><span class="lifetime">'p </span><span class="self">Self</span>::Policy;
-<a href=#74 id=74 data-nosnippet>74</a>}
-<a href=#75 id=75 data-nosnippet>75</a><span class="kw">impl</span>&lt;<span class="lifetime">'p</span>&gt; PolicyHandle&lt;<span class="lifetime">'p</span>&gt; <span class="kw">for </span>() {
-<a href=#76 id=76 data-nosnippet>76</a>    <span class="kw">type </span>Policy = ();
-<a href=#77 id=77 data-nosnippet>77</a>    <span class="kw">fn </span>policy(<span class="self">self</span>) -&gt; <span class="kw-2">&amp;</span><span class="lifetime">'p </span>() {
-<a href=#78 id=78 data-nosnippet>78</a>        <span class="kw-2">&amp;</span>()
-<a href=#79 id=79 data-nosnippet>79</a>    }
-<a href=#80 id=80 data-nosnippet>80</a>}
-<a href=#81 id=81 data-nosnippet>81</a><span class="kw">impl</span>&lt;<span class="lifetime">'p</span>, P: <span class="question-mark">?</span>Sized&gt; PolicyHandle&lt;<span class="lifetime">'p</span>&gt; <span class="kw">for </span><span class="kw-2">&amp;</span><span class="lifetime">'p </span>P {
-<a href=#82 id=82 data-nosnippet>82</a>    <span class="kw">type </span>Policy = P;
-<a href=#83 id=83 data-nosnippet>83</a>    <span class="kw">fn </span>policy(<span class="self">self</span>) -&gt; <span class="kw-2">&amp;</span><span class="lifetime">'p </span>P {
-<a href=#84 id=84 data-nosnippet>84</a>        <span class="self">self
-<a href=#85 id=85 data-nosnippet>85</a>    </span>}
-<a href=#86 id=86 data-nosnippet>86</a>}
-<a href=#87 id=87 data-nosnippet>87</a>
-<a href=#88 id=88 data-nosnippet>88</a><span class="kw">pub trait </span>Select&lt;<span class="lifetime">'p</span>, M: HasInstructionSet, C: <span class="question-mark">?</span>Sized, T, P: PolicyHandle&lt;<span class="lifetime">'p</span>&gt;&gt; {
-<a href=#89 id=89 data-nosnippet>89</a>    <span class="kw">fn </span>select(
-<a href=#90 id=90 data-nosnippet>90</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#91 id=91 data-nosnippet>91</a>        ticket: T,
-<a href=#92 id=92 data-nosnippet>92</a>        policy: P,
-<a href=#93 id=93 data-nosnippet>93</a>    ) -&gt; <span class="kw">impl </span>AsyncFnOnce(<span class="kw-2">&amp;mut </span>M, <span class="kw-2">&amp;</span>C) -&gt; <span class="prelude-ty">Result</span>&lt;()&gt; + <span class="kw">use</span>&lt;<span class="lifetime">'p</span>, <span class="self">Self</span>, M, C, T, P&gt;;
-<a href=#94 id=94 data-nosnippet>94</a>}
-<a href=#95 id=95 data-nosnippet>95</a><span class="kw">pub trait </span>SelectSync&lt;<span class="lifetime">'p</span>, M: HasInstructionSet, C: <span class="question-mark">?</span>Sized, T, P: PolicyHandle&lt;<span class="lifetime">'p</span>&gt;&gt; {
-<a href=#96 id=96 data-nosnippet>96</a>    <span class="kw">fn </span>select_sync(
-<a href=#97 id=97 data-nosnippet>97</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
-<a href=#98 id=98 data-nosnippet>98</a>        ticket: T,
-<a href=#99 id=99 data-nosnippet>99</a>        policy: P,
-<a href=#100 id=100 data-nosnippet>100</a>    ) -&gt; <span class="kw">impl </span>FnOnce(<span class="kw-2">&amp;mut </span>M, <span class="kw-2">&amp;</span>C) -&gt; <span class="prelude-ty">Result</span>&lt;()&gt; + <span class="kw">use</span>&lt;<span class="lifetime">'p</span>, <span class="self">Self</span>, M, C, T, P&gt;;
-<a href=#101 id=101 data-nosnippet>101</a>}
+<a href=#16 id=16 data-nosnippet>16</a>
+<a href=#17 id=17 data-nosnippet>17</a><span class="doccomment">/// Generated once per key. Insertion changes only that key's slot from empty to filled.
+<a href=#18 id=18 data-nosnippet>18</a></span><span class="kw">pub trait </span>Insert&lt;K, V&gt; {
+<a href=#19 id=19 data-nosnippet>19</a>    <span class="kw">type </span>Out;
+<a href=#20 id=20 data-nosnippet>20</a>    <span class="kw">fn </span>insert(<span class="self">self</span>, k: K, v: V) -&gt; <span class="self">Self</span>::Out;
+<a href=#21 id=21 data-nosnippet>21</a>}
+<a href=#22 id=22 data-nosnippet>22</a>
+<a href=#23 id=23 data-nosnippet>23</a><span class="doccomment">/// Combine two provider tuples when each pair of corresponding slots is disjoint.
+<a href=#24 id=24 data-nosnippet>24</a></span><span class="kw">pub trait </span>Merge&lt;R&gt; {
+<a href=#25 id=25 data-nosnippet>25</a>    <span class="kw">type </span>Out;
+<a href=#26 id=26 data-nosnippet>26</a>    <span class="kw">fn </span>merge(<span class="self">self</span>, r: R) -&gt; <span class="self">Self</span>::Out;
+<a href=#27 id=27 data-nosnippet>27</a>}
+<a href=#28 id=28 data-nosnippet>28</a>
+<a href=#29 id=29 data-nosnippet>29</a><span class="doccomment">/// Generated only for the tuple in which every occurrence has a handler.
+<a href=#30 id=30 data-nosnippet>30</a></span><span class="kw">pub trait </span>Full {}
+<a href=#31 id=31 data-nosnippet>31</a>
+<a href=#32 id=32 data-nosnippet>32</a><span class="attr">#[derive(Default)]
+<a href=#33 id=33 data-nosnippet>33</a></span><span class="kw">pub struct </span>Empty;
+<a href=#34 id=34 data-nosnippet>34</a>
+<a href=#35 id=35 data-nosnippet>35</a><span class="attr">#[derive(Clone, Copy)]
+<a href=#36 id=36 data-nosnippet>36</a></span><span class="kw">pub struct </span>Filled&lt;T&gt;(<span class="kw">pub </span>T);
+<a href=#37 id=37 data-nosnippet>37</a>
+<a href=#38 id=38 data-nosnippet>38</a><span class="doccomment">/// Two slots can combine when at least one is empty. Overlap fails trait resolution.
+<a href=#39 id=39 data-nosnippet>39</a></span><span class="kw">pub trait </span>Disjoint&lt;B&gt; {
+<a href=#40 id=40 data-nosnippet>40</a>    <span class="kw">type </span>Out;
+<a href=#41 id=41 data-nosnippet>41</a>    <span class="kw">fn </span>combine(<span class="self">self</span>, b: B) -&gt; <span class="self">Self</span>::Out;
+<a href=#42 id=42 data-nosnippet>42</a>}
+<a href=#43 id=43 data-nosnippet>43</a>
+<a href=#44 id=44 data-nosnippet>44</a><span class="kw">impl</span>&lt;B&gt; Disjoint&lt;B&gt; <span class="kw">for </span>Empty {
+<a href=#45 id=45 data-nosnippet>45</a>    <span class="kw">type </span>Out = B;
+<a href=#46 id=46 data-nosnippet>46</a>    <span class="kw">fn </span>combine(<span class="self">self</span>, b: B) -&gt; B {
+<a href=#47 id=47 data-nosnippet>47</a>        b
+<a href=#48 id=48 data-nosnippet>48</a>    }
+<a href=#49 id=49 data-nosnippet>49</a>}
+<a href=#50 id=50 data-nosnippet>50</a>
+<a href=#51 id=51 data-nosnippet>51</a><span class="kw">impl</span>&lt;T&gt; Disjoint&lt;Empty&gt; <span class="kw">for </span>Filled&lt;T&gt; {
+<a href=#52 id=52 data-nosnippet>52</a>    <span class="kw">type </span>Out = <span class="self">Self</span>;
+<a href=#53 id=53 data-nosnippet>53</a>    <span class="kw">fn </span>combine(<span class="self">self</span>, <span class="kw">_</span>: Empty) -&gt; <span class="self">Self </span>{
+<a href=#54 id=54 data-nosnippet>54</a>        <span class="self">self
+<a href=#55 id=55 data-nosnippet>55</a>    </span>}
+<a href=#56 id=56 data-nosnippet>56</a>}
+<a href=#57 id=57 data-nosnippet>57</a>
+<a href=#58 id=58 data-nosnippet>58</a><span class="doccomment">/// The caller supplies a ticket and a typed leaf action. The runtime knows
+<a href=#59 id=59 data-nosnippet>59</a>/// the enum and its occurrences. The stdlib owns checked fetch and retirement.
+<a href=#60 id=60 data-nosnippet>60</a></span><span class="kw">pub trait </span>AsyncAction&lt;<span class="lifetime">'p</span>, M, C: <span class="question-mark">?</span>Sized, T, I, P: <span class="question-mark">?</span>Sized&gt;: Copy {
+<a href=#61 id=61 data-nosnippet>61</a>    <span class="kw">fn </span>issue_async&lt;<span class="lifetime">'s</span>&gt;(
+<a href=#62 id=62 data-nosnippet>62</a>        <span class="self">self</span>,
+<a href=#63 id=63 data-nosnippet>63</a>        ticket: T,
+<a href=#64 id=64 data-nosnippet>64</a>        leaf: <span class="kw-2">&amp;</span><span class="lifetime">'s </span>I,
+<a href=#65 id=65 data-nosnippet>65</a>        machine: <span class="kw-2">&amp;</span><span class="lifetime">'s </span><span class="kw-2">mut </span>M,
+<a href=#66 id=66 data-nosnippet>66</a>        context: <span class="kw-2">&amp;</span><span class="lifetime">'s </span>C,
+<a href=#67 id=67 data-nosnippet>67</a>        policy: <span class="kw-2">&amp;</span><span class="lifetime">'p </span>P,
+<a href=#68 id=68 data-nosnippet>68</a>    ) -&gt; <span class="kw">impl </span>Future&lt;Output = <span class="prelude-ty">Result</span>&lt;()&gt;&gt;;
+<a href=#69 id=69 data-nosnippet>69</a>}
+<a href=#70 id=70 data-nosnippet>70</a>
+<a href=#71 id=71 data-nosnippet>71</a><span class="doccomment">/// Execute a typed leaf and retire its checked ticket before returning.
+<a href=#72 id=72 data-nosnippet>72</a></span><span class="kw">pub trait </span>SyncAction&lt;<span class="lifetime">'p</span>, M, C: <span class="question-mark">?</span>Sized, T, I, P: <span class="question-mark">?</span>Sized&gt;: Copy {
+<a href=#73 id=73 data-nosnippet>73</a>    <span class="kw">fn </span>issue_sync(
+<a href=#74 id=74 data-nosnippet>74</a>        <span class="self">self</span>,
+<a href=#75 id=75 data-nosnippet>75</a>        ticket: T,
+<a href=#76 id=76 data-nosnippet>76</a>        leaf: <span class="kw-2">&amp;</span>I,
+<a href=#77 id=77 data-nosnippet>77</a>        machine: <span class="kw-2">&amp;mut </span>M,
+<a href=#78 id=78 data-nosnippet>78</a>        context: <span class="kw-2">&amp;</span>C,
+<a href=#79 id=79 data-nosnippet>79</a>        policy: <span class="kw-2">&amp;</span><span class="lifetime">'p </span>P,
+<a href=#80 id=80 data-nosnippet>80</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;()&gt;;
+<a href=#81 id=81 data-nosnippet>81</a>}
+<a href=#82 id=82 data-nosnippet>82</a>
+<a href=#83 id=83 data-nosnippet>83</a><span class="kw">pub trait </span>Ticket&lt;<span class="lifetime">'p</span>, I&gt; {
+<a href=#84 id=84 data-nosnippet>84</a>    <span class="kw">fn </span>instruction(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="kw-2">&amp;</span><span class="lifetime">'p </span>I;
+<a href=#85 id=85 data-nosnippet>85</a>}
+<a href=#86 id=86 data-nosnippet>86</a>
+<a href=#87 id=87 data-nosnippet>87</a><span class="doccomment">/// What a checked invocation retains between lookup and execution. Unit carries
+<a href=#88 id=88 data-nosnippet>88</a>/// no data. A backend with state lends its policy for the invocation lifetime.
+<a href=#89 id=89 data-nosnippet>89</a></span><span class="kw">pub trait </span>PolicyHandle&lt;<span class="lifetime">'p</span>&gt;: Copy {
+<a href=#90 id=90 data-nosnippet>90</a>    <span class="kw">type </span>Policy: <span class="question-mark">?</span>Sized + <span class="lifetime">'p</span>;
+<a href=#91 id=91 data-nosnippet>91</a>    <span class="kw">fn </span>policy(<span class="self">self</span>) -&gt; <span class="kw-2">&amp;</span><span class="lifetime">'p </span><span class="self">Self</span>::Policy;
+<a href=#92 id=92 data-nosnippet>92</a>}
+<a href=#93 id=93 data-nosnippet>93</a>
+<a href=#94 id=94 data-nosnippet>94</a><span class="kw">impl</span>&lt;<span class="lifetime">'p</span>&gt; PolicyHandle&lt;<span class="lifetime">'p</span>&gt; <span class="kw">for </span>() {
+<a href=#95 id=95 data-nosnippet>95</a>    <span class="kw">type </span>Policy = ();
+<a href=#96 id=96 data-nosnippet>96</a>    <span class="kw">fn </span>policy(<span class="self">self</span>) -&gt; <span class="kw-2">&amp;</span><span class="lifetime">'p </span>() {
+<a href=#97 id=97 data-nosnippet>97</a>        <span class="kw-2">&amp;</span>()
+<a href=#98 id=98 data-nosnippet>98</a>    }
+<a href=#99 id=99 data-nosnippet>99</a>}
+<a href=#100 id=100 data-nosnippet>100</a>
+<a href=#101 id=101 data-nosnippet>101</a><span class="kw">impl</span>&lt;<span class="lifetime">'p</span>, P: <span class="question-mark">?</span>Sized&gt; PolicyHandle&lt;<span class="lifetime">'p</span>&gt; <span class="kw">for </span><span class="kw-2">&amp;</span><span class="lifetime">'p </span>P {
+<a href=#102 id=102 data-nosnippet>102</a>    <span class="kw">type </span>Policy = P;
+<a href=#103 id=103 data-nosnippet>103</a>    <span class="kw">fn </span>policy(<span class="self">self</span>) -&gt; <span class="kw-2">&amp;</span><span class="lifetime">'p </span>P {
+<a href=#104 id=104 data-nosnippet>104</a>        <span class="self">self
+<a href=#105 id=105 data-nosnippet>105</a>    </span>}
+<a href=#106 id=106 data-nosnippet>106</a>}
+<a href=#107 id=107 data-nosnippet>107</a>
+<a href=#108 id=108 data-nosnippet>108</a><span class="doccomment">/// Bind the fetched ticket to a generated exhaustive match over async-capable handlers.
+<a href=#109 id=109 data-nosnippet>109</a></span><span class="kw">pub trait </span>AsyncSelect&lt;<span class="lifetime">'p</span>, M: HasInstructionSet, C: <span class="question-mark">?</span>Sized, T, P: PolicyHandle&lt;<span class="lifetime">'p</span>&gt;&gt; {
+<a href=#110 id=110 data-nosnippet>110</a>    <span class="kw">fn </span>select_async(
+<a href=#111 id=111 data-nosnippet>111</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#112 id=112 data-nosnippet>112</a>        ticket: T,
+<a href=#113 id=113 data-nosnippet>113</a>        policy: P,
+<a href=#114 id=114 data-nosnippet>114</a>    ) -&gt; <span class="kw">impl </span>AsyncFnOnce(<span class="kw-2">&amp;mut </span>M, <span class="kw-2">&amp;</span>C) -&gt; <span class="prelude-ty">Result</span>&lt;()&gt; + <span class="kw">use</span>&lt;<span class="lifetime">'p</span>, <span class="self">Self</span>, M, C, T, P&gt;;
+<a href=#115 id=115 data-nosnippet>115</a>}
+<a href=#116 id=116 data-nosnippet>116</a>
+<a href=#117 id=117 data-nosnippet>117</a><span class="doccomment">/// Available when every registered handler supports direct execution under the policy.
+<a href=#118 id=118 data-nosnippet>118</a></span><span class="kw">pub trait </span>SyncSelect&lt;<span class="lifetime">'p</span>, M: HasInstructionSet, C: <span class="question-mark">?</span>Sized, T, P: PolicyHandle&lt;<span class="lifetime">'p</span>&gt;&gt; {
+<a href=#119 id=119 data-nosnippet>119</a>    <span class="kw">fn </span>select_sync(
+<a href=#120 id=120 data-nosnippet>120</a>        <span class="kw-2">&amp;</span><span class="self">self</span>,
+<a href=#121 id=121 data-nosnippet>121</a>        ticket: T,
+<a href=#122 id=122 data-nosnippet>122</a>        policy: P,
+<a href=#123 id=123 data-nosnippet>123</a>    ) -&gt; <span class="kw">impl </span>FnOnce(<span class="kw-2">&amp;mut </span>M, <span class="kw-2">&amp;</span>C) -&gt; <span class="prelude-ty">Result</span>&lt;()&gt; + <span class="kw">use</span>&lt;<span class="lifetime">'p</span>, <span class="self">Self</span>, M, C, T, P&gt;;
+<a href=#124 id=124 data-nosnippet>124</a>}
 </code></pre></div></section></main></body></html>
