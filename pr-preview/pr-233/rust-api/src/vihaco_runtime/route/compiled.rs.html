@@ -71,7 +71,7 @@
 <a href=#71 id=71 data-nosnippet>71</a><span class="doccomment">/// Implemented by the generated body marker. Binding captures the invocation
 <a href=#72 id=72 data-nosnippet>72</a>/// inputs; the returned callable borrows the machine only when invoked.
 <a href=#73 id=73 data-nosnippet>73</a></span><span class="attr">#[doc(hidden)]
-<a href=#74 id=74 data-nosnippet>74</a></span><span class="kw">pub trait </span>RouteBody&lt;I, M, C: <span class="question-mark">?</span>Sized&gt; {
+<a href=#74 id=74 data-nosnippet>74</a></span><span class="kw">pub trait </span>AsyncRouteBody&lt;I, M, C: <span class="question-mark">?</span>Sized&gt; {
 <a href=#75 id=75 data-nosnippet>75</a>    <span class="kw">const </span>TOPOLOGY: <span class="kw-2">&amp;</span><span class="lifetime">'static </span>CompiledTopology;
 <a href=#76 id=76 data-nosnippet>76</a>    <span class="kw">fn </span>bind_async&lt;<span class="lifetime">'a</span>&gt;(
 <a href=#77 id=77 data-nosnippet>77</a>        instruction: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>I,
@@ -82,7 +82,7 @@
 <a href=#82 id=82 data-nosnippet>82</a>
 <a href=#83 id=83 data-nosnippet>83</a><span class="doccomment">/// A generated body whose operations can finish during the call.
 <a href=#84 id=84 data-nosnippet>84</a></span><span class="attr">#[doc(hidden)]
-<a href=#85 id=85 data-nosnippet>85</a></span><span class="kw">pub trait </span>SyncRouteBody&lt;I, M, C: <span class="question-mark">?</span>Sized&gt;: RouteBody&lt;I, M, C&gt; {
+<a href=#85 id=85 data-nosnippet>85</a></span><span class="kw">pub trait </span>SyncRouteBody&lt;I, M, C: <span class="question-mark">?</span>Sized&gt;: AsyncRouteBody&lt;I, M, C&gt; {
 <a href=#86 id=86 data-nosnippet>86</a>    <span class="kw">fn </span>bind_sync&lt;<span class="lifetime">'a</span>&gt;(
 <a href=#87 id=87 data-nosnippet>87</a>        instruction: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>I,
 <a href=#88 id=88 data-nosnippet>88</a>        context: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>C,
@@ -90,9 +90,9 @@
 <a href=#90 id=90 data-nosnippet>90</a>    ) -&gt; <span class="kw">impl </span>FnOnce(<span class="kw-2">&amp;mut </span>M) -&gt; <span class="prelude-ty">Result</span>&lt;()&gt; + <span class="kw">use</span>&lt;<span class="lifetime">'a</span>, <span class="self">Self</span>, I, M, C&gt;;
 <a href=#91 id=91 data-nosnippet>91</a>}
 <a href=#92 id=92 data-nosnippet>92</a>
-<a href=#93 id=93 data-nosnippet>93</a><span class="kw">pub trait </span>CompiledRouteDeclaration&lt;I, M, C: <span class="question-mark">?</span>Sized&gt;: StaticRouteDeclaration&lt;I, M, C&gt; {
+<a href=#93 id=93 data-nosnippet>93</a><span class="kw">pub trait </span>AsyncCompiledRouteDeclaration&lt;I, M, C: <span class="question-mark">?</span>Sized&gt;: StaticRouteDeclaration&lt;I, M, C&gt; {
 <a href=#94 id=94 data-nosnippet>94</a>    <span class="attr">#[doc(hidden)]
-<a href=#95 id=95 data-nosnippet>95</a>    </span><span class="kw">type </span>Body: RouteBody&lt;I, M, C&gt;;
+<a href=#95 id=95 data-nosnippet>95</a>    </span><span class="kw">type </span>Body: AsyncRouteBody&lt;I, M, C&gt;;
 <a href=#96 id=96 data-nosnippet>96</a>
 <a href=#97 id=97 data-nosnippet>97</a>    <span class="kw">fn </span>compiled_topology(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="kw-2">&amp;</span><span class="lifetime">'static </span>CompiledTopology {
 <a href=#98 id=98 data-nosnippet>98</a>        <span class="self">Self</span>::Body::TOPOLOGY
@@ -133,12 +133,12 @@
 <a href=#133 id=133 data-nosnippet>133</a>/// The associated body constraint carries the proof across crate boundaries
 <a href=#134 id=134 data-nosnippet>134</a>/// even when the author's function returns an opaque declaration.
 <a href=#135 id=135 data-nosnippet>135</a></span><span class="kw">pub trait </span>SyncCompiledRouteDeclaration&lt;I, M, C: <span class="question-mark">?</span>Sized&gt;:
-<a href=#136 id=136 data-nosnippet>136</a>    CompiledRouteDeclaration&lt;I, M, C, Body: SyncRouteBody&lt;I, M, C&gt;&gt;
+<a href=#136 id=136 data-nosnippet>136</a>    AsyncCompiledRouteDeclaration&lt;I, M, C, Body: SyncRouteBody&lt;I, M, C&gt;&gt;
 <a href=#137 id=137 data-nosnippet>137</a>{
 <a href=#138 id=138 data-nosnippet>138</a>}
 <a href=#139 id=139 data-nosnippet>139</a>
 <a href=#140 id=140 data-nosnippet>140</a><span class="kw">impl</span>&lt;I, M, C: <span class="question-mark">?</span>Sized, D&gt; SyncCompiledRouteDeclaration&lt;I, M, C&gt; <span class="kw">for </span>D <span class="kw">where
-<a href=#141 id=141 data-nosnippet>141</a>    </span>D: CompiledRouteDeclaration&lt;I, M, C, Body: SyncRouteBody&lt;I, M, C&gt;&gt;
+<a href=#141 id=141 data-nosnippet>141</a>    </span>D: AsyncCompiledRouteDeclaration&lt;I, M, C, Body: SyncRouteBody&lt;I, M, C&gt;&gt;
 <a href=#142 id=142 data-nosnippet>142</a>{
 <a href=#143 id=143 data-nosnippet>143</a>}
 <a href=#144 id=144 data-nosnippet>144</a>
@@ -160,10 +160,11 @@
 <a href=#160 id=160 data-nosnippet>160</a>    }
 <a href=#161 id=161 data-nosnippet>161</a>}
 <a href=#162 id=162 data-nosnippet>162</a>
-<a href=#163 id=163 data-nosnippet>163</a><span class="kw">impl</span>&lt;I, M, C: <span class="question-mark">?</span>Sized, D, B: RouteBody&lt;I, M, C&gt;&gt; CompiledRouteDeclaration&lt;I, M, C&gt; <span class="kw">for </span>Compiled&lt;D, B&gt;
-<a href=#164 id=164 data-nosnippet>164</a><span class="kw">where
-<a href=#165 id=165 data-nosnippet>165</a>    </span><span class="self">Self</span>: StaticRouteDeclaration&lt;I, M, C&gt;,
-<a href=#166 id=166 data-nosnippet>166</a>{
-<a href=#167 id=167 data-nosnippet>167</a>    <span class="kw">type </span>Body = B;
-<a href=#168 id=168 data-nosnippet>168</a>}
+<a href=#163 id=163 data-nosnippet>163</a><span class="kw">impl</span>&lt;I, M, C: <span class="question-mark">?</span>Sized, D, B: AsyncRouteBody&lt;I, M, C&gt;&gt; AsyncCompiledRouteDeclaration&lt;I, M, C&gt;
+<a href=#164 id=164 data-nosnippet>164</a>    <span class="kw">for </span>Compiled&lt;D, B&gt;
+<a href=#165 id=165 data-nosnippet>165</a><span class="kw">where
+<a href=#166 id=166 data-nosnippet>166</a>    </span><span class="self">Self</span>: StaticRouteDeclaration&lt;I, M, C&gt;,
+<a href=#167 id=167 data-nosnippet>167</a>{
+<a href=#168 id=168 data-nosnippet>168</a>    <span class="kw">type </span>Body = B;
+<a href=#169 id=169 data-nosnippet>169</a>}
 </code></pre></div></section></main></body></html>
