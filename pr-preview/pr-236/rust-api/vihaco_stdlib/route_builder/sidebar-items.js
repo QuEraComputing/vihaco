@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"struct":["Compiled","Complete","Control","Handler","Set","Start","Synchronous"],"trait":["AsyncRoutes","BuildRoutes","Factory","SyncRoutes"],"type":["Binding"]};
+window.SIDEBAR_ITEMS = {"struct":["AsyncHandler","Compiled","Complete","Set","Start","SyncControl","SyncHandler"],"trait":["AsyncRoutes","BuildRoutes","Factory","SyncRoutes"],"type":["Binding"]};
