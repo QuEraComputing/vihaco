@@ -43,6 +43,7 @@ pub(crate) enum Stream {
 }
 
 pub(crate) struct Sample(pub(crate) u64);
+
 pub(crate) struct Reply(pub(crate) u64);
 
 pub(crate) struct PlayRequest {
@@ -51,8 +52,11 @@ pub(crate) struct PlayRequest {
 }
 
 pub(crate) struct MarkReached;
+
 pub(crate) struct SampleRequest;
+
 pub(crate) struct ProcessRequest(pub(crate) u64);
+
 pub(crate) struct ReadReply;
 
 #[component]

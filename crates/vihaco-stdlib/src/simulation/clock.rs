@@ -52,6 +52,26 @@ impl SimClock {
         next
     }
 
+    /// Reuse a vacant slot so cancellation and repeated short waits do not
+    /// grow the timer table with the number of elapsed events.
+    fn register(&self, deadline: GlobalTick, waker: &Waker) -> usize {
+        let mut timers = self.0.timers.borrow_mut();
+        let entry = Some(TimerEntry {
+            deadline,
+            waker: Some(waker.clone()),
+        });
+        let slot = timers
+            .iter()
+            .position(Option::is_none)
+            .unwrap_or(timers.len());
+        if slot == timers.len() {
+            timers.push(entry);
+        } else {
+            timers[slot] = entry;
+        }
+        slot
+    }
+
     pub(super) fn advance_to(&self, tick: GlobalTick) {
         assert!(tick >= self.now(), "simulated time cannot go backwards");
         self.0.now.set(tick.0);
@@ -89,6 +109,7 @@ pub struct Timer<'a> {
     deadline: GlobalTick,
     slot: Option<usize>,
 }
+
 impl Future for Timer<'_> {
     type Output = ();
     fn poll(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> Poll<()> {
@@ -108,20 +129,7 @@ impl Future for Timer<'_> {
         if self.deadline <= self.clock.now() {
             return Poll::Ready(());
         }
-        let mut timers = clock.0.timers.borrow_mut();
-        let entry = Some(TimerEntry {
-            deadline: self.deadline,
-            waker: Some(cx.waker().clone()),
-        });
-        let slot = timers
-            .iter()
-            .position(Option::is_none)
-            .unwrap_or(timers.len());
-        if slot == timers.len() {
-            timers.push(entry);
-        } else {
-            timers[slot] = entry;
-        }
+        let slot = clock.register(self.deadline, cx.waker());
         self.slot = Some(slot);
         Poll::Pending
     }

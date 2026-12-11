@@ -702,7 +702,6 @@ dependencies = [
  "vihaco-parser",
  "vihaco-parser-derive",
  "vihaco-runtime",
- "vihaco-runtime-derive",
  "vihaco-sst",
  "vihaco-syntax",
 ]

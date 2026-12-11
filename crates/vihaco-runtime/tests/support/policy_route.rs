@@ -5,6 +5,7 @@ use super::support::{CpuField, Issue, Machine, SinkField};
 use vihaco_runtime::{NoMessage, route::*};
 
 pub struct Bus;
+
 impl Annotation for Bus {
     type Value = ();
     const VALUE: &'static () = &();

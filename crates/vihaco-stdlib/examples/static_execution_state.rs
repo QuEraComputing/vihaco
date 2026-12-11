@@ -12,7 +12,7 @@ use vihaco_module::module::{FunctionInfo, LocalModule, Signature};
 use vihaco_runtime::{
     Apply, Execute, HasInstructionSet, ReusableMessageRecipe, Step, composite, field,
     route::{
-        CompiledRouteDeclaration, apply_effect_at, execute_instruction_at, prepare_message_at,
+        SyncCompiledRouteDeclaration, apply_effect_at, execute_instruction_at, prepare_message_at,
         route, step_graph,
     },
 };

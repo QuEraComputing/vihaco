@@ -28,7 +28,6 @@ use vihaco_stdlib::{
     Image, Loadable,
     clock::GlobalTick,
     execution_state::fetch_instruction,
-    route_builder::AsyncRoutes,
     simulation::{
         LamportClock, LamportTime, SimClock, Simulator, Stamped, StepOutcome, Task, Timed,
     },
@@ -470,10 +469,7 @@ fn prepare<'a>(
             fetched.instruction(),
             instruction_pat!(port::playback::Recv(_) in Instruction)
         );
-    Ok((
-        needs_reply,
-        crate::bindings::complete().lookup_async(fetched, ()),
-    ))
+    Ok((needs_reply, crate::bindings::select_async(fetched)))
 }
 
 async fn yield_turn() {

@@ -1,4 +1,4 @@
-use vihaco::{composite, instruction_routes};
+use vihaco::{composite, route_builder::BuildRoutes};
 
 #[composite]
 struct Machine {
@@ -6,12 +6,8 @@ struct Machine {
     execution: vihaco_stdlib::ExecutionState,
 }
 
-instruction_routes! {
-    for Machine {
-        context = ();
-        control execution::* => all,
-        execution::program::Halt => halt,
-    }
+fn main() {
+    let routes = Machine::routes().add_context::<()>();
+    let key = || machine_routes::execution::program::Halt;
+    let _ = routes.handle_sync(key(), |_,_,_| Ok(())).handle_sync(key(), |_,_,_| Ok(()));
 }
-
-fn main() {}

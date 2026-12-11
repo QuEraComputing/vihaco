@@ -15,8 +15,8 @@ use vihaco_runtime::{
     eyre::{Result, ensure},
     field,
     route::{
-        Annotation, CompiledRouteDeclaration, RouteDeclaration, apply_effect_at, duplicate, edge,
-        execute_instruction_at, fork_join, prepare_message_at, route, step_graph,
+        Annotation, RouteDeclaration, SyncCompiledRouteDeclaration, apply_effect_at, duplicate,
+        edge, execute_instruction_at, fork_join, prepare_message_at, route, step_graph,
     },
 };
 use vihaco_stdlib::{ExecutionState, Image, Loadable, program::program};
