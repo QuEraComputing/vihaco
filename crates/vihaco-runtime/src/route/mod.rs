@@ -64,6 +64,7 @@ macro_rules! for_each_branch_tuple {
 
 mod annotations;
 mod builder;
+mod compiled;
 mod control;
 mod inline;
 mod inspection;
@@ -75,6 +76,10 @@ pub use annotations::{Annotation, Metadata};
 pub use builder::{
     Edge, Fork, Plan, Route, RouteDeclaration, Start, StepBuilder, edge, fork_join, split_with,
     step_graph,
+};
+pub use compiled::{
+    AsyncCompiledRouteDeclaration, AsyncRouteBody, Compiled, CompiledEdge, CompiledNode,
+    CompiledSite, CompiledTag, CompiledTopology, SyncCompiledRouteDeclaration, SyncRouteBody,
 };
 pub use control::ControlEdge;
 pub use inline::InlinePath;

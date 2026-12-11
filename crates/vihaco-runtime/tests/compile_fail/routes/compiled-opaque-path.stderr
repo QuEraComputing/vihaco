@@ -1,0 +1,5 @@
+error: expected a visible route path
+  --> tests/compile_fail/routes/compiled-opaque-path.rs:14:15
+   |
+14 |         .then(if true { apply_effect_at::<SinkField>() } else { apply_effect_at::<SinkField>() })
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
