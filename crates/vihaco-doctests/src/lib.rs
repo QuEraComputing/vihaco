@@ -194,6 +194,9 @@ mod ex_quickstart_parse {
 // ── Guide tutorials (every ```rust block is a rustdoc doctest) ──
 
 mod authors {
+    #[doc = include_str!("../../../docs/src/pages/guide/routes.md")]
+    mod routes {}
+
     #[doc = include_str!("../../../docs/src/pages/guide/mental-model.md")]
     mod mental_model {}
 
