@@ -24,7 +24,7 @@ for variant in compiled handwritten; do
     exe="$CARGO_TARGET_DIR/$target/release/examples"
     "$exe/route_cost" > "$out/$variant.trace"
     cp "$exe"/route_cost-*.ll "$out/$variant.ll"
-    for func in measured_issue measured_dispatch; do
+    for func in measured_sync measured_issue measured_dispatch; do
         sed -n "/^_${func}:/,/^[[:space:]]*\.cfi_endproc/p" "$exe"/route_cost-*.s > "$out/$variant.$func.s"
         test -s "$out/$variant.$func.s"
         xcrun llvm-objdump --disassemble-symbols="_$func" "$exe/route_cost" > "$out/$variant.$func.dis"
@@ -33,6 +33,7 @@ for variant in compiled handwritten; do
     done
 done
 diff -u "$out/handwritten.trace" "$out/compiled.trace"
+diff -u "$out/handwritten.measured_sync.s" "$out/compiled.measured_sync.s"
 diff -u "$out/handwritten.measured_issue.s" "$out/compiled.measured_issue.s"
 diff -u "$out/handwritten.measured_dispatch.s" "$out/compiled.measured_dispatch.s"
 cat "$out/compiled.trace"

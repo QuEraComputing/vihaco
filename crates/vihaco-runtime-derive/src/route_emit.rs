@@ -7,7 +7,7 @@
 
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::{Expr, GenericArgument, GenericParam, Generics, Path, PathArguments, Result, Type};
+use syn::{Expr, GenericArgument, GenericParam, Ident, ItemFn, Path, PathArguments, Result, Type};
 
 use crate::{
     route_graph::{Graph, Site},
@@ -75,25 +75,27 @@ pub(super) fn descriptor(root: &Path, graph: &Graph<'_>) -> Result<TokenStream> 
     )
 }
 
-/// Emit a local type implementing the body for this instruction, machine and
-/// context. Its associated constant exposes the logical topology. Binding
-/// captures the invocation inputs and leaves the machine borrow to the caller.
+/// Name the body alongside its declaration so a consumer can resolve its
+/// hook bounds using a backend type defined in another crate.
 pub(super) fn marker(
     root: &Path,
-    generics: &Generics,
+    route: &ItemFn,
+    name: &Ident,
     types: (&Type, &Type, &Type),
     topology: TokenStream,
-    body: TokenStream,
-    plain: Option<TokenStream>,
-) -> (TokenStream, TokenStream) {
+    flow: &crate::route_flow::Program<'_>,
+    graph: &Graph<'_>,
+) -> Result<(TokenStream, TokenStream)> {
     let (instruction, machine, context) = types;
+    let visibility = &route.vis;
+    let generics = &route.sig.generics;
     let (implementation, params, bounds) = generics.split_for_impl();
     let turbo = params.as_turbofish();
     let api = quote!(#root::runtime::route);
     let markers = generics.params.iter().filter_map(|p| match p {
         GenericParam::Type(t) => {
-            let name = &t.ident;
-            Some(quote!(*const #name))
+            let n = &t.ident;
+            Some(quote!(*const #n))
         }
         GenericParam::Lifetime(l) => {
             let lt = &l.lifetime;
@@ -101,30 +103,100 @@ pub(super) fn marker(
         }
         GenericParam::Const(_) => None,
     });
-    let callable = quote!(async move |machine: &mut #machine| #body);
-    // Select at bind time so the immediate policy's future only stores state
-    // for the plain body. A hook await inside that future can change its layout
-    // even when the hook is immediately ready.
-    let callable = match plain {
-        Some(plain) => {
-            quote!(__VihacoPolicy::select(async move |machine: &mut #machine| #plain, #callable))
+    let mut bodies = TokenStream::new();
+    for synchronous in [false, true] {
+        if synchronous && !flow.is_synchronous() {
+            continue;
         }
-        None => callable,
-    };
-    let declaration = quote! {
-        struct __VihacoBody #implementation (::core::marker::PhantomData<fn() -> (#(#markers,)*)>) #bounds;
-        impl #implementation #api::RouteBody<#instruction,#machine,#context> for __VihacoBody #params #bounds {
-            const TOPOLOGY: &'static #api::CompiledTopology = #topology;
-            #[inline]
-            fn bind<'__vihaco_bind, __VihacoPolicy: #api::RoutePolicy>(instruction: &'__vihaco_bind #instruction, context: &'__vihaco_bind #context, _policy: &'__vihaco_bind __VihacoPolicy)
-                -> impl ::core::ops::AsyncFnOnce(&mut #machine) -> #root::runtime::eyre::Result<()>
-            {
-                #callable
+        let mut g = generics.clone();
+        g.params.insert(0, syn::parse_quote!('__vihaco_bind));
+        g.params
+            .push(syn::parse_quote!(__VihacoPolicy: ?Sized + '__vihaco_bind));
+        let mut required = std::collections::BTreeSet::new();
+        for (hook, tags) in [
+            (
+                quote!(Admit),
+                graph
+                    .nodes
+                    .iter()
+                    .flat_map(|n| &n.site.annotations)
+                    .collect::<Vec<_>>(),
+            ),
+            (
+                quote!(Deliver),
+                graph
+                    .edges
+                    .iter()
+                    .flat_map(|e| &e.site.annotations)
+                    .collect::<Vec<_>>(),
+            ),
+        ] {
+            for tag in tags {
+                let bound = if synchronous {
+                    quote!(#api::#hook<#tag, Wait<'__vihaco_bind> = ::core::future::Ready<()>>)
+                } else {
+                    quote!(#api::#hook<#tag>)
+                };
+                if required.insert(bound.to_string()) {
+                    g.make_where_clause()
+                        .predicates
+                        .push(syn::parse_quote!(__VihacoPolicy:#bound));
+                }
             }
         }
-    };
-    (
-        declaration,
-        quote!(__VihacoBody #turbo (::core::marker::PhantomData)),
-    )
+        let (ig, _, wg) = g.split_for_impl();
+        use crate::route_flow::Hooks;
+        let body = flow.body(
+            root,
+            graph,
+            if synchronous {
+                Hooks::Synchronous
+            } else {
+                Hooks::Asynchronous
+            },
+        )?;
+        let (capability, bind, callable, asynchronous) = if synchronous {
+            (
+                quote!(SyncRouteBody),
+                quote!(bind_sync),
+                quote!(FnOnce),
+                quote!(),
+            )
+        } else {
+            (
+                quote!(AsyncRouteBody),
+                quote!(bind_async),
+                quote!(AsyncFnOnce),
+                quote!(async),
+            )
+        };
+        let binding = quote!(#asynchronous move |machine:&mut #machine| #body);
+        let binding = if !synchronous && !required.is_empty() {
+            let plain = flow.body(root, graph, Hooks::Immediate)?;
+            quote!(<__VihacoPolicy as #api::RoutePolicy>::select(async move |machine:&mut #machine| #plain,#binding))
+        } else {
+            binding
+        };
+        bodies.extend(quote! {
+            impl #ig #api::#capability<'__vihaco_bind,#instruction,#machine,#context,__VihacoPolicy> for #name #params #wg {
+                #[inline]
+                fn #bind<'__inputs>(instruction:&'__inputs #instruction,context:&'__inputs #context,_policy:&'__vihaco_bind __VihacoPolicy)
+                    -> impl ::core::ops::#callable(&mut #machine)->#root::runtime::eyre::Result<()> {
+                    #binding
+                }
+            }
+        });
+    }
+    Ok((
+        quote! {
+            #[doc(hidden)]
+            #[allow(non_camel_case_types)]
+            #visibility struct #name #implementation (::core::marker::PhantomData<fn()->(#(#markers,)*)>) #bounds;
+            impl #implementation #api::RouteBody<#instruction,#machine,#context> for #name #params #bounds {
+                const TOPOLOGY:&'static #api::CompiledTopology=#topology;
+            }
+            #bodies
+        },
+        quote!(#name #turbo (::core::marker::PhantomData)),
+    ))
 }

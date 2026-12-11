@@ -32,12 +32,13 @@
 //! resolved instruction projection. Slots select
 //! `LeafAt` associations; producers never transport leaf type spellings.
 
+mod route_builder;
+
 use proc_macro2::{Span, TokenStream};
 use quote::{ToTokens, format_ident, quote, quote_spanned};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use syn::{
-    Fields, Ident, ItemStruct, LitInt, LitStr, Path, Result, Token, Type, Visibility, braced,
-    bracketed,
+    Fields, Ident, ItemStruct, LitInt, LitStr, Path, Result, Token, Type, braced, bracketed,
     ext::IdentExt,
     parenthesized,
     parse::{Parse, ParseStream},
@@ -305,10 +306,9 @@ pub(crate) fn start(
 ) -> TokenStream {
     let kind = Ident::new(kind, item.ident.span());
     // Retain Rust's generic signature, including defaults and where bounds,
-    // without carrying authored fields, visibility, or attributes through callbacks.
+    // and visibility for exported occurrence keys. Omit authored fields and attributes.
     let mut signature = item.clone();
     signature.attrs.clear();
-    signature.vis = Visibility::Inherited;
     signature.fields = Fields::Unit;
     signature.semi_token = Some(Default::default());
     let collection = Collection {
@@ -504,7 +504,9 @@ fn emit(collection: Collection) -> Result<TokenStream> {
     });
     let (impl_generics, type_generics, where_clause) = item.generics.split_for_impl();
     let generated = if kind == "composite" {
-        aggregate(&root, &item, &entries)?
+        let aggregate = aggregate(&root, &item, &entries)?;
+        let routes = route_builder::emit(&root, &item, &entries);
+        quote!(#aggregate #routes)
     } else {
         let instructions = entries.iter().map(|entry| &entry.instruction);
         let checks = instructions.map(|instruction| {

@@ -15,7 +15,7 @@ use vihaco_module::module::LocalModule;
 use vihaco_runtime::{
     Dispatch, HasProgram,
     eyre::Result,
-    route::{CompiledRouteDeclaration, RoutePolicy},
+    route::{AsyncRouteBody, CompiledRouteDeclaration},
 };
 use vihaco_stdlib::{ExecutionState, Image, Loadable, execution_state};
 
@@ -35,7 +35,7 @@ pub(crate) struct ProgramContext<'a, I, T> {
     pub(crate) module: &'a LocalModule<I, Value, Type>,
 }
 
-impl<T: RoutePolicy> Backend<T> {
+impl<T> Backend<T> {
     pub(crate) fn new(device_delay: u64, policy: impl FnOnce(Rc<Clock>) -> T) -> Self {
         let clock = Rc::new(Clock::default());
         Self {
@@ -80,15 +80,18 @@ impl<T: RoutePolicy> Backend<T> {
         )
     }
 
-    pub(crate) fn run_route<M, I, C: ?Sized>(
-        &self,
-        route: impl CompiledRouteDeclaration<I, M, C>,
+    pub(crate) fn run_route<'a, M, I, C: ?Sized, D: CompiledRouteDeclaration<I, M, C>>(
+        &'a self,
+        route: D,
         machine: &mut M,
-        instruction: &I,
-        hook_context: &C,
-    ) -> Result<()> {
+        instruction: &'a I,
+        hook_context: &'a C,
+    ) -> Result<()>
+    where
+        D::Body: AsyncRouteBody<'a, I, M, C, T>,
+    {
         self.scheduler.drive(
-            route.bind(instruction, hook_context, &self.policy)(machine),
+            route.bind_async(instruction, hook_context, &self.policy)(machine),
             || self.clock.advance(),
         )?
     }

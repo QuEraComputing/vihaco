@@ -14,6 +14,7 @@ mod program;
 mod route;
 #[path = "../support/scheduler.rs"]
 mod scheduler;
+#[cfg(test)]
 #[path = "../support/synchronous.rs"]
 mod synchronous;
 
@@ -134,7 +135,9 @@ mod tests {
     #[test]
     fn deferred_fault_keeps_the_origin_pc() -> Result<()> {
         use vihaco_runtime::HasProgram;
-        use vihaco_stdlib::{GetRouteFor, Loadable, execution_state::fetch_instruction};
+        use vihaco_stdlib::{
+            Loadable, execution_state::fetch_instruction, route_builder::AsyncRoutes,
+        };
 
         let source = PLAYBACK.replace("    port::playback::read_sample\n", "");
         let [_, worker] = program::load(&source)?;
@@ -142,7 +145,7 @@ mod tests {
         loaded.start(&[])?;
         let (image, machine) = loaded.parts_mut();
         let fetched = fetch_instruction(&image.module, machine, None)?;
-        let run = machine::Machine::get_route_for(fetched);
+        let run = crate::bindings::complete().lookup_async(fetched, ());
         assert_eq!(machine.program().pc(), 0);
         let backend = Backend::new();
         let result = scheduler::Scheduler::default()
@@ -161,7 +164,7 @@ mod tests {
     #[test]
     fn checked_issue_accepts_an_override_then_rejects_the_stale_fetch() -> Result<()> {
         use vihaco_runtime::HasProgram;
-        use vihaco_stdlib::{GetRouteFor, Loadable, fetch_instruction};
+        use vihaco_stdlib::{Loadable, fetch_instruction, route_builder::AsyncRoutes};
         let [requester, _] = program::load(PLAYBACK)?;
         let mut loaded = Loadable::new(requester, machine::Machine::new(Stream::Requester));
         loaded.start(&[])?;
@@ -173,7 +176,7 @@ mod tests {
             Stream::Requester,
             0,
             machine,
-            machine::Machine::get_route_for(replacement),
+            crate::bindings::complete().lookup_async(replacement, ()),
         ))?;
         assert_eq!(machine.program().pc(), 1);
         assert!(
@@ -186,7 +189,7 @@ mod tests {
             Stream::Requester,
             0,
             machine,
-            machine::Machine::get_route_for(original),
+            crate::bindings::complete().lookup_async(original, ()),
         ))
         .unwrap_err();
         assert!(error.to_string().contains("different PC"));
@@ -203,7 +206,7 @@ mod tests {
     #[test]
     fn checked_issue_preserves_branch_call_return_and_halt_pcs() -> Result<()> {
         use vihaco_runtime::HasProgram;
-        use vihaco_stdlib::{GetRouteFor, Loadable, fetch_instruction};
+        use vihaco_stdlib::{Loadable, fetch_instruction, route_builder::AsyncRoutes};
         let source = PLAYBACK.replacen("    .entry @main", "    .func @helper() -> (), locals 0\n    .entry @main", 1)
             .replacen("    port::playback::play 30, 42\n    port::playback::mark\n    port::playback::recv", "    execution::program::br @call\n    port::playback::mark\n@call:\n    execution::program::call 0, @helper", 1)
             .replacen(".section worker", "@helper:\n    execution::program::ret 0\n\n.section worker", 1);
@@ -219,7 +222,7 @@ mod tests {
                 Stream::Requester,
                 origin,
                 machine,
-                machine::Machine::get_route_for(fetched),
+                crate::bindings::complete().lookup_async(fetched, ()),
             ))?;
             assert_eq!(
                 (machine.program().pc(), machine.program().is_halted()),
@@ -236,7 +239,9 @@ mod tests {
             task::{Context, Waker},
         };
         use vihaco_runtime::HasProgram;
-        use vihaco_stdlib::{GetRouteFor, Loadable, execution_state::fetch_instruction};
+        use vihaco_stdlib::{
+            Loadable, execution_state::fetch_instruction, route_builder::AsyncRoutes,
+        };
 
         let [_, worker] = program::load(PLAYBACK)?;
         let mut loaded = Loadable::new(worker, machine::Machine::new(Stream::Worker));
@@ -246,7 +251,7 @@ mod tests {
         assert!(std::ptr::eq(fetched.instruction(), &image.module.code[0]));
         {
             let backend = Backend::new();
-            let run = machine::Machine::get_route_for(fetched);
+            let run = crate::bindings::complete().lookup_async(fetched, ());
             let mut invocation = pin!(run(machine, &backend));
             let mut cx = Context::from_waker(Waker::noop());
             assert!(invocation.as_mut().poll(&mut cx).is_pending());

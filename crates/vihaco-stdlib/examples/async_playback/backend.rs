@@ -24,7 +24,9 @@ use vihaco_runtime::{
     eyre::{Result, ensure, eyre},
     route::WorkHandle,
 };
-use vihaco_stdlib::{GetRouteFor, Image, Loadable, execution_state::fetch_instruction};
+use vihaco_stdlib::{
+    Image, Loadable, execution_state::fetch_instruction, route_builder::AsyncRoutes,
+};
 
 use crate::{
     clock::Clock,
@@ -451,7 +453,10 @@ fn prepare<'a>(
             fetched.instruction(),
             instruction_pat!(port::playback::Recv(_) in Instruction)
         );
-    Ok((needs_reply, Machine::get_route_for(fetched)))
+    Ok((
+        needs_reply,
+        crate::bindings::complete().lookup_async(fetched, ()),
+    ))
 }
 
 async fn yield_turn() {

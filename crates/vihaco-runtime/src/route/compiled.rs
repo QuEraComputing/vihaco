@@ -68,31 +68,20 @@ pub struct CompiledTopology {
     pub controls: &'static [ControlEdge],
 }
 
-/// A backend supplies one policy to each invocation. Each annotated site
-/// starts a fresh wait parameterized by its annotation type. The invocation
-/// owns that wait across polls while the backend can reuse the policy.
-#[allow(async_fn_in_trait)]
+/// Bind-time selection for policies that interpret route annotations.
+/// Custom backends use the default implementation to run their typed hooks.
+/// Unit selects the hook-free body before a future is constructed, preserving
+/// the layout of routes with intrinsic waits even in unoptimized builds.
 pub trait RoutePolicy {
-    /// Select a callable at binding time, before creating the future. The
-    /// default uses all hooks. The unit implementation returns the plain
-    /// body so even unoptimized coroutine layout excludes annotation waits.
     #[doc(hidden)]
     #[inline]
     fn select<M>(
         _: impl AsyncFnOnce(&mut M) -> Result<()>,
-        hooks: impl AsyncFnOnce(&mut M) -> Result<()>,
+        hooked: impl AsyncFnOnce(&mut M) -> Result<()>,
     ) -> impl AsyncFnOnce(&mut M) -> Result<()> {
-        hooks
+        hooked
     }
-
-    /// Complete when the annotated operation may start.
-    async fn admit<A: Annotation>(&self) {}
-
-    /// Complete when the payload may cross the annotated edge.
-    async fn deliver<A: Annotation>(&self) {}
 }
-
-/// With the immediate policy every hook completes in its first poll.
 impl RoutePolicy for () {
     #[inline]
     fn select<M>(
@@ -100,6 +89,35 @@ impl RoutePolicy for () {
         _: impl AsyncFnOnce(&mut M) -> Result<()>,
     ) -> impl AsyncFnOnce(&mut M) -> Result<()> {
         plain
+    }
+}
+
+/// Policy hook that gates the annotated operation before it runs.
+pub trait Admit<A: Annotation>: RoutePolicy {
+    type Wait<'a>: Future<Output = ()>
+    where
+        Self: 'a;
+    fn admit(&self) -> Self::Wait<'_>;
+}
+
+/// Policy hook that gates consumption of a payload on an annotated edge.
+pub trait Deliver<A: Annotation>: RoutePolicy {
+    type Wait<'a>: Future<Output = ()>
+    where
+        Self: 'a;
+    fn deliver(&self) -> Self::Wait<'_>;
+}
+
+impl<A: Annotation> Admit<A> for () {
+    type Wait<'a> = std::future::Ready<()>;
+    fn admit(&self) -> Self::Wait<'_> {
+        std::future::ready(())
+    }
+}
+impl<A: Annotation> Deliver<A> for () {
+    type Wait<'a> = std::future::Ready<()>;
+    fn deliver(&self) -> Self::Wait<'_> {
+        std::future::ready(())
     }
 }
 
@@ -140,11 +158,24 @@ pub async fn join_delivery<L, R>(
 #[doc(hidden)]
 pub trait RouteBody<I, M, C: ?Sized> {
     const TOPOLOGY: &'static CompiledTopology;
-    fn bind<'a, P: RoutePolicy>(
-        instruction: &'a I,
-        context: &'a C,
+}
+/// Emitted only when the policy implements every hook used by this body.
+#[doc(hidden)]
+pub trait AsyncRouteBody<'a, I, M, C: ?Sized, P: ?Sized> {
+    fn bind_async<'inputs>(
+        instruction: &'inputs I,
+        context: &'inputs C,
         policy: &'a P,
-    ) -> impl AsyncFnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C, P>;
+    ) -> impl AsyncFnOnce(&mut M) -> Result<()> + use<'a, 'inputs, Self, I, M, C, P>;
+}
+/// Emitted when operations and each required policy hook complete synchronously.
+#[doc(hidden)]
+pub trait SyncRouteBody<'a, I, M, C: ?Sized, P: ?Sized> {
+    fn bind_sync<'inputs>(
+        instruction: &'inputs I,
+        context: &'inputs C,
+        policy: &'a P,
+    ) -> impl FnOnce(&mut M) -> Result<()> + use<'a, 'inputs, Self, I, M, C, P>;
 }
 
 pub trait CompiledRouteDeclaration<I, M, C: ?Sized>: StaticRouteDeclaration<I, M, C> {
@@ -158,13 +189,31 @@ pub trait CompiledRouteDeclaration<I, M, C: ?Sized>: StaticRouteDeclaration<I, M
     /// Bind inputs independently of the declaration borrow. The caller may
     /// drop the descriptor before lending the machine to this callable.
     #[inline]
-    fn bind<'a, P: RoutePolicy>(
+    fn bind_async<'a, 'inputs, P: ?Sized>(
         &self,
-        instruction: &'a I,
-        context: &'a C,
+        instruction: &'inputs I,
+        context: &'inputs C,
         policy: &'a P,
-    ) -> impl AsyncFnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C, P> {
-        Self::Body::bind(instruction, context, policy)
+    ) -> impl AsyncFnOnce(&mut M) -> Result<()> + use<'a, 'inputs, Self, I, M, C, P>
+    where
+        Self::Body: AsyncRouteBody<'a, I, M, C, P>,
+    {
+        Self::Body::bind_async(instruction, context, policy)
+    }
+
+    /// Execute directly when this policy returns Ready for every annotated
+    /// stage and edge and the body has no intrinsic suspension point.
+    #[inline]
+    fn bind_sync<'a, 'inputs, P: ?Sized>(
+        &self,
+        instruction: &'inputs I,
+        context: &'inputs C,
+        policy: &'a P,
+    ) -> impl FnOnce(&mut M) -> Result<()> + use<'a, 'inputs, Self, I, M, C, P>
+    where
+        Self::Body: SyncRouteBody<'a, I, M, C, P>,
+    {
+        Self::Body::bind_sync(instruction, context, policy)
     }
 }
 
