@@ -1,0 +1,22 @@
+error[E0277]: the trait bound `__VihacoRouteBody_waiting: vihaco_runtime::route::SyncRouteBody<'_, support::control::Issue, Machine, str, _>` is not satisfied
+  --> tests/compile_fail/routes/bind-sync-suspending.rs:17:45
+   |
+17 |     let _ = waiting().bind_sync(&Issue, "", &());
+   |                       ---------             ^^^ unsatisfied trait bound
+   |                       |
+   |                       required by a bound introduced by this call
+   |
+help: the trait `vihaco_runtime::route::SyncRouteBody<'_, support::control::Issue, Machine, str, _>` is not implemented for `__VihacoRouteBody_waiting`
+  --> tests/compile_fail/routes/bind-sync-suspending.rs:7:1
+   |
+ 7 | #[route(compile)]
+   | ^^^^^^^^^^^^^^^^^
+note: required by a bound in `bind_sync`
+  --> src/route/compiled.rs
+   |
+   |     fn bind_sync<'a, 'inputs, P: ?Sized>(
+   |        --------- required by a bound in this associated function
+...
+   |         Self::Body: SyncRouteBody<'a, I, M, C, P>,
+   |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `CompiledRouteDeclaration::bind_sync`
+   = note: this error originates in the attribute macro `route` (in Nightly builds, run with -Z macro-backtrace for more info)

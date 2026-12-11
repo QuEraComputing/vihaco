@@ -5,7 +5,9 @@
 use strict;
 use warnings;
 use List::Util qw(sum);
-my ($out) = @ARGV;
+my ($out, $candidate, $baseline) = @ARGV;
+$candidate //= 'generated';
+$baseline //= 'handwritten';
 sub contents {
     open my $file, '<:raw', $_[0] or die "$_[0]: $!";
     local $/;
@@ -19,7 +21,7 @@ sub metric {
     return ($value, $frequency);
 }
 my (%bytes, %instructions);
-for my $v ('generated', 'handwritten') {
+for my $v ($candidate, $baseline) {
     (undef, $bytes{$v}) = split /\s+/, contents("$out/$v.code");
     ($instructions{$v}) = metric("$out/$v.count.bin");
     print "$v stream poll: $bytes{$v} native bytes, $instructions{$v} instructions per replay\n";
@@ -49,13 +51,13 @@ sub sample {
     my ($ticks, $freq) = metric($report);
     return 1e9 * $ticks / ($freq * $n);
 }
-sample($_, 1000) for ('generated', 'handwritten');
-open my $table, '>', "$out/timing.tsv" or die $!;
+sample($_, 1000) for ($candidate, $baseline);
+open my $table, '>', "$out/$candidate-$baseline.tsv" or die $!;
 for my $pair (0..23) {
-    for my $v ($pair % 2 ? qw(handwritten generated) : qw(generated handwritten)) {
+    for my $v ($pair % 2 ? ($baseline, $candidate) : ($candidate, $baseline)) {
         push @{$samples{$v}}, sample($v, $replays);
     }
-    my ($g,$h) = map { $samples{$_}[-1] } qw(generated handwritten);
+    my ($g,$h) = map { $samples{$_}[-1] } ($candidate, $baseline);
     push @ratios, log($g/$h);
     print $table "$pair\t$g\t$h\n";
 }
@@ -64,11 +66,11 @@ srand(4521);
 my @bootstrap = sort {$a <=> $b} map {
     exp(sum(map { $ratios[int(rand @ratios)] } @ratios) / @ratios)
 } 1..5000;
-for my $v (qw(generated handwritten)) {
+for my $v (($candidate, $baseline)) {
     my @sorted = sort {$a <=> $b} @{$samples{$v}};
     printf "%s median %.2f ns in stream poll per replay\n", $v, ($sorted[11]+$sorted[12])/2;
 }
 printf "paired geometric mean ratio %.4f, bootstrap 95%% interval [%.4f, %.4f]\n",
     exp(sum(@ratios)/@ratios), $bootstrap[125], $bootstrap[4874];
-die "generated stream poll exceeds handwritten native size" if $bytes{generated} > $bytes{handwritten};
-die "generated stream poll executes more instructions" if $instructions{generated} > $instructions{handwritten};
+die "$candidate stream poll exceeds $baseline native size" if $bytes{$candidate} > $bytes{$baseline};
+die "$candidate stream poll executes more instructions" if $instructions{$candidate} > $instructions{$baseline};

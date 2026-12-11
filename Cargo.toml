@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "tests/route-composition/*",
     # Release-plz ignores vihaco-stdlib's dev-dependency on vihaco-sst when
     # sorting. List vihaco-sst first so Cargo can resolve it when packaging stdlib.
     "crates/vihaco-sst",

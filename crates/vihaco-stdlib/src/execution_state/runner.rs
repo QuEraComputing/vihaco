@@ -234,6 +234,20 @@ impl<'a, I, V, Ty, Info> FetchedInstruction<'a, I, V, Ty, Info> {
         result
     }
 
+    /// Execute a synchronous route against this fetch and retire its PC.
+    pub fn run_sync_route<M, S>(
+        self,
+        machine: &mut M,
+        run: impl FnOnce(&mut M) -> eyre::Result<()>,
+    ) -> eyre::Result<()>
+    where
+        M: HasProgram<Program = ExecutionState<S>>,
+    {
+        ensure_current(self.pc, machine)?;
+        let result = run(machine);
+        retire_sequential(self.pc, self.next_pc, machine, result)
+    }
+
     /// Run an instruction route and install the sequential PC on success.
     ///
     /// The route must preserve the PC and runnable state. The original PC stays
@@ -268,6 +282,18 @@ where
 {
     ensure_current(pc, machine)?;
     let result = run(machine).await;
+    retire_sequential(pc, next_pc, machine, result)
+}
+
+fn retire_sequential<M, S>(
+    pc: u32,
+    next_pc: u32,
+    machine: &mut M,
+    result: eyre::Result<()>,
+) -> eyre::Result<()>
+where
+    M: HasProgram<Program = ExecutionState<S>>,
+{
     let program = machine.program_mut();
     let unchanged = program.pc == pc && matches!(program.run_state, RunState::Runnable);
     program.pc = pc;

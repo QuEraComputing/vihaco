@@ -152,8 +152,10 @@ pub(crate) type PublisherField = field!(Machine::publisher);
 pub(crate) type ValidatorField = field!(Machine::validator);
 pub(crate) type RecorderField = field!(Machine::recorder);
 
-impl<T: vihaco_runtime::route::RoutePolicy>
-    Step<WorkerField, RunJob, ProgramContext<'_, Instruction, T>> for Machine
+impl<
+    T: vihaco_runtime::route::Deliver<crate::route::OutputTransfer>
+        + vihaco_runtime::route::Admit<crate::route::Validation>,
+> Step<WorkerField, RunJob, ProgramContext<'_, Instruction, T>> for Machine
 {
     fn step(
         &mut self,
@@ -164,9 +166,7 @@ impl<T: vihaco_runtime::route::RoutePolicy>
     }
 }
 
-impl<T: vihaco_runtime::route::RoutePolicy>
-    Step<WorkerField, Calibrate, ProgramContext<'_, Instruction, T>> for Machine
-{
+impl<T> Step<WorkerField, Calibrate, ProgramContext<'_, Instruction, T>> for Machine {
     fn step(
         &mut self,
         instruction: &Calibrate,

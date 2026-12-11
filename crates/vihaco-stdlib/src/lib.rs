@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 pub mod program;
+pub mod route_builder;
 
 pub mod clock;
 pub mod observer;

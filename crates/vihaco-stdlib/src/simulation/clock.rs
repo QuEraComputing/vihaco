@@ -5,7 +5,6 @@
 
 use std::{
     cell::{Cell, RefCell},
-    future::poll_fn,
     rc::Rc,
     task::{Poll, Waker},
 };
@@ -38,44 +37,12 @@ impl SimClock {
     }
 
     /// Wait until the virtual deadline. Dropping the future cancels the timer.
-    pub async fn sleep_until(&self, deadline: GlobalTick) {
-        let mut timer = Timer {
+    pub fn sleep_until(&self, deadline: GlobalTick) -> Timer<'_> {
+        Timer {
             clock: self,
+            deadline,
             slot: None,
-        };
-        poll_fn(|cx| {
-            if let Some(slot) = timer.slot {
-                let mut timers = self.0.timers.borrow_mut();
-                let entry = timers[slot].as_mut().expect("registered timer");
-                let Some(waker) = &mut entry.waker else {
-                    return Poll::Ready(());
-                };
-                if !waker.will_wake(cx.waker()) {
-                    *waker = cx.waker().clone();
-                }
-                return Poll::Pending;
-            }
-            if deadline <= self.now() {
-                return Poll::Ready(());
-            }
-            let mut timers = self.0.timers.borrow_mut();
-            let entry = Some(TimerEntry {
-                deadline,
-                waker: Some(cx.waker().clone()),
-            });
-            let slot = timers
-                .iter()
-                .position(Option::is_none)
-                .unwrap_or(timers.len());
-            if slot == timers.len() {
-                timers.push(entry);
-            } else {
-                timers[slot] = entry;
-            }
-            timer.slot = Some(slot);
-            Poll::Pending
-        })
-        .await;
+        }
     }
 
     /// Earliest deadline among currently parked timers.
@@ -116,9 +83,48 @@ impl SimClock {
     }
 }
 
-struct Timer<'a> {
+/// A registered virtual wait. Dropping it unregisters the wakeup.
+pub struct Timer<'a> {
     clock: &'a SimClock,
+    deadline: GlobalTick,
     slot: Option<usize>,
+}
+impl Future for Timer<'_> {
+    type Output = ();
+    fn poll(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> Poll<()> {
+        let clock = self.clock;
+
+        if let Some(slot) = self.slot {
+            let mut timers = clock.0.timers.borrow_mut();
+            let entry = timers[slot].as_mut().expect("registered timer");
+            let Some(waker) = &mut entry.waker else {
+                return Poll::Ready(());
+            };
+            if !waker.will_wake(cx.waker()) {
+                *waker = cx.waker().clone();
+            }
+            return Poll::Pending;
+        }
+        if self.deadline <= self.clock.now() {
+            return Poll::Ready(());
+        }
+        let mut timers = clock.0.timers.borrow_mut();
+        let entry = Some(TimerEntry {
+            deadline: self.deadline,
+            waker: Some(cx.waker().clone()),
+        });
+        let slot = timers
+            .iter()
+            .position(Option::is_none)
+            .unwrap_or(timers.len());
+        if slot == timers.len() {
+            timers.push(entry);
+        } else {
+            timers[slot] = entry;
+        }
+        self.slot = Some(slot);
+        Poll::Pending
+    }
 }
 
 impl Drop for Timer<'_> {

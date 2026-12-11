@@ -117,4 +117,41 @@ fn identical_leaves_bind_to_their_own_field_in_a_custom_module() {
     }
     assert_eq!((machine.left.0, machine.right.0), (3, 7));
     assert_eq!(machine.execution.pc(), 2);
+
+    use vihaco_stdlib::route_builder::{AsyncRoutes, BuildRoutes};
+    let routes = Pair::routes()
+        .add_context::<()>()
+        .at(pair_routes::left::counters::Add, left)
+        .handle(
+            pair_routes::right::counters::Add,
+            async |machine, instruction, _| {
+                let mut parked = false;
+                std::future::poll_fn(|cx| {
+                    if std::mem::replace(&mut parked, true) {
+                        Poll::Ready(())
+                    } else {
+                        cx.waker().wake_by_ref();
+                        Poll::Pending
+                    }
+                })
+                .await;
+                machine.right.0 += instruction.0;
+                Ok(())
+            },
+        )
+        .finish();
+    machine.execution.resume_at(0);
+    let fetched = fetch_instruction(&module, &machine, None).unwrap();
+    let run = routes.lookup_async(fetched, ());
+    {
+        let mut invocation = pin!(run(&mut machine, &()));
+        let mut cx = Context::from_waker(Waker::noop());
+        assert!(invocation.as_mut().poll(&mut cx).is_pending());
+        assert!(matches!(
+            invocation.as_mut().poll(&mut cx),
+            Poll::Ready(Ok(()))
+        ));
+    }
+    assert_eq!(machine.right.0, 14);
+    assert_eq!(machine.execution.pc(), 1);
 }

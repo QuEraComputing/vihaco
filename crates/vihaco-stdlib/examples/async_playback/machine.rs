@@ -3,7 +3,6 @@
 
 //! Compose the playback port with the standard execution state and dispatch routes.
 
-use crate::synchronous::complete;
 use vihaco_abi::{Type, Value};
 use vihaco_module::module::LocalModule;
 use vihaco_runtime::{
@@ -49,6 +48,7 @@ where
     <ExecutionState as Execute<I>>::Message:
         ReusableMessageRecipe<Machine, ExecutionField, I, Program>,
 {
-    complete(control_route::<Machine, ExecutionField, I, Program, _>()
-        .bind(instruction, program, &())(machine))
+    control_route::<Machine, ExecutionField, I, Program, _>().bind_sync(instruction, program, &())(
+        machine,
+    )
 }

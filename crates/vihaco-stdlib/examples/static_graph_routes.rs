@@ -6,8 +6,6 @@
 //! cargo run -p vihaco-stdlib --example static_graph_routes
 
 use std::{any::type_name, convert::Infallible};
-#[path = "support/synchronous.rs"]
-mod synchronous;
 
 use vihaco_abi::{Type, Value};
 use vihaco_module::module::{FunctionInfo, LocalModule, Signature};
@@ -159,10 +157,10 @@ fn waveform_route() -> impl RouteDeclaration<ops::Fire, Machine, Program> {
 }
 
 impl Step<SourceField, ops::Fire, Program> for Machine {
-    // Every waveform hook completes during the first poll.
+    // The unit policy admits every waveform hook immediately.
     #[inline]
     fn step(&mut self, instruction: &ops::Fire, program: &Program) -> Result<()> {
-        synchronous::complete(waveform_route().bind(instruction, program, &())(self))
+        waveform_route().bind_sync(instruction, program, &())(self)
     }
 }
 
@@ -174,7 +172,7 @@ where
 {
     fn step(&mut self, instruction: &I, program: &Program) -> Result<()> {
         let route = vihaco_stdlib::execution_state::control_route::<_, ExecutionField, _, _, _>();
-        synchronous::complete(route.bind(instruction, program, &())(self))
+        route.bind_sync(instruction, program, &())(self)
     }
 }
 

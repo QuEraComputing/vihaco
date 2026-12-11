@@ -14,7 +14,7 @@ help: this trait has no implementations, consider adding one
    |
  3 | trait Lookup { fn lookup(&self, value: u64) -> u32; }
    | ^^^^^^^^^^^^
-note: required for `Call<Syntax>` to implement `vihaco_runtime::Lower<Loader>`
+note: required for `control::Call<Syntax>` to implement `vihaco_runtime::Lower<Loader>`
   --> tests/compile_fail/lowering/missing-capability.rs:10:26
    |
 10 | impl<C: Lookup + ?Sized> Lower<C> for control::Call<Syntax> {

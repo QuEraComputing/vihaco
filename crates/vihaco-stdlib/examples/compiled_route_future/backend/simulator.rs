@@ -5,14 +5,14 @@
 
 use std::{
     cell::{Cell, RefCell},
-    future::poll_fn,
+    pin::Pin,
     rc::Rc,
-    task::{Poll, Waker},
+    task::{Context, Poll, Waker},
 };
 
 use vihaco_runtime::{
     eyre::{Result, eyre},
-    route::{Annotation, RoutePolicy},
+    route::{Admit, Deliver},
 };
 
 use crate::route::{OutputTransfer, Validation};
@@ -34,17 +34,18 @@ impl Timing {
     }
 }
 
-impl RoutePolicy for Timing {
-    async fn admit<A: Annotation>(&self) {
-        if std::any::TypeId::of::<A>() == std::any::TypeId::of::<Validation>() {
-            self.clock.sleep(self.validation_delay).await;
-        }
-    }
+impl vihaco_runtime::route::RoutePolicy for Timing {}
 
-    async fn deliver<A: Annotation>(&self) {
-        if std::any::TypeId::of::<A>() == std::any::TypeId::of::<OutputTransfer>() {
-            self.clock.sleep(self.transfer_delay).await;
-        }
+impl Admit<Validation> for Timing {
+    type Wait<'a> = Timer<'a>;
+    fn admit(&self) -> Timer<'_> {
+        self.clock.sleep(self.validation_delay)
+    }
+}
+impl Deliver<OutputTransfer> for Timing {
+    type Wait<'a> = Timer<'a>;
+    fn deliver(&self) -> Timer<'_> {
+        self.clock.sleep(self.transfer_delay)
     }
 }
 
@@ -64,41 +65,16 @@ impl Clock {
         self.now.get()
     }
 
-    async fn sleep(&self, ticks: u64) {
-        self.sleep_until(self.now().saturating_add(ticks)).await;
+    fn sleep(&self, ticks: u64) -> Timer<'_> {
+        self.sleep_until(self.now().saturating_add(ticks))
     }
 
-    pub(super) async fn sleep_until(&self, deadline: u64) {
-        let mut timer = Timer {
+    pub(super) fn sleep_until(&self, deadline: u64) -> Timer<'_> {
+        Timer {
             clock: self,
+            deadline,
             slot: None,
-        };
-        poll_fn(|cx| {
-            if deadline <= self.now() {
-                return Poll::Ready(());
-            }
-            let mut timers = self.timers.borrow_mut();
-            let entry = TimerEntry {
-                deadline,
-                waker: Some(cx.waker().clone()),
-            };
-            if let Some(slot) = timer.slot {
-                timers[slot] = Some(entry);
-            } else {
-                let slot = timers
-                    .iter()
-                    .position(Option::is_none)
-                    .unwrap_or(timers.len());
-                if slot == timers.len() {
-                    timers.push(Some(entry));
-                } else {
-                    timers[slot] = Some(entry);
-                }
-                timer.slot = Some(slot);
-            }
-            Poll::Pending
-        })
-        .await;
+        }
     }
 
     pub(super) fn advance(&self) -> Result<()> {
@@ -127,9 +103,41 @@ impl Clock {
     }
 }
 
-struct Timer<'a> {
+pub(crate) struct Timer<'a> {
+    deadline: u64,
     clock: &'a Clock,
     slot: Option<usize>,
+}
+
+impl Future for Timer<'_> {
+    type Output = ();
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        let timer = self.get_mut();
+        let deadline = timer.deadline;
+        if deadline <= timer.clock.now() {
+            return Poll::Ready(());
+        }
+        let mut timers = timer.clock.timers.borrow_mut();
+        let entry = TimerEntry {
+            deadline,
+            waker: Some(cx.waker().clone()),
+        };
+        if let Some(slot) = timer.slot {
+            timers[slot] = Some(entry);
+        } else {
+            let slot = timers
+                .iter()
+                .position(Option::is_none)
+                .unwrap_or(timers.len());
+            if slot == timers.len() {
+                timers.push(Some(entry));
+            } else {
+                timers[slot] = Some(entry);
+            }
+            timer.slot = Some(slot);
+        }
+        Poll::Pending
+    }
 }
 
 impl Drop for Timer<'_> {

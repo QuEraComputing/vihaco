@@ -1,5 +1,7 @@
 # Route compiler implementation notes
 
+See the [validation reference](validation.md) for the current proof and the [backend scheduling design](backend-scheduling/README.md) for the proposed stack revisions.
+
 ## PR 1, step 1 — Validate the typed dependency graph
 
 A function returning `impl StaticRouteDeclaration<I, M, C>` now checks its
@@ -404,3 +406,28 @@ following halt consumes a separate turn. Repeated simulated replays match
 in timestamps and event order. The PR 4 release fixture's `--traces` mode
 compared generated and handwritten stock playback, branch, call and fault
 outcomes on the new scheduler. Dedicated-thread Tokio playback also passes.
+## PR 2 revision — Bind synchronous routes directly
+
+The compiler classifies the optimized operations, including waits folded into a producer. Eligible factories expose synchronous binding through their opaque declaration, and all factories support asynchronous binding. The first implementation accepts the immediate unit policy. See the [compiler pass reference](compiled-bodies.md) and the [route guide](../src/pages/guide/routes.md).
+
+On aarch64-apple-darwin with rustc 1.99.0, the paired release fixture emitted identical assembly for synchronous issue (136 bytes), suspending issue (264 bytes) and checked dispatch (2,656 bytes). Fault traces, allocations, polls and the 64-byte suspending future matched their handwritten counterparts.
+
+## PR 3 revision — Bind typed backend hooks
+
+Stage and edge annotations independently require Admit and Deliver implementations. Returning Ready enables direct synchronous binding, including observable tracing hooks. The named body marker carries each policy-dependent implementation across the opaque factory boundary. The simulator exposes its real timer future and removes its runtime annotation type comparisons.
+
+The first release comparison found that awaiting immediate hooks increased the suspending future from 64 to 72 bytes. Keeping the existing empty RoutePolicy implementation for a custom backend and performing unit-policy selection at binding recovered the handwritten layout and assembly. The unit-policy optimization skips only the unit implementation's known no-op hooks.
+
+## PR 4 revision — Compose checked instruction handlers
+
+The composite publishes field-qualified occurrence keys. Downstream providers attach functions with the typed builder and merge disjoint groups. A complete set selects its checked invocation in one exhaustive match. The existing mapping macro remains available. Checked ordinary handlers share PC retirement with compiled routes, and checked control handlers retain the typed originating module. The derive crate has no stdlib dependency. The four unpublished fixture crates exercise a machine, two providers and a consumer, including provider-local multi-binding return types.
+
+Binding now distinguishes the policy borrow retained at lookup from the shorter instruction and context borrows at issue. Carrying a reference to unit added eight bytes to the callable. The API accepts unit by value or a backend policy by reference. This restored the 24-byte callable, 344-byte invocation, 456-byte issue future, and 928-byte stream on Apple Silicon with rustc 1.99. Playback produces the same traces, 13 allocations and 14 polls. The time spent in the stream poll including callees had a builder/macro ratio of 0.995 (24 paired samples, bootstrap 95% interval 0.973–1.017). The builder outlines more code into callees, so instruction counts limited to the stream-poll symbol have different coverage.
+
+The release `dispatch_cost` fixture separately measures pre-fetched checked issue and validates both device totals and the final PC after each batch. Median ns per instruction for repeated / alternating / shuffled instructions were 3.97 / 3.92 / 3.97 for the async macro, 3.89 / 3.78 / 3.85 for the async builder, and 0.76 / 0.76 / 1.22 for direct synchronous builder lookup. These are local measurements. Run `cargo run --release -p route-test-app --bin dispatch_cost` and `sh crates/vihaco-stdlib/examples/async_playback/cost/compare.sh` to repeat them.
+
+The additional occurrence key names cause rustc to qualify some instruction and field types in existing diagnostic snapshots. Their error conditions remain the same.
+
+## PR 5 revision — Test annotation timing across streams
+
+The existing stepwise simulator runs a checked writer at tick 10 and an independent reader at 12. The same compiled graph reaches different observable states depending on whether the backend delays stage admission or edge delivery. Tests check the intermediate register and compute count, the final PC, timer cancellation, and exactly-once destruction of a retained payload. Unit, tracing and zero-delay timed policies exercise immediate completion. A named `simulation::Timer` exposes the existing clock's allocation-free future as a hook associated type. Timer registration still happens on first poll.

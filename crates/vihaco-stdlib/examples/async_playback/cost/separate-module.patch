@@ -89,7 +89,7 @@
 -            quote!(fetched.run_control(machine, |machine, module| #function(machine, leaf, module)))
 +            quote!(fetched.run_control(machine, |machine| #function(machine, leaf, module)))
          } else {
-             quote!(fetched.run_route(machine, #function().bind(leaf, context, &())).await)
+             quote!(fetched.run_route(machine, #function().bind_async(leaf, context, &())).await)
          };
 @@ -194,7 +194,7 @@
          .collect::<Vec<_>>();
