@@ -27,6 +27,43 @@ fn site(api: &TokenStream, site: &Site<'_>) -> TokenStream {
     quote!(#api::CompiledSite {name: #name, annotations: &[#(#api::CompiledTag::of::<#tags>()),*]})
 }
 
+/// Reflect the logical operation and its payload source for topology inspection.
+fn node_descriptor(
+    api: &TokenStream,
+    n: &crate::route_graph::Node<'_>,
+    source: Option<&Type>,
+) -> Result<TokenStream> {
+    let (name, field) = if let Some(c) = n.operation {
+        let Expr::Path(p) = &*c.func else {
+            unreachable!()
+        };
+        let field = p.path.segments.last().and_then(|s| match &s.arguments {
+            PathArguments::AngleBracketed(a) => match a.args.first() {
+                Some(GenericArgument::Type(ty)) => Some(ty),
+                _ => None,
+            },
+            _ => None,
+        });
+        (ident(c)?.to_string(), field)
+    } else {
+        ("join".into(), None)
+    };
+    let source = if matches!(name.as_str(), "handle_effect_at" | "async_handle_effect_at") {
+        source
+    } else {
+        None
+    };
+    let reflect = |ty: Option<&Type>| optional(ty.map(|t| quote!(::core::any::type_name::<#t>)));
+    let field = reflect(field);
+    let source_field = reflect(source);
+    let meta = site(api, &n.site);
+    let key = optional(n.stage.map(|k| quote!(#k)));
+    Ok(
+        quote!(#api::CompiledNode {operation: #name, field: #field, source_field: #source_field, site: #meta, stage_key: #key}),
+    )
+}
+
+/// Emit nodes in authored order, even when scheduling moves an operation.
 pub(super) fn descriptor(root: &Path, graph: &Graph<'_>) -> Result<TokenStream> {
     let api = quote!(#root::runtime::route);
     let mut incoming = vec![None; graph.nodes.len()];
@@ -35,33 +72,7 @@ pub(super) fn descriptor(root: &Path, graph: &Graph<'_>) -> Result<TokenStream> 
     }
     let mut nodes = Vec::new();
     for (n, source) in graph.nodes.iter().zip(incoming) {
-        let (name, field) = if let Some(c) = n.operation {
-            let Expr::Path(p) = &*c.func else {
-                unreachable!()
-            };
-            let field = p.path.segments.last().and_then(|s| match &s.arguments {
-                PathArguments::AngleBracketed(a) => match a.args.first() {
-                    Some(GenericArgument::Type(ty)) => Some(ty),
-                    _ => None,
-                },
-                _ => None,
-            });
-            (ident(c)?.to_string(), field)
-        } else {
-            ("join".into(), None)
-        };
-        let source = if matches!(name.as_str(), "handle_effect_at" | "async_handle_effect_at") {
-            source
-        } else {
-            None
-        };
-        let reflect =
-            |ty: Option<&Type>| optional(ty.map(|t| quote!(::core::any::type_name::<#t>)));
-        let field = reflect(field);
-        let source_field = reflect(source);
-        let meta = site(&api, &n.site);
-        let key = optional(n.stage.map(|k| quote!(#k)));
-        nodes.push(quote!(#api::CompiledNode {operation: #name, field: #field, source_field: #source_field, site: #meta, stage_key: #key}));
+        nodes.push(node_descriptor(&api, n, source)?);
     }
     let edges = graph.edges.iter().map(|e| {
         let (from,to) = (e.from,e.to);
@@ -118,7 +129,7 @@ pub(super) fn marker(
     let declaration = quote! {
         struct __VihacoBody #implementation (::core::marker::PhantomData<fn() -> (#(#markers,)*)>) #bounds;
         #sync_impl
-        impl #implementation #api::RouteBody<#instruction,#machine,#context> for __VihacoBody #params #bounds {
+        impl #implementation #api::AsyncRouteBody<#instruction,#machine,#context> for __VihacoBody #params #bounds {
             const TOPOLOGY: &'static #api::CompiledTopology = #topology;
             #[inline]
             fn bind_async<'__vihaco_bind>(instruction: &'__vihaco_bind #instruction, context: &'__vihaco_bind #context, _policy: &'__vihaco_bind ())

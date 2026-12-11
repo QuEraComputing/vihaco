@@ -26,7 +26,9 @@ struct Submit {
     log: Log,
     fail: bool,
 }
+
 struct Pending(Log);
+
 struct Sample(Log);
 
 impl Drop for Pending {
@@ -166,6 +168,7 @@ fn failed_producer_skips_the_fused_wait() {
 }
 
 struct Pair(Log);
+
 impl Execute<Pair> for Cpu {
     type Message = NoMessage;
     type Effect = (Pending, Pending);
@@ -216,13 +219,16 @@ fn repeated_waiting_fragments_move_distinct_handles_across_suspension() {
 }
 
 struct Broadcast(Log);
+
 struct Ticket(Log);
+
 impl Clone for Ticket {
     fn clone(&self) -> Self {
         self.0.borrow_mut().push("clone");
         Self(self.0.clone())
     }
 }
+
 impl Execute<Broadcast> for Cpu {
     type Message = NoMessage;
     type Effect = Ticket;
@@ -231,6 +237,7 @@ impl Execute<Broadcast> for Cpu {
         Ok(Ticket(i.0.clone()))
     }
 }
+
 impl HandleEffect<CpuField, RelayField, Ticket, bool> for Machine {
     type Effect = u16;
     fn handle_effect(&mut self, value: Ticket, _: &bool) -> Result<u16> {
@@ -238,6 +245,7 @@ impl HandleEffect<CpuField, RelayField, Ticket, bool> for Machine {
         Ok(11)
     }
 }
+
 impl HandleEffect<CpuField, SinkField, Ticket, bool> for Machine {
     type Effect = u8;
     fn handle_effect(&mut self, value: Ticket, reject: &bool) -> Result<u8> {
@@ -248,6 +256,7 @@ impl HandleEffect<CpuField, SinkField, Ticket, bool> for Machine {
         Ok(7)
     }
 }
+
 impl Apply<(u16, u8)> for Sink {
     type Effect = ();
     type Error = std::convert::Infallible;

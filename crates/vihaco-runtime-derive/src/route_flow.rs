@@ -56,59 +56,12 @@ pub(super) fn lower<'a>(graph: &Graph<'a>) -> Result<Program<'a>> {
     let mut steps = Vec::with_capacity(graph.nodes.len());
     for id in graph.execution_order()? {
         let operands = std::mem::take(&mut inputs[id]);
-        let (operation, span) = if let Some(call) = graph.nodes[id].operation {
-            let Expr::Path(path) = &*call.func else {
-                unreachable!("parsed route constructor")
-            };
-            let segment = path.path.segments.last().unwrap();
-            let mut types = Vec::new();
-            if let PathArguments::AngleBracketed(args) = &segment.arguments {
-                for arg in &args.args {
-                    let GenericArgument::Type(ty) = arg else {
-                        return Err(Error::new_spanned(
-                            arg,
-                            "expected a route operation type argument",
-                        ));
-                    };
-                    types.push(ty);
-                }
-            }
-            let name = route_syntax::ident(call)?.to_string();
-            let source = operands
-                .first()
-                .and_then(|v| graph.nodes[v.producer].origin);
-            let op = match (name.as_str(), types.as_slice()) {
-                ("prepare_message_at" | "async_prepare_message_at", &[field, msg]) => {
-                    Operation::Recipe(field, msg, name.starts_with("async"))
-                }
-                ("build_message_at", &[field, msg]) => Operation::Build(field, msg),
-                ("async_build_message_at", &[field]) => Operation::AsyncBuild(field),
-                ("execute_instruction_at" | "execute_async_instruction_at", &[field]) => {
-                    Operation::Execute(field, name == "execute_async_instruction_at")
-                }
-                ("apply_effect_at" | "async_apply_effect_at", &[field]) => {
-                    Operation::Apply(field, name.starts_with("async"))
-                }
-                ("handle_effect_at" | "async_handle_effect_at", &[dest]) => Operation::Handle(
-                    source.ok_or_else(|| {
-                        Error::new_spanned(call, "effect handler needs a single source field")
-                    })?,
-                    dest,
-                    name.starts_with("async"),
-                ),
-                ("attribute_to", &[_]) => Operation::Move,
-                ("duplicate", &[]) => Operation::Duplicate,
-                ("await_work", &[]) => Operation::Wait,
-                _ => {
-                    return Err(Error::new_spanned(
-                        segment,
-                        "unsupported compiled route operation type arguments",
-                    ));
-                }
-            };
-            (op, segment.span())
-        } else {
-            (Operation::Join, Span::mixed_site())
+        let source = operands
+            .first()
+            .and_then(|v| graph.nodes[v.producer].origin);
+        let (operation, span) = match graph.nodes[id].operation {
+            Some(call) => lower_operation(call, source)?,
+            None => (Operation::Join, Span::mixed_site()),
         };
         steps.push(Step {
             id,
@@ -119,6 +72,61 @@ pub(super) fn lower<'a>(graph: &Graph<'a>) -> Result<Program<'a>> {
         });
     }
     Ok(Program { steps })
+}
+
+/// Decode one authored constructor. A handler also needs the origin of its
+/// incoming payload to select the correct machine implementation.
+fn lower_operation<'a>(
+    call: &'a syn::ExprCall,
+    source: Option<&'a Type>,
+) -> Result<(Operation<'a>, Span)> {
+    let Expr::Path(path) = &*call.func else {
+        unreachable!("parsed route constructor")
+    };
+    let segment = path.path.segments.last().unwrap();
+    let mut types = Vec::new();
+    if let PathArguments::AngleBracketed(args) = &segment.arguments {
+        for arg in &args.args {
+            let GenericArgument::Type(ty) = arg else {
+                return Err(Error::new_spanned(
+                    arg,
+                    "expected a route operation type argument",
+                ));
+            };
+            types.push(ty);
+        }
+    }
+    let name = route_syntax::ident(call)?.to_string();
+    let op = match (name.as_str(), types.as_slice()) {
+        ("prepare_message_at" | "async_prepare_message_at", &[field, msg]) => {
+            Operation::Recipe(field, msg, name.starts_with("async"))
+        }
+        ("build_message_at", &[field, msg]) => Operation::Build(field, msg),
+        ("async_build_message_at", &[field]) => Operation::AsyncBuild(field),
+        ("execute_instruction_at" | "execute_async_instruction_at", &[field]) => {
+            Operation::Execute(field, name == "execute_async_instruction_at")
+        }
+        ("apply_effect_at" | "async_apply_effect_at", &[field]) => {
+            Operation::Apply(field, name.starts_with("async"))
+        }
+        ("handle_effect_at" | "async_handle_effect_at", &[dest]) => Operation::Handle(
+            source.ok_or_else(|| {
+                Error::new_spanned(call, "effect handler needs a single source field")
+            })?,
+            dest,
+            name.starts_with("async"),
+        ),
+        ("attribute_to", &[_]) => Operation::Move,
+        ("duplicate", &[]) => Operation::Duplicate,
+        ("await_work", &[]) => Operation::Wait,
+        _ => {
+            return Err(Error::new_spanned(
+                segment,
+                "unsupported compiled route operation type arguments",
+            ));
+        }
+    };
+    Ok((op, segment.span()))
 }
 
 fn variable(id: usize) -> syn::Ident {

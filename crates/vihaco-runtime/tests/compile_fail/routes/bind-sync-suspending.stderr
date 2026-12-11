@@ -1,4 +1,4 @@
-error[E0277]: the trait bound `<impl vihaco_runtime::route::CompiledRouteDeclaration<Issue, Machine, str> as vihaco_runtime::route::CompiledRouteDeclaration<Issue, Machine, str>>::Body: vihaco_runtime::route::SyncRouteBody<Issue, Machine, str>` is not satisfied
+error[E0277]: the trait bound `<impl vihaco_runtime::route::AsyncCompiledRouteDeclaration<Issue, Machine, str> as vihaco_runtime::route::AsyncCompiledRouteDeclaration<Issue, Machine, str>>::Body: vihaco_runtime::route::SyncRouteBody<Issue, Machine, str>` is not satisfied
   --> tests/compile_fail/routes/bind-sync-suspending.rs:17:33
    |
 17 |     let _ = waiting().bind_sync(&Issue, "", &());
@@ -6,7 +6,7 @@ error[E0277]: the trait bound `<impl vihaco_runtime::route::CompiledRouteDeclara
    |                       |
    |                       required by a bound introduced by this call
    |
-   = help: the trait `vihaco_runtime::route::SyncRouteBody<Issue, Machine, str>` is not implemented for `<impl vihaco_runtime::route::CompiledRouteDeclaration<Issue, Machine, str> as vihaco_runtime::route::CompiledRouteDeclaration<Issue, Machine, str>>::Body`
+   = help: the trait `vihaco_runtime::route::SyncRouteBody<Issue, Machine, str>` is not implemented for `<impl vihaco_runtime::route::AsyncCompiledRouteDeclaration<Issue, Machine, str> as vihaco_runtime::route::AsyncCompiledRouteDeclaration<Issue, Machine, str>>::Body`
 note: required by a bound in `bind_sync`
   --> src/route/compiled.rs
    |
@@ -14,4 +14,4 @@ note: required by a bound in `bind_sync`
    |        --------- required by a bound in this associated function
 ...
    |         Self::Body: SyncRouteBody<I, M, C>,
-   |                     ^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `CompiledRouteDeclaration::bind_sync`
+   |                     ^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `AsyncCompiledRouteDeclaration::bind_sync`

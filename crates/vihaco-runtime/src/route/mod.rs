@@ -78,8 +78,8 @@ pub use builder::{
     step_graph,
 };
 pub use compiled::{
-    Compiled, CompiledEdge, CompiledNode, CompiledRouteDeclaration, CompiledSite, CompiledTag,
-    CompiledTopology, RouteBody, SyncCompiledRouteDeclaration, SyncRouteBody,
+    AsyncCompiledRouteDeclaration, AsyncRouteBody, Compiled, CompiledEdge, CompiledNode,
+    CompiledSite, CompiledTag, CompiledTopology, SyncCompiledRouteDeclaration, SyncRouteBody,
 };
 pub use control::ControlEdge;
 pub use inline::InlinePath;

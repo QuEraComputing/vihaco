@@ -71,7 +71,7 @@ pub struct CompiledTopology {
 /// Implemented by the generated body marker. Binding captures the invocation
 /// inputs; the returned callable borrows the machine only when invoked.
 #[doc(hidden)]
-pub trait RouteBody<I, M, C: ?Sized> {
+pub trait AsyncRouteBody<I, M, C: ?Sized> {
     const TOPOLOGY: &'static CompiledTopology;
     fn bind_async<'a>(
         instruction: &'a I,
@@ -82,7 +82,7 @@ pub trait RouteBody<I, M, C: ?Sized> {
 
 /// A generated body whose operations can finish during the call.
 #[doc(hidden)]
-pub trait SyncRouteBody<I, M, C: ?Sized>: RouteBody<I, M, C> {
+pub trait SyncRouteBody<I, M, C: ?Sized>: AsyncRouteBody<I, M, C> {
     fn bind_sync<'a>(
         instruction: &'a I,
         context: &'a C,
@@ -90,9 +90,9 @@ pub trait SyncRouteBody<I, M, C: ?Sized>: RouteBody<I, M, C> {
     ) -> impl FnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C>;
 }
 
-pub trait CompiledRouteDeclaration<I, M, C: ?Sized>: StaticRouteDeclaration<I, M, C> {
+pub trait AsyncCompiledRouteDeclaration<I, M, C: ?Sized>: StaticRouteDeclaration<I, M, C> {
     #[doc(hidden)]
-    type Body: RouteBody<I, M, C>;
+    type Body: AsyncRouteBody<I, M, C>;
 
     fn compiled_topology(&self) -> &'static CompiledTopology {
         Self::Body::TOPOLOGY
@@ -133,12 +133,12 @@ pub struct Compiled<D, B>(D, PhantomData<fn() -> B>);
 /// The associated body constraint carries the proof across crate boundaries
 /// even when the author's function returns an opaque declaration.
 pub trait SyncCompiledRouteDeclaration<I, M, C: ?Sized>:
-    CompiledRouteDeclaration<I, M, C, Body: SyncRouteBody<I, M, C>>
+    AsyncCompiledRouteDeclaration<I, M, C, Body: SyncRouteBody<I, M, C>>
 {
 }
 
 impl<I, M, C: ?Sized, D> SyncCompiledRouteDeclaration<I, M, C> for D where
-    D: CompiledRouteDeclaration<I, M, C, Body: SyncRouteBody<I, M, C>>
+    D: AsyncCompiledRouteDeclaration<I, M, C, Body: SyncRouteBody<I, M, C>>
 {
 }
 
@@ -160,7 +160,8 @@ impl<I, M, C: ?Sized, D: RouteDeclaration<I, M, C>, B> RouteDeclaration<I, M, C>
     }
 }
 
-impl<I, M, C: ?Sized, D, B: RouteBody<I, M, C>> CompiledRouteDeclaration<I, M, C> for Compiled<D, B>
+impl<I, M, C: ?Sized, D, B: AsyncRouteBody<I, M, C>> AsyncCompiledRouteDeclaration<I, M, C>
+    for Compiled<D, B>
 where
     Self: StaticRouteDeclaration<I, M, C>,
 {
