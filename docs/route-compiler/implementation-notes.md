@@ -95,3 +95,128 @@ the prerequisites at a particular payload exit, and the current DFS stack.
 The completed PR passed 398 workspace tests, 51 doctests (two ignored),
 Clippy, formatting, and SPDX checks. The runtime and derive crate docs
 built with broken intra-doc links denied.
+
+## PR 2, step 1 — Parse the native builder
+
+The compile option selects a parser for a complete instruction builder,
+including paths, fork constructors, stage modifiers and annotated edges.
+The parser borrows the authored syntax and retains the spans of constructor
+calls, fragment references, methods and metadata. The returned builder still
+goes through PR 1's Rust type checks. A trybuild fixture pins the diagnostic
+to an unsupported conditional in a path position.
+
+This first commit implements parsing. Graph resolution, executable lowering,
+the bound callable, and the paired release measurements follow in this PR.
+
+## PR 2, step 2 — Resolve the logical graph
+
+The compiler parses each module fragment definition once per compiled route.
+It gives each use new occurrence indices and a private key table, then
+resolves pending success edges after visiting the whole route. The graph
+records incoming tuple fields at forks, ordered edges into joins, field
+origins, and stage and edge annotations. A synthetic join clears the field
+origin because its tuple can contain results from multiple fields.
+
+The same traversal produces a typed builder witness for PR 1's checks. A
+compiler test compares two fragment uses containing a handle producer and
+wait against two explicitly written arms, including all nine nodes, tuple
+projections, bus annotations, field origins and success dependencies. This
+test covers the logical shape. Polling and cancellation belong to the
+executable lowering and remain to be verified.
+
+## PR 2, step 3 — Lower control flow
+
+The compiler assigns a local to each occurrence and orders calls by payload
+and success dependencies. Among eligible calls it prefers the earliest
+authored occurrence. Each arm moves its own field of the split tuple. Join
+operands keep declaration order even when a prerequisite reverses the
+execution order of the arms.
+
+The generated async body uses fallible hook calls and explicit awaits. Rust
+checks it alongside the builder. A compiler test verifies the reversed call
+order and both join operands. A compile-fail test points at a handler that
+requests a single source field after a join. Runtime fault and cancellation
+checks will exercise the bound callable in step 5.
+
+## PR 2, step 4 — Move owned payloads and combine immediate waits
+
+The optimization pass counts payload consumers and records dependency and
+annotation boundaries before changing the executable program. An immediately
+consumed handle moves directly into its wait. A tuple projection, another
+operation in between, a tagged handoff or operation, or a success dependency
+keeps the separate bindings. Nested immediate waits retain their logical IDs.
+Only the explicit duplicate operation emits a payload clone.
+
+Compiler tests cover the eligible case and four observable boundaries. The
+logical graph retains four nodes in all five cases. Route tests still pass.
+
+## PR 2, step 5 — Emit the descriptor and bound callable
+
+`#[route(compile)]` now returns a declaration with `compiled_topology()`
+and `bind(instruction, context, policy)`. The descriptor holds logical
+nodes, payload edges with fork tuple indices, success edges and typed site
+metadata. Binding returns an async closure that borrows the machine when
+called. It can outlive a temporary declaration. The unit policy occupies the
+policy argument until PR 3 introduces typed hooks.
+
+Four integration tests drive the public callable directly. They verify
+first-poll completion, prerequisite failure before publication, exactly one
+explicit payload clone, producer failure before a wait, resume after a
+pending poll, cancellation and destruction order, and two fragment uses
+with independently owned non-Clone handles. The descriptor retains the
+separate handle producer and wait after fusion. Workspace Clippy passed.
+
+## PR 2, step 6 — Paired release comparison
+
+Run `sh crates/vihaco-stdlib/examples/route_cost/compare.sh` on Apple
+Silicon with Xcode command-line tools and Rust 1.99.0 installed. The script
+uses the checked-in lockfile, identical release flags and default features,
+and the same machine, scheduler, checked dispatch and device methods. One
+compile-time environment switch selects the handwritten body. It retains
+both traces, LLVM IR, disassemblies and the expanded Rust in the printed
+temporary directory. The assembly comparison covers each whole function.
+
+| rustc b940084d7, aarch64-apple-darwin | Compiled | Handwritten |
+| --- | ---: | ---: |
+| Invocation future | 64 bytes | 64 bytes |
+| Issue function | 264 bytes | 264 bytes |
+| Checked dispatch function | 2,656 bytes | 2,656 bytes |
+| Success run, polls / allocations | 3 / 2 | 3 / 2 |
+| Fault run, polls / allocations | 2 / 4 | 2 / 4 |
+
+Both checked runs delivered the first value immediately. The successful
+second instruction suspended once and delivered value 1, then the program
+returned at PC 2. In the fault run the inbox retained only value 0 and the
+PC stayed at 1. Counts include the checked runner and inbox. Both measured
+functions had identical emitted assembly. The expanded callable contains a
+direct nested execute/wait, borrows the instruction and context for prepare,
+and moves the result into the inbox. It captures no policy in this fixture.
+
+The release macro profile times 11 complete expansions per shape and reports
+the median. Token counts include token groups. Each fork segment contains
+two uses of a two-operation fragment, two success edges, a join and a
+consumer. Times below are one local run in microseconds.
+
+| Shape | Repeats | Nodes | Payload / control edges | Tokens | Median µs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Chain | 1 | 4 | 3 / 0 | 1,325 | 1,610 |
+| Chain | 4 | 7 | 6 / 0 | 2,198 | 1,968 |
+| Chain | 16 | 19 | 18 / 0 | 5,690 | 3,845 |
+| Chain | 32 | 35 | 34 / 0 | 10,346 | 5,999 |
+| Chain | 64 | 67 | 66 / 0 | 19,658 | 11,239 |
+| Fork | 1 | 10 | 10 / 2 | 3,184 | 1,882 |
+| Fork | 4 | 31 | 34 / 8 | 9,646 | 5,536 |
+| Fork | 16 | 115 | 130 / 32 | 35,494 | 20,019 |
+| Fork | 32 | 227 | 258 / 64 | 69,958 | 39,608 |
+| Fork | 64 | 451 | 514 / 128 | 138,886 | 79,145 |
+
+Output grew by a constant number of tokens per segment. At the two largest
+fork sizes, doubling repeats doubled elapsed time. These measurements cover
+macro expansion; rustc's subsequent type checking and optimization take
+place outside the timed section.
+
+## PR 2 revision — Bind synchronous routes directly
+
+The compiler classifies the optimized operations, including waits folded into a producer. Eligible factories expose synchronous binding through their opaque declaration, and all factories support asynchronous binding. The first implementation accepts the immediate unit policy. See the [compiler pass reference](compiled-bodies.md) and the [route guide](../src/pages/guide/routes.md).
+
+On aarch64-apple-darwin with rustc 1.99.0, the paired release fixture emitted identical assembly for synchronous issue (136 bytes), suspending issue (264 bytes) and checked dispatch (2,656 bytes). Fault traces, allocations, polls and the 64-byte suspending future matched their handwritten counterparts.

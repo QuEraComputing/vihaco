@@ -21,16 +21,32 @@ use syn::{
 };
 
 use crate::common::{resolve_root, strip_vihaco_attrs};
+use crate::route_syntax;
+
+fn compile_option(attribute: TokenStream) -> Result<bool> {
+    if attribute.is_empty() {
+        return Ok(false);
+    }
+    if syn::parse2::<Ident>(attribute.clone()).is_ok_and(|option| option == "compile") {
+        return Ok(true);
+    }
+    Err(syn::Error::new_spanned(
+        attribute,
+        "expected #[route] or #[route(compile)]",
+    ))
+}
 
 pub(crate) fn expand(attribute: TokenStream, item: TokenStream) -> Result<TokenStream> {
-    if !attribute.is_empty() {
-        return Err(syn::Error::new_spanned(attribute, "expected #[route]"));
-    }
+    let compile = compile_option(attribute)?;
 
     match syn::parse2(item)? {
-        Item::Mod(module) => expand_module(module),
+        Item::Mod(module) if !compile => expand_module(module),
+        Item::Mod(module) => Err(syn::Error::new_spanned(
+            module.ident,
+            "apply #[route(compile)] to the route function",
+        )),
         Item::Fn(mut route) => {
-            expand_function(&mut route, &BTreeMap::new())?;
+            expand_function(&mut route, &BTreeMap::new(), compile)?;
             Ok(quote!(#route))
         }
         item => Err(syn::Error::new_spanned(
@@ -72,8 +88,14 @@ fn expand_module(mut module: ItemMod) -> Result<TokenStream> {
         if let Item::Fn(f) = item
             && let Some(index) = f.attrs.iter().position(|a| a.path().is_ident("route"))
         {
-            f.attrs.remove(index).meta.require_path_only()?;
-            expand_function(f, &fragments)?;
+            let compile = match f.attrs.remove(index).meta {
+                syn::Meta::List(options) => compile_option(options.tokens)?,
+                meta => {
+                    meta.require_path_only()?;
+                    false
+                }
+            };
+            expand_function(f, &fragments, compile)?;
         }
     }
     *items = retained;
@@ -113,11 +135,46 @@ fn validate_fragment(f: &ItemFn) -> Result<()> {
     Ok(())
 }
 
-fn expand_function(route: &mut ItemFn, fragments: &BTreeMap<String, Box<Block>>) -> Result<()> {
+fn expand_function(
+    route: &mut ItemFn,
+    fragments: &BTreeMap<String, Box<Block>>,
+    compile: bool,
+) -> Result<()> {
     let root = resolve_root(&route.attrs)?;
     strip_vihaco_attrs(&mut route.attrs);
-    require_static_declaration(&mut route.sig.output, &root)?;
+    if compile {
+        let parsed = route_syntax::declaration(&route.block, fragments)?;
+        let resolved = crate::route_graph::resolve(&parsed, fragments, &root)?;
+        let flow = crate::route_flow::lower(&resolved.graph)?.optimize(&resolved.graph);
+        let synchronous = flow.is_synchronous();
+        let declaration = if synchronous {
+            "SyncCompiledRouteDeclaration"
+        } else {
+            "AsyncCompiledRouteDeclaration"
+        };
+        require_static_declaration(&mut route.sig.output, &root, declaration)?;
+        let body = flow.body(&root);
+        let types = signature(&route.sig.output)?;
+        let topology = crate::route_emit::descriptor(&root, &resolved.graph)?;
+        let (marker, value) = crate::route_emit::marker(
+            &root,
+            &route.sig.generics,
+            types,
+            topology,
+            body,
+            synchronous,
+        );
+        let witness = resolved.witness;
+        let aliases = resolved.aliases;
+        *route.block = parse_quote!({
+            #(#aliases)*
+            #marker
+            #root::runtime::route::Compiled::new(#witness, #value)
+        });
+        return Ok(());
+    }
 
+    require_static_declaration(&mut route.sig.output, &root, "StaticRouteDeclaration")?;
     let mut uses = FragmentUses {
         fragments,
         keys: Vec::new(),
@@ -135,6 +192,38 @@ fn expand_function(route: &mut ItemFn, fragments: &BTreeMap<String, Box<Block>>)
     }
     route.block.stmts.splice(..0, bindings);
     Ok(())
+}
+
+// Read the instruction, machine and context directly from the bound just
+// strengthened by require_static_declaration. Associated path bounds may
+// follow these three arguments and stay on the returned declaration.
+fn signature(output: &ReturnType) -> Result<(&Type, &Type, &Type)> {
+    if let ReturnType::Type(_, ty) = output
+        && let Type::ImplTrait(opaque) = &**ty
+    {
+        for bound in &opaque.bounds {
+            if let TypeParamBound::Trait(tr) = bound
+                && let Some(segment) = tr.path.segments.last()
+                && (segment.ident == "AsyncCompiledRouteDeclaration"
+                    || segment.ident == "SyncCompiledRouteDeclaration")
+                && let syn::PathArguments::AngleBracketed(params) = &segment.arguments
+            {
+                let mut params = params.args.iter();
+                if let (
+                    Some(GenericArgument::Type(i)),
+                    Some(GenericArgument::Type(m)),
+                    Some(GenericArgument::Type(c)),
+                ) = (params.next(), params.next(), params.next())
+                {
+                    return Ok((i, m, c));
+                }
+            }
+        }
+    }
+    Err(syn::Error::new_spanned(
+        output,
+        "expected instruction, machine and context types",
+    ))
 }
 
 struct FragmentUses<'a> {
@@ -204,7 +293,7 @@ impl VisitMut for FragmentUses<'_> {
     }
 }
 
-fn require_static_declaration(output: &mut ReturnType, root: &Path) -> Result<()> {
+fn require_static_declaration(output: &mut ReturnType, root: &Path, contract: &str) -> Result<()> {
     // Keep the author's machine, instruction, context and extra bounds. By
     // strengthening the opaque return type, even an unused function must
     // prove its returned builder valid during ordinary type checking.
@@ -220,7 +309,8 @@ fn require_static_declaration(output: &mut ReturnType, root: &Path) -> Result<()
             };
             if name.ident == "RouteDeclaration" || name.ident == "StaticRouteDeclaration" {
                 let arguments = &name.arguments;
-                bound.path = parse_quote!(#root::runtime::route::StaticRouteDeclaration #arguments);
+                let name = format_ident!("{contract}");
+                bound.path = parse_quote!(#root::runtime::route::#name #arguments);
                 return Ok(());
             }
         }
@@ -318,5 +408,85 @@ impl VisitMut for Labels {
             let binding = self.binding(label, call.method == "stage");
             path.path = parse_quote!(#binding);
         }
+    }
+}
+
+#[cfg(test)]
+mod expansion_profile {
+    use super::*;
+    use proc_macro2::TokenTree;
+    use std::{hint::black_box, time::Instant};
+
+    fn tokens(stream: TokenStream) -> usize {
+        stream
+            .into_iter()
+            .map(|token| match token {
+                TokenTree::Group(g) => 1 + tokens(g.stream()),
+                _ => 1,
+            })
+            .sum()
+    }
+
+    // Time one entire macro expansion, including syn parsing and both emitters.
+    // Count output outside the timed section. Multiple medians can be compared
+    // without including Cargo startup or rustc's downstream trait checking.
+    #[test]
+    #[ignore = "release compiler-expansion measurement"]
+    fn profile_route_expansion() -> Result<()> {
+        for fork in [false, true] {
+            for repeats in [1, 4, 16, 32, 64] {
+                let segment = if fork {
+                    quote!(.then(fork_join(duplicate().then(fragment()).then(fragment()))).then(apply_effect_at::<Combine>()))
+                } else {
+                    quote!(.then(apply_effect_at::<Pass>()))
+                };
+                let segments = std::iter::repeat_n(&segment, repeats);
+                let route: ItemFn = parse_quote!(
+                    #[vihaco(crate = ::vihaco_runtime)]
+                    fn test() -> impl RouteDeclaration<I,M,()> {
+                        step_graph::<I>().begin(prepare_message_at::<F,Msg>())
+                            .then(execute_instruction_at::<F>()) #(#segments)*
+                            .then(apply_effect_at::<Sink>())
+                    }
+                );
+                let input = quote!(mod profile {
+                    #[fragment] fn fragment() { apply_effect_at::<A>().stage::<Start>().then(apply_effect_at::<B>().after::<Start>()) }
+                    #[route(compile)] #route
+                });
+                let mut samples = Vec::new();
+                let mut count = 0;
+                for _ in 0..11 {
+                    let start = Instant::now();
+                    let output = expand(TokenStream::new(), black_box(input.clone()))?;
+                    samples.push(start.elapsed().as_micros());
+                    count = tokens(output);
+                }
+                samples.sort_unstable();
+                let fragments = route_syntax::Fragments::from([(
+                    "fragment".into(),
+                    Box::new(parse_quote!({
+                        apply_effect_at::<A>()
+                            .stage::<Start>()
+                            .then(apply_effect_at::<B>().after::<Start>())
+                    })),
+                )]);
+                let parsed = route_syntax::declaration(&route.block, &fragments)?;
+                let g = crate::route_graph::resolve(
+                    &parsed,
+                    &fragments,
+                    &parse_quote!(::vihaco_runtime),
+                )?
+                .graph;
+                println!(
+                    "{} repeats={repeats} nodes={} payload={} controls={} tokens={count} median_us={}",
+                    if fork { "fork" } else { "chain" },
+                    g.nodes.len(),
+                    g.edges.len(),
+                    g.controls.len(),
+                    samples[5]
+                );
+            }
+        }
+        Ok(())
     }
 }
