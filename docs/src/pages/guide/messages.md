@@ -199,7 +199,7 @@ fn main() -> eyre::Result<()> {
     let mut machine = Machine { execution: ExecutionState::new(), calculator: Calculator };
     // Operand access requires a running invocation, as in the first-machine example.
     use vihaco::module::{FunctionInfo, LocalModule, Signature};
-    let program: LocalModule<(), vihaco::Value, vihaco::Type> = LocalModule {
+    let program: LocalModule<()> = LocalModule {
         code: vec![()], main_function: Some(0),
         functions: vec![FunctionInfo {
             name: 0, signature: Signature { params: vec![], ret: vec![] },

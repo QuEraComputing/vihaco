@@ -4,7 +4,7 @@
 //! Run with:
 //! `cargo run -p vihaco-stdlib --example debugger`
 
-use vihaco_abi::{Type, Value};
+use vihaco_abi::Type;
 use vihaco_module::module::{FunctionInfo, LocalModule, Signature};
 use vihaco_runtime::{
     Apply, BuildMessage, Execute, HasInstructionSet, ReusableMessageRecipe, Step, composite, field,
@@ -25,7 +25,7 @@ pub struct Machine {
 }
 
 type Instruction = <Machine as HasInstructionSet>::Runtime;
-type Program = LocalModule<Instruction, Value, Type>;
+type Program = LocalModule<Instruction>;
 type DebuggerField = field!(Machine::debugger);
 
 // This machine delegates message construction to the standard recipes.

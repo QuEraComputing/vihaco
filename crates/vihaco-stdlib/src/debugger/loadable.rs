@@ -6,7 +6,7 @@ use crate::{ExecutionState, Image, Loadable};
 use vihaco_module::module::LocalModule;
 use vihaco_runtime::{Composite, Dispatch, Field, HasProgram};
 
-impl<Inst, V, Ty, Info, M> Loadable<Image<Inst, V, Ty, Info>, M>
+impl<Inst, Info, M> Loadable<Image<Inst, Info>, M>
 where
     M: Composite + HasProgram<Program = ExecutionState<DebuggerState>>,
 {
@@ -34,10 +34,10 @@ where
     pub fn resume_with_breaks<F>(&mut self, action: DebugAction) -> eyre::Result<()>
     where
         M: Field<F, Child = Debugger<u32, Inst>>
-            + Dispatch<LocalModule<Inst, V, Ty, Info>, Instruction = Inst>,
+            + Dispatch<LocalModule<Inst, Info>, Instruction = Inst>,
         Inst: Clone,
     {
         let (image, machine) = self.parts_mut();
-        super::resume_with_breaks::<F, _, _, _, _, _>(&image.module, machine, action)
+        super::resume_with_breaks::<F, _, _, _>(&image.module, machine, action)
     }
 }

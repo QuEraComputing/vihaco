@@ -24,8 +24,8 @@ impl vihaco_runtime::Message for BranchMessage {}
 
 impl vihaco_runtime::Message for CallMessage {}
 
-impl<P, F, Code, V, Ty, Info, S>
-    ReusableMessageRecipe<P, F, program::Branch, LocalModule<Code, V, Ty, Info>> for BranchMessage
+impl<P, F, Code, Info, S> ReusableMessageRecipe<P, F, program::Branch, LocalModule<Code, Info>>
+    for BranchMessage
 where
     P: HasProgram<Program = ExecutionState<S>>,
 {
@@ -33,7 +33,7 @@ where
     fn prepare(
         parent: &mut P,
         instruction: &program::Branch,
-        module: &LocalModule<Code, V, Ty, Info>,
+        module: &LocalModule<Code, Info>,
     ) -> eyre::Result<Self> {
         parent.program().ensure_running()?;
         let target = instruction.0;
@@ -45,8 +45,8 @@ where
     }
 }
 
-impl<P, F, Code, V, Ty, Info, S>
-    ReusableMessageRecipe<P, F, program::ConditionalBranch, LocalModule<Code, V, Ty, Info>>
+impl<P, F, Code, Info, S>
+    ReusableMessageRecipe<P, F, program::ConditionalBranch, LocalModule<Code, Info>>
     for BranchMessage
 where
     P: HasProgram<Program = ExecutionState<S>>,
@@ -55,7 +55,7 @@ where
     fn prepare(
         parent: &mut P,
         instruction: &program::ConditionalBranch,
-        module: &LocalModule<Code, V, Ty, Info>,
+        module: &LocalModule<Code, Info>,
     ) -> eyre::Result<Self> {
         parent.program().ensure_running()?;
         let condition = <ExecutionState<S> as PopStack<Word>>::pop(parent.program_mut())?;
@@ -72,8 +72,8 @@ where
     }
 }
 
-impl<P, F, Code, V, Ty, Info, S>
-    ReusableMessageRecipe<P, F, program::Call, LocalModule<Code, V, Ty, Info>> for CallMessage
+impl<P, F, Code, Info, S> ReusableMessageRecipe<P, F, program::Call, LocalModule<Code, Info>>
+    for CallMessage
 where
     P: HasProgram<Program = ExecutionState<S>>,
 {
@@ -81,7 +81,7 @@ where
     fn prepare(
         parent: &mut P,
         instruction: &program::Call,
-        module: &LocalModule<Code, V, Ty, Info>,
+        module: &LocalModule<Code, Info>,
     ) -> eyre::Result<Self> {
         parent.program().ensure_running()?;
         let function = module
@@ -103,9 +103,8 @@ where
     }
 }
 
-impl<P, F, Code, V, Ty, Info, S>
-    ReusableMessageRecipe<P, F, program::IndirectCall, LocalModule<Code, V, Ty, Info>>
-    for CallMessage
+impl<P, F, Code, Info, S>
+    ReusableMessageRecipe<P, F, program::IndirectCall, LocalModule<Code, Info>> for CallMessage
 where
     P: HasProgram<Program = ExecutionState<S>>,
 {
@@ -113,7 +112,7 @@ where
     fn prepare(
         parent: &mut P,
         _: &program::IndirectCall,
-        module: &LocalModule<Code, V, Ty, Info>,
+        module: &LocalModule<Code, Info>,
     ) -> eyre::Result<Self> {
         parent.program().ensure_running()?;
         let function = decode_function_ref(parent.program().peek_operand()?) as usize;

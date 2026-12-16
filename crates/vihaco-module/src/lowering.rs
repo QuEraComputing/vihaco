@@ -62,10 +62,7 @@ impl MetadataLoweringContext {
     /// duplicate symbols, and tables whose indices cannot be represented by
     /// `u32`. Full program validation remains the responsibility of the
     /// metadata loading driver.
-    pub fn new<V, Ty, Info>(
-        metadata: &ProgramMetadata<V, Ty, Info>,
-        symbols: &[Symbol],
-    ) -> eyre::Result<Self> {
+    pub fn new<Info>(metadata: &ProgramMetadata<Info>, symbols: &[Symbol]) -> eyre::Result<Self> {
         let mut strings = HashMap::new();
         for (index, text) in metadata.strings.iter().enumerate() {
             strings.entry(text.clone()).or_insert(u32::try_from(index)?);

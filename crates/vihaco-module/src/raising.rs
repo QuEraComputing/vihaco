@@ -17,9 +17,10 @@ use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 
 use crate::module::{
-    ConstantDirective, ConstantValue, FunctionDirective, LocalModule, NoInfo, ProgramDirective,
-    StructDirective, Symbol,
+    ConstantDirective, FunctionDirective, LocalModule, NoInfo, ProgramDirective, StructDirective,
+    Symbol,
 };
+use vihaco_abi::Value;
 
 /// Name the symbol at an instruction address, for branch targets.
 pub trait LabelNames {
@@ -79,7 +80,7 @@ impl RaiseContext {
     ///
     /// # Errors
     /// Fails if a function's name is not in the string table.
-    pub fn new<I, V, Ty, Info>(module: &LocalModule<I, V, Ty, Info>) -> eyre::Result<Self> {
+    pub fn new<I, Info>(module: &LocalModule<I, Info>) -> eyre::Result<Self> {
         Self::with_symbols(module, &module.symbols)
     }
 
@@ -89,8 +90,8 @@ impl RaiseContext {
     ///
     /// # Errors
     /// Fails if a function's name is not in the string table.
-    pub fn with_symbols<I, V, Ty, Info>(
-        module: &LocalModule<I, V, Ty, Info>,
+    pub fn with_symbols<I, Info>(
+        module: &LocalModule<I, Info>,
         symbols: &[Symbol],
     ) -> eyre::Result<Self> {
         let mut functions = Vec::with_capacity(module.functions.len());
@@ -248,13 +249,9 @@ impl<D> ExtraDirectives<D> for NoInfo {
 ///
 /// # Errors
 /// Fails if a table refers to a string or function that does not exist.
-pub fn header_directives<I, V, Ty, Info>(
-    module: &LocalModule<I, V, Ty, Info>,
-) -> eyre::Result<Vec<ProgramDirective<V, Ty>>>
-where
-    V: ConstantValue + Clone,
-    Ty: Clone,
-{
+pub fn header_directives<I, Info>(
+    module: &LocalModule<I, Info>,
+) -> eyre::Result<Vec<ProgramDirective>> {
     let string = |index: u32, what: &dyn Fn() -> String| {
         module.strings.get(index as usize).cloned().ok_or_else(|| {
             eyre::eyre!(
@@ -304,12 +301,10 @@ where
     }
     for (index, constant) in module.constants.iter().enumerate() {
         let what = || format!("constants[{index}]");
-        let directive = if let Some(id) = constant.string_index() {
-            ConstantDirective::Str(string(id, &what)?)
-        } else if let Some(id) = constant.function_index() {
-            ConstantDirective::Function(function_name(id, &what)?)
-        } else {
-            ConstantDirective::Value(constant.clone())
+        let directive = match *constant {
+            Value::String(id) => ConstantDirective::Str(string(id, &what)?),
+            Value::FunctionRef(id) => ConstantDirective::Function(function_name(id, &what)?),
+            value => ConstantDirective::Value(value),
         };
         directives.push(ProgramDirective::Const(directive));
     }
@@ -346,7 +341,7 @@ mod tests {
     use crate::module::{FunctionInfo, Parameter, ProgramHeader, Signature, SourceSymbolInfo};
     use vihaco_abi::{Type, Value};
 
-    fn function(name: u32, file: u32, start: u32, end: u32) -> FunctionInfo<Type> {
+    fn function(name: u32, file: u32, start: u32, end: u32) -> FunctionInfo {
         FunctionInfo {
             name,
             signature: Signature {
@@ -363,7 +358,7 @@ mod tests {
         }
     }
 
-    fn module() -> LocalModule<(), Value, Type> {
+    fn module() -> LocalModule<()> {
         LocalModule {
             structs: vec![],
             code: vec![(); 4],
