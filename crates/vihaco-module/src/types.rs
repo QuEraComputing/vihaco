@@ -3,9 +3,10 @@
 
 use std::collections::{HashMap, HashSet};
 
+use chumsky::{error::Simple, extra, prelude::*};
 use eyre::{Result, ensure, eyre};
-use vihaco_abi::{ScalarType, Type, TypeId, TypeRef};
-use vihaco_parser::Print;
+use vihaco_abi::{ScalarType, TypeId, TypeRef};
+use vihaco_parser::{Parse, Print};
 
 use crate::module::FieldInfo;
 
@@ -50,8 +51,6 @@ pub struct TypeExpr {
 enum Base {
     Name(String),
     Resolved(TypeRef),
-    // SST v2's struct N must identify a struct, even in mixed Rust headers.
-    Struct(u32),
 }
 
 impl From<ScalarType> for TypeExpr {
@@ -94,7 +93,6 @@ impl TypeExpr {
     pub(crate) fn resolve(
         &self,
         names: &HashMap<String, TypeId>,
-        is_struct: impl Fn(u32) -> bool,
         arrays: &mut ArrayInterner,
     ) -> Result<TypeRef> {
         let mut ty = match &self.base {
@@ -103,13 +101,6 @@ impl TypeExpr {
                     .get(name)
                     .ok_or_else(|| eyre!("undefined type `@{name}`"))?,
             ),
-            Base::Struct(id) => {
-                ensure!(
-                    is_struct(*id),
-                    "struct {id} does not name a declared struct"
-                );
-                TypeRef::Defined(TypeId(*id))
-            }
             Base::Resolved(ty) => {
                 check_ref(*ty, arrays.len())?;
                 *ty
@@ -151,6 +142,10 @@ impl ArrayInterner {
             }
         }
         Ok(arrays)
+    }
+
+    pub(crate) fn is_new(&self, id: TypeId) -> bool {
+        (self.offset..self.len()).contains(&(id.0 as usize))
     }
 
     fn len(&self) -> usize {
@@ -232,77 +227,176 @@ pub(crate) fn validate_table(types: &[TypeDef], strings: &[String]) -> Result<()
     Ok(())
 }
 
-// SST v2 adapter. The runtime CPU dialect still uses Type for element operands.
-impl From<Type> for TypeExpr {
-    fn from(mut ty: Type) -> Self {
-        let mut depth = 0;
-        while let Type::Array(inner) = ty {
-            depth += 1;
-            ty = *inner;
-        }
-        let base = match ty {
-            Type::Struct(i) => Base::Struct(i),
-            Type::Array(_) => unreachable!(),
-            Type::Undefined => Base::Resolved(TypeRef::Undefined),
-            Type::HeapRef => Base::Resolved(TypeRef::HeapRef),
-            Type::String => Base::Resolved(TypeRef::StringRef),
-            Type::FunctionRef => Base::Resolved(TypeRef::FunctionRef),
-            Type::Bool => Base::Resolved(ScalarType::Bool.into()),
-            Type::I32 => Base::Resolved(ScalarType::I32.into()),
-            Type::I64 => Base::Resolved(ScalarType::I64.into()),
-            Type::U32 => Base::Resolved(ScalarType::U32.into()),
-            Type::U64 => Base::Resolved(ScalarType::U64.into()),
-            Type::F32 => Base::Resolved(ScalarType::F32.into()),
-            Type::F64 => Base::Resolved(ScalarType::F64.into()),
-        };
-        Self { base, depth }
+impl<'src> Parse<'src> for TypeExpr {
+    fn parser() -> impl Parser<'src, &'src str, Self, extra::Err<Simple<'src, char>>> {
+        let prefixes = just("array")
+            .then(text::whitespace().at_least(1))
+            .repeated()
+            .count();
+        let base = choice((
+            just('@')
+                .ignore_then(crate::program_header::name())
+                .map(Self::named),
+            ScalarType::parser().map(Self::from),
+            just("str").to(Self::from(TypeRef::StringRef)),
+            just("fn").to(Self::from(TypeRef::FunctionRef)),
+        ));
+        prefixes.then(base).try_map(|(depth, mut expr), span| {
+            if depth > Self::MAX_ARRAY_DEPTH {
+                return Err(Simple::new(None, span));
+            }
+            expr.depth = depth;
+            Ok(expr)
+        })
     }
 }
+impl TypeExpr {
+    pub const MAX_ARRAY_DEPTH: usize = 32;
+    /// Explain a failed type parse as too-deep nesting, if it is one.
+    ///
+    /// The type parsers reject a type nested past [`TypeExpr::MAX_ARRAY_DEPTH`]
+    /// with a position-only parse error, which reads like truncated input.
+    /// Pass the source text and the start offset of a parse error's span: if
+    /// the text there is a run of more than `MAX_ARRAY_DEPTH` `array`
+    /// prefixes, this returns the message to report instead.
+    ///
+    /// ```
+    /// # use vihaco_module::module::TypeExpr;
+    /// let text = format!("{}i64", "array ".repeat(40));
+    /// assert_eq!(
+    ///     TypeExpr::nesting_error_at(&text, 0).unwrap(),
+    ///     "array type nested 40 levels deep; at most 32 are allowed",
+    /// );
+    /// assert_eq!(TypeExpr::nesting_error_at("array array i64", 0), None);
+    /// ```
+    pub fn nesting_error_at(text: &str, start: usize) -> Option<String> {
+        let mut rest = text.get(start..)?.trim_start();
+        let mut depth = 0usize;
+        while let Some(after) = rest.strip_prefix("array") {
+            let trimmed = after.trim_start();
+            if trimmed.len() == after.len() {
+                break;
+            }
+            depth += 1;
+            rest = trimmed;
+        }
+        (depth > Self::MAX_ARRAY_DEPTH).then(|| Self::nesting_message(depth))
+    }
 
+    /// Explain a failed type parse as too-deep nesting, wherever it is.
+    ///
+    /// Like [`TypeExpr::nesting_error_at`], but scans the whole `text` for a run
+    /// of more than [`TypeExpr::MAX_ARRAY_DEPTH`] `array` prefixes instead of
+    /// looking only where a parse error starts. Use it as the fallback when
+    /// the parser reports the error at an enclosing token, such as the `(` of a
+    /// return list. Quoted strings and line comments are skipped.
+    ///
+    /// ```
+    /// # use vihaco_module::module::TypeExpr;
+    /// let text = format!("fn @main() -> (u64, {}i64) {{ }}", "array ".repeat(33));
+    /// assert_eq!(
+    ///     TypeExpr::nesting_error_in(&text).unwrap(),
+    ///     "array type nested 33 levels deep; at most 32 are allowed",
+    /// );
+    /// assert_eq!(TypeExpr::nesting_error_in("(array array i64, array i64)"), None);
+    /// ```
+    pub fn nesting_error_in(text: &str) -> Option<String> {
+        let is_word = |c: char| c.is_alphanumeric() || c == '_';
+        let (mut run, mut deepest) = (0usize, 0usize);
+        let mut rest = text;
+        while let Some(first) = rest.chars().next() {
+            if let Some(quoted) = rest.strip_prefix('"') {
+                let mut chars = quoted.chars();
+                let mut escaped = false;
+                for c in chars.by_ref() {
+                    if c == '\n' || (c == '"' && !escaped) {
+                        break;
+                    }
+                    escaped = c == '\\' && !escaped;
+                }
+                rest = chars.as_str();
+                run = 0;
+                continue;
+            }
+            if first == ';' {
+                rest = rest.split_once('\n').map_or("", |(_, after)| after);
+                run = 0;
+                continue;
+            }
+            let word_len = rest.find(|c: char| !is_word(c)).unwrap_or(rest.len());
+            if word_len == 0 {
+                // Whitespace keeps a run of prefixes going; punctuation ends it.
+                if !first.is_whitespace() {
+                    run = 0;
+                }
+                rest = &rest[first.len_utf8()..];
+                continue;
+            }
+            let (word, after) = rest.split_at(word_len);
+            if word == "array" && after.starts_with(char::is_whitespace) {
+                run += 1;
+                deepest = deepest.max(run);
+            } else {
+                run = 0;
+            }
+            rest = after;
+        }
+        (deepest > Self::MAX_ARRAY_DEPTH).then(|| Self::nesting_message(deepest))
+    }
+
+    fn nesting_message(depth: usize) -> String {
+        format!(
+            "array type nested {depth} levels deep; at most {} are allowed",
+            Self::MAX_ARRAY_DEPTH
+        )
+    }
+}
 impl Print for TypeExpr {
     fn print(&self, out: &mut dyn std::fmt::Write) -> std::fmt::Result {
-        if self.depth > Type::MAX_ARRAY_DEPTH {
+        if self.depth > Self::MAX_ARRAY_DEPTH {
             return Err(std::fmt::Error);
         }
         for _ in 0..self.depth {
             out.write_str("array ")?;
         }
-        match self.base {
-            Base::Struct(id) => write!(out, "struct {id}"),
-            Base::Name(_) | Base::Resolved(TypeRef::Defined(_)) => Err(std::fmt::Error),
+        match &self.base {
+            Base::Name(name) => {
+                out.write_str("@")?;
+                crate::program_header::print_name(name, out)
+            }
+            Base::Resolved(TypeRef::Defined(_)) => Err(std::fmt::Error),
             Base::Resolved(ty) => write!(out, "{ty}"),
         }
     }
 }
 
-/// Recover an SST v2 operand, failing if it would lose nominal identity.
-pub fn v2_type(mut ty: TypeRef, types: &[TypeDef]) -> Result<TypeExpr> {
+/// Reconstruct an SST reference. Only anonymous arrays expand inline.
+pub fn type_expr(mut ty: TypeRef, types: &[TypeDef], strings: &[String]) -> Result<TypeExpr> {
     let mut depth = 0;
     let base = loop {
         let TypeRef::Defined(TypeId(id)) = ty else {
             break Base::Resolved(ty);
         };
-        match types
+        let def = types
             .get(id as usize)
-            .ok_or_else(|| eyre!("unknown type {id}"))?
-        {
-            TypeDef {
-                name: Some(_),
-                kind: TypeKind::Struct(_),
-            } => break Base::Struct(id),
-            TypeDef {
-                name: None,
-                kind: TypeKind::Array(elem),
-            } => {
-                depth += 1;
-                ensure!(
-                    depth <= Type::MAX_ARRAY_DEPTH,
-                    "array exceeds SST v2 nesting limit"
-                );
-                ty = *elem;
-            }
-            _ => return Err(eyre!("SST v2 cannot represent type {id}")),
+            .ok_or_else(|| eyre!("unknown type {id}"))?;
+        if let Some(name) = def.name {
+            let name = strings
+                .get(name as usize)
+                .ok_or_else(|| eyre!("invalid name for type {id}"))?;
+            crate::program_header::print_name(name, &mut String::new())
+                .map_err(|_| eyre!("unprintable type name {name:?}"))?;
+            break Base::Name(name.clone());
         }
+        let TypeKind::Array(elem) = def.kind else {
+            eyre::bail!("anonymous non-array type {id}");
+        };
+        depth += 1;
+        ensure!(
+            depth <= TypeExpr::MAX_ARRAY_DEPTH,
+            "array exceeds SST nesting limit"
+        );
+        ty = elem;
     };
     Ok(TypeExpr { base, depth })
 }

@@ -1,4 +1,4 @@
-sst v2
+sst v3
 ; A hand-written, messy copy of loadable.sst. Try:
 ;   cargo run -p vihaco-stdlib --example loadable -- --fmt crates/vihaco-stdlib/examples/loadable-unformatted.sst
 .section    controller

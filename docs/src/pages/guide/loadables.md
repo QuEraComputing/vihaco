@@ -56,10 +56,8 @@ assert_eq!(module.code, [TypeId(0), TypeId(1), TypeId(2), TypeId(2)]);
 
 Use `TypeBody::Scalar` for a nominal scalar and `TypeBody::Struct` for
 ordered fields. A `TypeExpr::named("Path")` may refer to a later declaration.
-Use `.array()` on an expression for an inline array. The Rust builder accepts
-these forms today. SST v2 supports struct declarations and inline arrays.
-Emitting a named scalar or named array as v2 returns an error because
-the text would lose the declared identity.
+Use `.array()` on an expression for an inline array. The [SST reference](/guide/sst-reference#structs-and-arrays) shows the
+equivalent declarations in source.
 
 First build a valid module by parsing and lowering source or decoding a binary
 program. Then wrap it in `Image::new(module)` and pair it with a machine using

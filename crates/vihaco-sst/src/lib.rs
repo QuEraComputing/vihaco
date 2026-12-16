@@ -31,7 +31,7 @@
 //! ```
 //! use vihaco_sst::{SourceFile, check_framing};
 //!
-//! let source = SourceFile::new("program.sst", "sst v2\n.section main\n.section main\n");
+//! let source = SourceFile::new("program.sst", "sst v3\n.section main\n.section main\n");
 //! let report = check_framing(&source);
 //! assert_eq!(report.diagnostics[0].to_string(), "3:10: error: duplicate section `main`");
 //! assert!(report.render(&source).contains("first defined here"));

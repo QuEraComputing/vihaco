@@ -36,7 +36,7 @@ header declarations, the section's flat code stream, and its symbol table: one
 ## Collect declarations before lowering
 
 Use `HeaderDeclarations<Declaration>` to parse the header one directive per
-line. The standard directives (`.file`, `.func`, `.struct`, `.entry`, `.const`,
+line. The standard directives (`.file`, `.func`, `.type`, `.entry`, `.const`,
 `.source_symbol`) are `ProgramDirective` values; an application enum adds its
 own directives next to them and implements `StandardDirective`, so the checker
 and formatter can find the standard ones:

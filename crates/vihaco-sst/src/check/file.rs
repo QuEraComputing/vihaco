@@ -148,7 +148,7 @@ where
 /// let mut checker = FileChecker::new()
 ///     .section_with("controller", controller)
 ///     .section_with("fpga", fpga);
-/// let source = SourceFile::new("p.sst", "sst v2\n.section controller\n.section dsp\n");
+/// let source = SourceFile::new("p.sst", "sst v3\n.section controller\n.section dsp\n");
 /// let messages: Vec<String> = checker.check(&source).iter().map(ToString::to_string).collect();
 /// assert_eq!(messages, [
 ///     "1:1: error: missing section `fpga`",

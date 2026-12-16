@@ -21,6 +21,12 @@ pub enum TypeRef {
     Undefined,
 }
 
+impl std::fmt::Display for TypeId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
 impl From<ScalarType> for TypeRef {
     fn from(ty: ScalarType) -> Self {
         Self::Scalar(ty)

@@ -67,7 +67,7 @@ self-contained component you can use directly or copy as a starting point.
 |---|---|
 | `vihaco` | The framework. Core types + the `module` / `syntax` / `runtime` layers. Re-exports the derives, so most code depends only on this crate. |
 | `vihaco-cpu` | Standard computation and heap component. Use directly or as a reference component. |
-| `vihaco-abi` | ISA vocabulary: `Instruction`/`Effects`, `Scalar`/`ScalarType` and `Type`, encoding + host-VM traits. Re-exports `#[derive(Instruction)]` via its `derive` feature. |
+| `vihaco-abi` | ISA vocabulary: `Instruction`/`Effects`, `Scalar`/`ScalarType` and `TypeId`/`TypeRef`, encoding + host-VM traits. Re-exports `#[derive(Instruction)]` via its `derive` feature. |
 | `vihaco-abi-derive` | `#[derive(Instruction)]`. Consumed via `vihaco-abi`. |
 | `vihaco-bytecode` | Binary/SST container format: headers, sections, instruction (de)coding, the `container/` codec. |
 | `vihaco-module` | `LocalModule`, program metadata, lowering contexts, and assembly-style `Display`. |
@@ -125,7 +125,7 @@ self-contained component you can use directly or copy as a starting point.
   `BuildMessage` selects a message recipe. `EffectSink` and `Observe` support
   effect handling, including the standard observers in `vihaco-stdlib`.
 - **Types** — signatures and fields use ABI `TypeRef`. Section-local `TypeId` values
-  index `LocalModule::types`. SST v2 and CPU array operands still use `Type`.
+  index `LocalModule::types`. SST v3 names declarations with `.type @Name`. CPU array operands use the whole array type.
 - **Constants** — `vihaco-module` stores `Constant` entries with an ABI
   `Scalar`, a `StringId`, or a `FunctionId`. Live heap keys stay in execution state.
 
