@@ -5,7 +5,7 @@ use std::convert::TryFrom;
 
 use vihaco_abi::instruction::{FromBytes, OpCode, WriteBytes};
 use vihaco_abi::traits::FromText;
-use vihaco_abi::{Scalar, ScalarType, Type};
+use vihaco_abi::{Scalar, ScalarType, TypeId, TypeRef};
 
 fn encoded<T>(value: &T) -> Vec<u8>
 where
@@ -45,110 +45,53 @@ fn new_values_round_trip_through_binary_encoding() {
     let decoded = Scalar::from_bytes(&mut std::io::Cursor::new(bytes)).unwrap();
     assert!(matches!(decoded, Scalar::F32(value) if value.to_bits() == 0x7fc0_1234));
 
-    assert_eq!(encoded(&Type::I32), vec![0x09]);
-    assert_eq!(encoded(&Type::F32), vec![0x0A]);
+    assert_eq!(encoded(&ScalarType::I32), vec![0x09]);
+    assert_eq!(encoded(&ScalarType::F32), vec![0x0A]);
 }
 
 #[test]
 fn new_values_parse_and_display() {
-    assert_eq!(Type::from_text("i32").unwrap(), Type::I32);
-    assert_eq!(Type::from_text("f32").unwrap(), Type::F32);
+    assert_eq!(ScalarType::from_text("i32").unwrap(), ScalarType::I32);
+    assert_eq!(ScalarType::from_text("f32").unwrap(), ScalarType::F32);
     assert_eq!(Scalar::from_text("i32 -7").unwrap(), Scalar::I32(-7));
     assert_eq!(Scalar::from_text("f32 1.5").unwrap(), Scalar::F32(1.5));
-    assert_eq!(Type::I32.to_string(), "i32");
-    assert_eq!(Type::F32.to_string(), "f32");
+    assert_eq!(ScalarType::I32.to_string(), "i32");
+    assert_eq!(ScalarType::F32.to_string(), "f32");
 }
 
 #[test]
-fn struct_types_round_trip_through_text_and_bytes() {
-    let ty = Type::Struct(258);
-    assert_eq!(encoded(&ty), vec![0x0B, 0x02, 0x01, 0x00, 0x00]);
-    let decoded = Type::from_bytes(&mut std::io::Cursor::new(encoded(&ty))).unwrap();
-    assert_eq!(decoded, ty);
-
-    assert_eq!(ty.to_string(), "struct 258");
-    assert_eq!(Type::from_text("struct 258").unwrap(), ty);
-    // `struct` shares a prefix with `str`; both must still parse.
-    assert_eq!(Type::from_text("str").unwrap(), Type::String);
-    assert!(Type::from_text("struct").is_err());
-    assert!(Type::from_text("struct x").is_err());
-}
-
-#[test]
-fn array_types_nest_and_round_trip_through_text_and_bytes() {
+fn reference_tags_and_id_widths() {
+    let id = TypeId(0x12345678);
+    assert_eq!(TypeId::width(), 4);
+    assert_eq!(encoded(&id), [0x78, 0x56, 0x34, 0x12]);
     let cases = [
-        (Type::array(Type::F64), "array f64", vec![0x0C, 0x06]),
-        (
-            Type::array(Type::array(Type::U64)),
-            "array array u64",
-            vec![0x0C, 0x0C, 0x05],
-        ),
-        (
-            Type::array(Type::Struct(2)),
-            "array struct 2",
-            vec![0x0C, 0x0B, 0x02, 0x00, 0x00, 0x00],
-        ),
+        (TypeRef::StringRef, vec![1]),
+        (TypeRef::FunctionRef, vec![7]),
+        (TypeRef::Defined(id), vec![0x0d, 0x78, 0x56, 0x34, 0x12]),
     ];
-    for (ty, text, bytes) in cases {
-        assert_eq!(ty.to_string(), text);
-        assert_eq!(Type::from_text(text).unwrap(), ty);
+    for (ty, bytes) in cases {
         assert_eq!(encoded(&ty), bytes);
-        let decoded = Type::from_bytes(&mut std::io::Cursor::new(bytes)).unwrap();
-        assert_eq!(decoded, ty);
+        assert_eq!(TypeRef::from_bytes(&mut bytes.as_slice()).unwrap(), ty);
+        for n in 0..bytes.len() {
+            assert!(TypeRef::from_bytes(&mut &bytes[..n]).is_err());
+        }
     }
-    assert!(Type::from_text("array").is_err());
-    assert!(Type::from_text("array nope").is_err());
-    // A truncated element type is an error, not a panic.
-    assert!(Type::from_bytes(&mut std::io::Cursor::new(vec![0x0C])).is_err());
-}
-
-#[test]
-fn array_nesting_is_limited_in_bytes_and_text() {
-    let max = Type::MAX_ARRAY_DEPTH;
-    let deepest = Type::nested_array(max, Type::I64).unwrap();
-    assert_eq!(deepest.array_depth(), max);
-
-    // At the limit: decodes and parses.
-    let mut bytes = vec![0x0C; max];
-    bytes.push(0x03);
-    assert_eq!(
-        Type::from_bytes(&mut std::io::Cursor::new(bytes)).unwrap(),
-        deepest
-    );
-    let text = format!("{}i64", "array ".repeat(max));
-    assert_eq!(Type::from_text(&text).unwrap(), deepest);
-
-    // One past the limit: an error, in both forms.
-    let mut bytes = vec![0x0C; max + 1];
-    bytes.push(0x03);
-    let err = Type::from_bytes(&mut std::io::Cursor::new(bytes)).unwrap_err();
-    assert!(err.to_string().contains("nested more than 32"), "{err}");
-    let err = Type::from_text(&format!("{}i64", "array ".repeat(max + 1))).unwrap_err();
-    assert!(
-        err.to_string()
-            .contains("array type nested 33 levels deep; at most 32 are allowed"),
-        "{err}"
-    );
-    assert!(Type::nested_array(1, deepest).is_err());
-
-    // A hostile run of array bytes is rejected without overflowing the stack.
-    let mut bytes = vec![0x0C; 2_000_000];
-    bytes.push(0x03);
-    assert!(Type::from_bytes(&mut std::io::Cursor::new(bytes)).is_err());
-    let text = format!("{}i64", "array ".repeat(200_000));
-    let err = Type::from_text(&text).unwrap_err();
-    assert!(
-        err.to_string().contains("nested 200000 levels deep"),
-        "{err}"
-    );
-}
-
-#[test]
-fn struct_refs_are_found_inside_array_element_types() {
-    let mut found = Vec::new();
-    Type::array(Type::array(Type::Struct(3))).visit_struct_refs(&mut |index| found.push(index));
-    Type::F64.visit_struct_refs(&mut |index| found.push(index));
-    assert_eq!(found, [3]);
+    for tag in [0, 8, 11, 12, 14, 255] {
+        assert!(TypeRef::from_bytes(&mut &[tag, 0, 0, 0, 0][..]).is_err());
+    }
+    for (ty, tag) in [
+        (ScalarType::Bool, 2),
+        (ScalarType::I64, 3),
+        (ScalarType::U32, 4),
+        (ScalarType::U64, 5),
+        (ScalarType::F64, 6),
+        (ScalarType::I32, 9),
+        (ScalarType::F32, 10),
+    ] {
+        let reference = TypeRef::Scalar(ty);
+        assert_eq!(encoded(&reference), [tag]);
+        assert_eq!(TypeRef::from_bytes(&mut &[tag][..]).unwrap(), reference);
+    }
 }
 
 #[test]
@@ -230,28 +173,18 @@ fn types_print_their_canonical_spelling() {
     use chumsky::Parser as _;
     use vihaco_parser::{Parse, Print};
     let types = [
-        (Type::Undefined, "undefined"),
-        (Type::String, "str"),
-        (Type::Bool, "bool"),
-        (Type::I64, "i64"),
-        (Type::I32, "i32"),
-        (Type::U32, "u32"),
-        (Type::U64, "u64"),
-        (Type::F64, "f64"),
-        (Type::F32, "f32"),
-        (Type::FunctionRef, "fn"),
-        (Type::HeapRef, "heap"),
+        (ScalarType::Bool, "bool"),
+        (ScalarType::I64, "i64"),
+        (ScalarType::I32, "i32"),
+        (ScalarType::U32, "u32"),
+        (ScalarType::U64, "u64"),
+        (ScalarType::F64, "f64"),
+        (ScalarType::F32, "f32"),
     ];
     for (ty, spelling) in types {
         assert_eq!(ty.to_source().unwrap(), spelling);
-        assert_eq!(Type::parser().parse(spelling).into_result(), Ok(ty));
+        assert_eq!(ScalarType::parser().parse(spelling).into_result(), Ok(ty));
     }
-    let list = vec![Type::U64, Type::FunctionRef];
-    assert_eq!(list.to_source().unwrap(), "[u64, fn]");
-    assert_eq!(
-        <Vec<Type>>::parser().parse("[u64, fn]").into_result(),
-        Ok(list)
-    );
 }
 
 #[test]

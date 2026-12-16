@@ -169,7 +169,7 @@ impl<'src> Parse<'src> for ProgramDirective {
                 .map(TypeBody::Array),
             ScalarType::parser().map(TypeBody::Scalar),
         ));
-        let structure = keyword(".type")
+        let declaration = keyword(".type")
             .ignore_then(symbol.clone())
             .then_ignore(space)
             .then(body)
@@ -209,7 +209,7 @@ impl<'src> Parse<'src> for ProgramDirective {
                 })
             });
 
-        choice((file, function, structure, entry, constant, source_symbol))
+        choice((file, function, declaration, entry, constant, source_symbol))
     }
 }
 
@@ -345,6 +345,8 @@ pub enum Focus {
     Directive,
     /// The `@name` in the directive.
     Symbol,
+    /// A zero-based named type use after the declaration's own symbol.
+    TypeReference(usize),
     /// The `locals N` part of a `.func`.
     Locals,
     /// Everything after the directive keyword.
@@ -393,7 +395,7 @@ impl std::error::Error for HeaderError {}
 /// - **strings**: each distinct string once, at its first occurrence, in this
 ///   order: function names in `.func` order, then parameter names (by
 ///   function, then by position), then file names in `.func` order, then
-///   `.const str` literals in `.const` order, then struct and field names in
+///   `.const str` literals in `.const` order, then type and field names in
 ///   declaration order. Lowering then appends the
 ///   string literals of `.text` in address order
 ///   (`MetadataLoweringContext` interns them), so the same file always
@@ -562,7 +564,7 @@ impl ProgramHeader {
         }
         errors.extend(duplicates);
 
-        // Intern function names, parameters, files, constants, and struct
+        // Intern function names, parameters, files, constants, and type
         // names and fields in order, keeping each distinct string once.
         let mut strings = Interner::default();
         let names: Vec<u32> = functions
@@ -634,7 +636,7 @@ impl ProgramHeader {
         }
 
         // Reserve nominal IDs before traversing any body. This also keeps
-        // the ordinal of each v2 struct independent of any inline arrays.
+        // the ID of each declaration independent of any inline arrays.
         let mut type_names = HashMap::new();
         for (index, (position, decl)) in declarations.iter().enumerate() {
             let Ok(id) = u32::try_from(index) else {
@@ -663,16 +665,31 @@ impl ProgramHeader {
             }
         }
         let mut arrays = crate::types::ArrayInterner::new(declarations.len());
+        // Every named use has an @ token in the directive. Count uses in
+        // field, parameter and return order, including successful lookups.
+        let mut last_position = None;
+        let mut use_index = 0;
         let mut resolve = |ty: &TypeExpr, position: usize, errors: &mut Vec<HeaderError>| {
+            if last_position != Some(position) {
+                last_position = Some(position);
+                use_index = 0;
+            }
+            let focus = if ty.is_named() {
+                let focus = Focus::TypeReference(use_index);
+                use_index += 1;
+                focus
+            } else {
+                Focus::Directive
+            };
             ty.resolve(&type_names, &mut arrays).unwrap_or_else(|err| {
                 errors.push(error(
                     position,
-                    Focus::Directive,
+                    focus,
                     err.to_string(),
                     "invalid type reference",
                 ));
                 // Continue collecting diagnostics. No table escapes on error.
-                TypeRef::Undefined
+                TypeRef::Scalar(ScalarType::Bool)
             })
         };
         let mut types = Vec::with_capacity(declarations.len());

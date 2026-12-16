@@ -9,7 +9,7 @@ use eyre::Result;
 
 type ScalarParseExtra<'src> = extra::Err<Simple<'src, char>>;
 
-/// The primitive types that fit in one word. Tags preserve the SST v2 ABI.
+/// The primitive types that fit in one word. Each scalar type has a stable one-byte tag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum ScalarType {

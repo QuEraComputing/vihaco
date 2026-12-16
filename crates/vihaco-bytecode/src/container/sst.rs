@@ -104,6 +104,8 @@ pub struct SSTSectionLayout {
 pub struct SSTLayout {
     /// The `sst v<N>` version directive, if the file starts with one.
     pub version: Option<Range<usize>>,
+    /// Numeric version as written, including unsupported versions.
+    pub declared_version: Option<u16>,
     /// The `.global` block, if declared.
     pub global: Option<SSTBlockLayout>,
     /// All sections, in file order, including duplicates.
@@ -205,6 +207,7 @@ pub fn scan(text: &str) -> SSTLayout {
     let mut builder = Builder {
         layout: SSTLayout {
             version: None,
+            declared_version: None,
             global: None,
             sections: Vec::new(),
             errors: Vec::new(),
@@ -229,6 +232,7 @@ pub fn scan(text: &str) -> SSTLayout {
         Some(line) => {
             if let LineKind::Version(version) = line.kind {
                 builder.layout.version = Some(line.directive.clone());
+                builder.layout.declared_version = Some(version);
                 if version != VERSION {
                     builder.layout.errors.push(SSTFramingError {
                         span: line.directive.clone(),

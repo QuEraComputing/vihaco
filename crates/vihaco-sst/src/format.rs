@@ -1128,7 +1128,11 @@ pub(crate) fn write_file(frame: &FileFrame, bodies: &[String]) -> String {
         }
     };
     push_lines(&frame.preamble, &mut output);
-    directive_line("sst v3", &frame.version_comment, &mut output);
+    directive_line(
+        &format!("sst v{}", vihaco_bytecode::SST_VERSION),
+        &frame.version_comment,
+        &mut output,
+    );
     // Loose comments after `sst v3` sit directly above the directive that
     // follows them.
     let mut loose = frame.loose.as_slice();

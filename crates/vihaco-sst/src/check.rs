@@ -79,6 +79,15 @@ where
 pub fn check_file(source: &SourceFile, checker: &mut (impl SectionChecker + ?Sized)) -> Report {
     let mut out = Diagnostics::new(source);
     let framing = scan(source, &mut out);
+    // The same array operand has different semantics in v2 and v3.
+    // Preserve recovery for missing version lines, but never interpret a
+    // section that explicitly targets a different grammar.
+    if framing
+        .declared_version
+        .is_some_and(|v| v != vihaco_bytecode::SST_VERSION)
+    {
+        return out.finish();
+    }
     checker.check_global(&framing.global, &mut out);
     for section in &framing.sections {
         checker.check_section(section, &mut out);

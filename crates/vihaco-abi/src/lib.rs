@@ -24,7 +24,7 @@ pub mod instruction {
 
 pub use effect::Effects;
 pub use lower::{Lower, Raise, Runtime, Syntax};
-pub use program::{Scalar, ScalarType, Type};
+pub use program::{Scalar, ScalarType};
 
 #[cfg(feature = "derive")]
 pub use vihaco_abi_derive::Instruction;
@@ -40,11 +40,16 @@ mod derive_root_self_tests {
     enum Isa {
         Nop,
         PushI64(i64),
+        ArrayGet(crate::TypeId),
     }
 
     #[test]
     fn round_trips_with_crate_root() {
-        for inst in [Isa::Nop, Isa::PushI64(-7)] {
+        for inst in [
+            Isa::Nop,
+            Isa::PushI64(-7),
+            Isa::ArrayGet(crate::TypeId(0x12345678)),
+        ] {
             let opcode = inst.opcode();
             let mut buf = Vec::new();
             inst.write_bytes(&mut buf).unwrap();
