@@ -22,7 +22,7 @@ pub mod instruction {
 
 pub use effect::Effects;
 pub use lower::{Lower, Raise, Runtime, Syntax};
-pub use program::{Type, Value};
+pub use program::{Scalar, ScalarType, Type};
 
 #[cfg(feature = "derive")]
 pub use vihaco_abi_derive::Instruction;

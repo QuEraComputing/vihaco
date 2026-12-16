@@ -52,6 +52,8 @@ fn directives_parse_and_print_canonically() {
         ".entry main",
         ".files \"a\"",
         ".const",
+        ".const heap 3",
+        ".const undefined",
         ".source_symbol \"x\" 1",
     ] {
         assert!(
@@ -113,10 +115,10 @@ fn tables_are_derived_in_a_documented_order() {
     assert_eq!(
         metadata.constants,
         [
-            Value::U64(7),
-            Value::String(8),
-            Value::String(6),
-            Value::FunctionRef(2)
+            Constant::Scalar(Scalar::U64(7)),
+            Constant::String(StringId(8)),
+            Constant::String(StringId(6)),
+            Constant::Function(FunctionId(2))
         ]
     );
     assert_eq!(metadata.source_symbols[0].name, "user");
@@ -200,8 +202,8 @@ fn an_empty_header_has_empty_tables() {
 #[test]
 fn module_assembly_checks_constant_references_in_supplied_metadata() {
     for (value, table) in [
-        (Value::String(0), "string"),
-        (Value::FunctionRef(0), "function"),
+        (Constant::String(StringId(0)), "string"),
+        (Constant::Function(FunctionId(0)), "function"),
     ] {
         let mut metadata = ProgramHeader::new().finish(NoInfo).unwrap();
         metadata.constants.push(value);

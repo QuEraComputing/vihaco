@@ -1,56 +1,11 @@
 // SPDX-FileCopyrightText: 2026 The vihaco Authors
 // SPDX-License-Identifier: MIT
 
-use std::convert::TryFrom;
-
 use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
 use chumsky::{error::Simple, extra, prelude::*};
 use eyre::Result;
 
 type ValueParseExtra<'src> = extra::Err<Simple<'src, char>>;
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Value {
-    Undefined,
-    /// a string value from the string interner
-    String(u32),
-    /// a boolean value
-    Bool(bool),
-    /// a signed 64-bit integer
-    I64(i64),
-    /// a signed 32-bit integer
-    I32(i32),
-    /// an unsigned 32-bit integer
-    U32(u32),
-    /// an unsigned 64-bit integer
-    U64(u64),
-    /// a 64-bit floating point number
-    F64(f64),
-    /// a 32-bit floating point number
-    F32(f32),
-    /// a reference to a function by its index in the function table
-    FunctionRef(u32),
-    /// a heap reference: an opaque 64-bit key issued by the heap
-    HeapRef(u64),
-}
-
-impl Value {
-    pub fn get_function_ref(&self) -> Result<u32> {
-        if let Value::FunctionRef(addr) = self {
-            Ok(*addr)
-        } else {
-            Err(eyre::eyre!("Expected FunctionRef, found {:?}", self))
-        }
-    }
-
-    pub fn get_heap_ref(&self) -> Result<u64> {
-        if let Value::HeapRef(addr) = self {
-            Ok(*addr)
-        } else {
-            Err(eyre::eyre!("Expected HeapRef, found {:?}", self))
-        }
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Type {
@@ -221,13 +176,6 @@ impl<'src> vihaco_parser::Parse<'src> for Type {
     }
 }
 
-/// Typed metadata constants use the existing SST value vocabulary.
-impl<'src> vihaco_parser::Parse<'src> for Value {
-    fn parser() -> impl Parser<'src, &'src str, Self, ValueParseExtra<'src>> {
-        value_text_parser()
-    }
-}
-
 /// Print the canonical spelling of each type (the short form where the parser
 /// accepts aliases, e.g. `str` and `fn`).
 impl vihaco_parser::Print for Type {
@@ -236,99 +184,9 @@ impl vihaco_parser::Print for Type {
     }
 }
 
-/// Print a type-tagged value such as `u64 3` or `f64 -0.5`.
-///
-/// Finite floats print as their shortest round-tripping decimal. NaN and the
-/// infinities print as `f64_bits`/`f32_bits` so the exact bit pattern
-/// (including NaN payloads) survives a reparse.
-impl vihaco_parser::Print for Value {
-    fn print(&self, out: &mut dyn std::fmt::Write) -> std::fmt::Result {
-        match self {
-            Value::Undefined => out.write_str("undefined"),
-            Value::String(index) => write!(out, "str {index}"),
-            Value::Bool(value) => write!(out, "bool {value}"),
-            Value::I64(value) => write!(out, "i64 {value}"),
-            Value::I32(value) => write!(out, "i32 {value}"),
-            Value::U32(value) => write!(out, "u32 {value}"),
-            Value::U64(value) => write!(out, "u64 {value}"),
-            Value::F64(value) if value.is_finite() => write!(out, "f64 {value:?}"),
-            Value::F64(value) => write!(out, "f64_bits {}", value.to_bits()),
-            Value::F32(value) if value.is_finite() => write!(out, "f32 {value:?}"),
-            Value::F32(value) => write!(out, "f32_bits {}", value.to_bits()),
-            Value::FunctionRef(index) => write!(out, "fn {index}"),
-            Value::HeapRef(index) => write!(out, "heap {index}"),
-        }
-    }
-}
-
 impl AsRef<Type> for Type {
     fn as_ref(&self) -> &Type {
         self
-    }
-}
-
-impl Value {
-    pub fn is_undefined(&self) -> bool {
-        matches!(self, Value::Undefined)
-    }
-
-    pub fn type_of(&self) -> Type {
-        match self {
-            Value::Undefined => Type::Undefined,
-            Value::String(_) => Type::String,
-            Value::Bool(_) => Type::Bool,
-            Value::I64(_) => Type::I64,
-            Value::I32(_) => Type::I32,
-            Value::U32(_) => Type::U32,
-            Value::U64(_) => Type::U64,
-            Value::F64(_) => Type::F64,
-            Value::F32(_) => Type::F32,
-            Value::FunctionRef(_) => Type::FunctionRef,
-            Value::HeapRef(_) => Type::HeapRef,
-        }
-    }
-
-    pub fn cast(&self, to: impl AsRef<Type>) -> Result<Value> {
-        match (self, to.as_ref()) {
-            (Value::I64(v), Type::U64) => Ok(Value::U64(*v as u64)),
-            (Value::I64(v), Type::F64) => Ok(Value::F64(*v as f64)),
-            (Value::I32(v), Type::I64) => Ok(Value::I64(*v as i64)),
-            (Value::I32(v), Type::U64) => Ok(Value::U64(*v as u64)),
-            (Value::I32(v), Type::F32) => Ok(Value::F32(*v as f32)),
-            (Value::I32(v), Type::F64) => Ok(Value::F64(*v as f64)),
-            (Value::U32(v), Type::I64) => Ok(Value::I64(*v as i64)),
-            (Value::U32(v), Type::U64) => Ok(Value::U64(*v as u64)),
-            (Value::U32(v), Type::F64) => Ok(Value::F64(*v as f64)),
-            (Value::U64(v), Type::I64) => Ok(Value::I64(*v as i64)),
-            (Value::U64(v), Type::F64) => Ok(Value::F64(*v as f64)),
-            (Value::F32(v), Type::F64) => Ok(Value::F64(*v as f64)),
-            (Value::F64(v), Type::I64) => Ok(Value::I64(*v as i64)),
-            (Value::F64(v), Type::U64) => Ok(Value::U64(*v as u64)),
-            _ if self.type_of() == *to.as_ref() => Ok(*self),
-            _ => Err(eyre::eyre!(
-                "Cannot cast value {:?} to type {:?}",
-                self,
-                to.as_ref()
-            )),
-        }
-    }
-}
-
-impl std::fmt::Display for Value {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Value::Undefined => write!(f, "undefined"),
-            Value::String(s) => write!(f, "0x{:X}", s),
-            Value::Bool(b) => b.fmt(f),
-            Value::I64(i) => i.fmt(f),
-            Value::I32(i) => i.fmt(f),
-            Value::U32(u) => u.fmt(f),
-            Value::U64(u) => u.fmt(f),
-            Value::F64(fl) => fl.fmt(f),
-            Value::F32(fl) => fl.fmt(f),
-            Value::FunctionRef(id) => write!(f, "<fn {}>", id),
-            Value::HeapRef(id) => write!(f, "<heap {}>", id),
-        }
     }
 }
 
@@ -351,47 +209,6 @@ impl std::fmt::Display for Type {
         }
     }
 }
-
-macro_rules! impl_from_for_value {
-    ($t:ty => $variant:ident) => {
-        impl From<$t> for Value {
-            fn from(v: $t) -> Self {
-                Value::$variant(v)
-            }
-        }
-    };
-}
-
-impl_from_for_value!(bool => Bool);
-impl_from_for_value!(i64 => I64);
-impl_from_for_value!(i32 => I32);
-impl_from_for_value!(u32 => U32);
-impl_from_for_value!(u64 => U64);
-impl_from_for_value!(f64 => F64);
-impl_from_for_value!(f32 => F32);
-
-macro_rules! impl_try_from_for_rust {
-    ($variant:ident => $t:ty) => {
-        impl TryFrom<Value> for $t {
-            type Error = eyre::Report;
-            fn try_from(v: Value) -> Result<Self, Self::Error> {
-                if let Value::$variant(v) = v {
-                    Ok(v)
-                } else {
-                    Err(eyre::eyre!("Cannot convert {:?} to {}", v, stringify!($t)))
-                }
-            }
-        }
-    };
-}
-
-impl_try_from_for_rust!(Bool => bool);
-impl_try_from_for_rust!(I64 => i64);
-impl_try_from_for_rust!(I32 => i32);
-impl_try_from_for_rust!(U32 => u32);
-impl_try_from_for_rust!(U64 => u64);
-impl_try_from_for_rust!(F64 => f64);
-impl_try_from_for_rust!(F32 => f32);
 
 impl crate::traits::FromBytes for Type {
     fn from_bytes<R: std::io::Read>(bytes: &mut R) -> eyre::Result<Self>
@@ -477,123 +294,6 @@ impl crate::traits::WriteBytes for Type {
     }
 }
 
-impl crate::traits::FromBytes for Value {
-    fn from_bytes<R: std::io::Read>(bytes: &mut R) -> eyre::Result<Self>
-    where
-        Self: Sized,
-    {
-        let type_byte = bytes.read_u8()?;
-        match type_byte {
-            0x00 => Ok(Value::Undefined),
-            0x01 => {
-                let str_id = bytes.read_u32::<LittleEndian>()?;
-                Ok(Value::String(str_id))
-            }
-            0x02 => {
-                let b = bytes.read_u8()?;
-                Ok(Value::Bool(b != 0))
-            }
-            0x03 => {
-                let i = bytes.read_i64::<LittleEndian>()?;
-                Ok(Value::I64(i))
-            }
-            0x04 => {
-                let u = bytes.read_u32::<LittleEndian>()?;
-                Ok(Value::U32(u))
-            }
-            0x05 => {
-                let u = bytes.read_u64::<LittleEndian>()?;
-                Ok(Value::U64(u))
-            }
-            0x06 => {
-                let f = bytes.read_f64::<LittleEndian>()?;
-                Ok(Value::F64(f))
-            }
-            0x07 => {
-                let addr = bytes.read_u32::<LittleEndian>()?;
-                Ok(Value::FunctionRef(addr))
-            }
-            0x08 => {
-                let addr = bytes.read_u64::<LittleEndian>()?;
-                Ok(Value::HeapRef(addr))
-            }
-            0x09 => {
-                let i = bytes.read_i32::<LittleEndian>()?;
-                Ok(Value::I32(i))
-            }
-            0x0A => {
-                let f = bytes.read_f32::<LittleEndian>()?;
-                Ok(Value::F32(f))
-            }
-            _ => Err(eyre::eyre!("Unknown value type byte: {}", type_byte)),
-        }
-    }
-}
-
-impl crate::traits::FromText for Value {
-    fn from_text(text: &str) -> eyre::Result<Self>
-    where
-        Self: Sized,
-    {
-        value_text_parser()
-            .then_ignore(end())
-            .parse(text)
-            .into_result()
-            .map_err(|errors| format_value_parse_errors(text, errors))
-    }
-}
-
-impl crate::traits::WriteBytes for Value {
-    fn write_bytes<W: std::io::Write>(&self, io: &mut W) -> eyre::Result<()> {
-        match self {
-            Value::Undefined => {
-                io.write_u8(0x00)?;
-            }
-            Value::String(s) => {
-                io.write_u8(0x01)?;
-                io.write_all(&s.to_le_bytes())?;
-            }
-            Value::Bool(b) => {
-                io.write_u8(0x02)?;
-                io.write_u8(if *b { 1 } else { 0 })?;
-            }
-            Value::I64(i) => {
-                io.write_u8(0x03)?;
-                io.write_all(&i.to_le_bytes())?;
-            }
-            Value::U32(u) => {
-                io.write_u8(0x04)?;
-                io.write_all(&u.to_le_bytes())?;
-            }
-            Value::U64(u) => {
-                io.write_u8(0x05)?;
-                io.write_all(&u.to_le_bytes())?;
-            }
-            Value::F64(f) => {
-                io.write_u8(0x06)?;
-                io.write_all(&f.to_le_bytes())?;
-            }
-            Value::FunctionRef(addr) => {
-                io.write_u8(0x07)?;
-                io.write_all(&addr.to_le_bytes())?;
-            }
-            Value::HeapRef(addr) => {
-                io.write_u8(0x08)?;
-                io.write_all(&addr.to_le_bytes())?;
-            }
-            Value::I32(i) => {
-                io.write_u8(0x09)?;
-                io.write_all(&i.to_le_bytes())?;
-            }
-            Value::F32(f) => {
-                io.write_u8(0x0A)?;
-                io.write_all(&f.to_le_bytes())?;
-            }
-        }
-        Ok(())
-    }
-}
-
 /// Parse any number of `array ` prefixes (without recursion) and return how
 /// many there were. Callers wrap their element type with [`Type::nested_array`],
 /// which enforces [`Type::MAX_ARRAY_DEPTH`].
@@ -619,7 +319,7 @@ fn element_type_text_parser<'src>()
         // `struct` must precede `str`, which would otherwise match its prefix.
         let struct_type = just("struct")
             .then_ignore(text::whitespace().at_least(1))
-            .ignore_then(scalar_text::<u32>())
+            .ignore_then(super::scalar::scalar_text::<u32>())
             .map(Type::Struct);
         choice((
             struct_type,
@@ -640,76 +340,6 @@ fn element_type_text_parser<'src>()
             just("heap").to(Type::HeapRef),
         ))
     }
-}
-
-fn value_text_parser<'src>() -> impl Parser<'src, &'src str, Value, ValueParseExtra<'src>> + Clone {
-    let bits = just("f64_bits")
-        .then_ignore(text::whitespace().at_least(1))
-        .ignore_then(scalar_text::<u64>())
-        .map(|bits| Value::F64(f64::from_bits(bits)))
-        .or(just("f32_bits")
-            .then_ignore(text::whitespace().at_least(1))
-            .ignore_then(scalar_text::<u32>())
-            .map(|bits| Value::F32(f32::from_bits(bits))));
-
-    let ws = one_of(" \t").repeated().at_least(1).ignored();
-    choice((
-        bits,
-        just("undefined").to(Value::Undefined),
-        just("string")
-            .or(just("str"))
-            .ignore_then(ws)
-            .ignore_then(scalar_text::<u32>())
-            .map(Value::String),
-        just("bool")
-            .ignore_then(ws)
-            .ignore_then(choice((just("true").to(true), just("false").to(false))))
-            .map(Value::Bool),
-        just("i64")
-            .ignore_then(ws)
-            .ignore_then(scalar_text::<i64>())
-            .map(Value::I64),
-        just("i32")
-            .ignore_then(ws)
-            .ignore_then(scalar_text::<i32>())
-            .map(Value::I32),
-        just("u32")
-            .ignore_then(ws)
-            .ignore_then(scalar_text::<u32>())
-            .map(Value::U32),
-        just("u64")
-            .ignore_then(ws)
-            .ignore_then(scalar_text::<u64>())
-            .map(Value::U64),
-        just("f64")
-            .ignore_then(ws)
-            .ignore_then(scalar_text::<f64>())
-            .map(Value::F64),
-        just("f32")
-            .ignore_then(ws)
-            .ignore_then(scalar_text::<f32>())
-            .map(Value::F32),
-        just("fn")
-            .ignore_then(ws)
-            .ignore_then(scalar_text::<u32>())
-            .map(Value::FunctionRef),
-        just("heap")
-            .ignore_then(ws)
-            .ignore_then(scalar_text::<u64>())
-            .map(Value::HeapRef),
-    ))
-}
-
-fn scalar_text<'src, T>() -> impl Parser<'src, &'src str, T, ValueParseExtra<'src>> + Clone
-where
-    T: std::str::FromStr,
-{
-    any()
-        .filter(|ch: &char| !ch.is_whitespace() && !",;{}[]()/".contains(*ch))
-        .repeated()
-        .at_least(1)
-        .to_slice()
-        .try_map(|text: &str, span| text.parse::<T>().map_err(|_| Simple::new(None, span)))
 }
 
 fn format_value_parse_errors(text: &str, errors: Vec<Simple<'_, char>>) -> eyre::Report {
