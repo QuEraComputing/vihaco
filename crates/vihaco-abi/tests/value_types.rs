@@ -5,7 +5,7 @@ use std::convert::TryFrom;
 
 use vihaco_abi::instruction::{FromBytes, OpCode, WriteBytes};
 use vihaco_abi::traits::FromText;
-use vihaco_abi::{Type, Value};
+use vihaco_abi::{Scalar, ScalarType, Type};
 
 fn encoded<T>(value: &T) -> Vec<u8>
 where
@@ -18,26 +18,32 @@ where
 
 #[test]
 fn new_values_have_types_and_rust_conversions() {
-    let values = [Value::from(-7_i32), Value::from(1.5_f32)];
-    assert_eq!(values[0].type_of(), Type::I32);
-    assert_eq!(values[1].type_of(), Type::F32);
+    let values = [Scalar::from(-7_i32), Scalar::from(1.5_f32)];
+    assert_eq!(values[0].type_of(), ScalarType::I32);
+    assert_eq!(values[1].type_of(), ScalarType::F32);
     assert_eq!(i32::try_from(values[0]).unwrap(), -7);
     assert_eq!(f32::try_from(values[1]).unwrap(), 1.5);
-    assert_eq!(Value::I32(-7).cast(Type::I64).unwrap(), Value::I64(-7));
-    assert_eq!(Value::F32(1.5).cast(Type::F64).unwrap(), Value::F64(1.5));
+    assert_eq!(
+        Scalar::I32(-7).cast(ScalarType::I64).unwrap(),
+        Scalar::I64(-7)
+    );
+    assert_eq!(
+        Scalar::F32(1.5).cast(ScalarType::F64).unwrap(),
+        Scalar::F64(1.5)
+    );
 }
 
 #[test]
 fn new_values_round_trip_through_binary_encoding() {
-    let value = Value::I32(i32::MIN);
+    let value = Scalar::I32(i32::MIN);
     let bytes = encoded(&value);
-    let decoded = Value::from_bytes(&mut std::io::Cursor::new(bytes)).unwrap();
+    let decoded = Scalar::from_bytes(&mut std::io::Cursor::new(bytes)).unwrap();
     assert_eq!(decoded, value);
 
-    let value = Value::F32(f32::from_bits(0x7fc0_1234));
+    let value = Scalar::F32(f32::from_bits(0x7fc0_1234));
     let bytes = encoded(&value);
-    let decoded = Value::from_bytes(&mut std::io::Cursor::new(bytes)).unwrap();
-    assert!(matches!(decoded, Value::F32(value) if value.to_bits() == 0x7fc0_1234));
+    let decoded = Scalar::from_bytes(&mut std::io::Cursor::new(bytes)).unwrap();
+    assert!(matches!(decoded, Scalar::F32(value) if value.to_bits() == 0x7fc0_1234));
 
     assert_eq!(encoded(&Type::I32), vec![0x09]);
     assert_eq!(encoded(&Type::F32), vec![0x0A]);
@@ -47,8 +53,8 @@ fn new_values_round_trip_through_binary_encoding() {
 fn new_values_parse_and_display() {
     assert_eq!(Type::from_text("i32").unwrap(), Type::I32);
     assert_eq!(Type::from_text("f32").unwrap(), Type::F32);
-    assert_eq!(Value::from_text("i32 -7").unwrap(), Value::I32(-7));
-    assert_eq!(Value::from_text("f32 1.5").unwrap(), Value::F32(1.5));
+    assert_eq!(Scalar::from_text("i32 -7").unwrap(), Scalar::I32(-7));
+    assert_eq!(Scalar::from_text("f32 1.5").unwrap(), Scalar::F32(1.5));
     assert_eq!(Type::I32.to_string(), "i32");
     assert_eq!(Type::F32.to_string(), "f32");
 }
@@ -154,19 +160,19 @@ fn scalar_instruction_traits_use_narrow_widths() {
 }
 
 /// Bitwise equality, so NaN payloads and signed zeros are compared exactly.
-fn same_value(left: Value, right: Value) -> bool {
+fn same_value(left: Scalar, right: Scalar) -> bool {
     match (left, right) {
-        (Value::F64(l), Value::F64(r)) => l.to_bits() == r.to_bits(),
-        (Value::F32(l), Value::F32(r)) => l.to_bits() == r.to_bits(),
+        (Scalar::F64(l), Scalar::F64(r)) => l.to_bits() == r.to_bits(),
+        (Scalar::F32(l), Scalar::F32(r)) => l.to_bits() == r.to_bits(),
         (l, r) => l == r,
     }
 }
 
-fn reparse_value(value: Value) -> (String, Value) {
+fn reparse_value(value: Scalar) -> (String, Scalar) {
     use chumsky::Parser as _;
     use vihaco_parser::{Parse, Print};
     let source = value.to_source().unwrap();
-    let parsed = Value::parser()
+    let parsed = Scalar::parser()
         .parse(source.as_str())
         .into_result()
         .unwrap();
@@ -176,38 +182,45 @@ fn reparse_value(value: Value) -> (String, Value) {
 #[test]
 fn values_print_as_source_that_reparses_bitwise() {
     let values = [
-        Value::Undefined,
-        Value::String(3),
-        Value::Bool(true),
-        Value::Bool(false),
-        Value::I64(i64::MIN),
-        Value::I64(-1),
-        Value::I32(i32::MIN),
-        Value::U32(u32::MAX),
-        Value::U64(u64::MAX),
-        Value::F64(-0.0),
-        Value::F64(1.5),
-        Value::F64(-1.9999999999998004e-6),
-        Value::F64(1e300),
-        Value::F64(f64::INFINITY),
-        Value::F64(f64::NEG_INFINITY),
-        Value::F64(f64::from_bits(0x7ff8_0000_dead_beef)),
-        Value::F32(-0.0),
-        Value::F32(3.25e-12),
-        Value::F32(f32::INFINITY),
-        Value::F32(f32::from_bits(0x7fc0_1234)),
-        Value::FunctionRef(7),
-        Value::HeapRef(0),
+        Scalar::Bool(true),
+        Scalar::Bool(false),
+        Scalar::I64(i64::MIN),
+        Scalar::I64(-1),
+        Scalar::I32(i32::MIN),
+        Scalar::U32(u32::MAX),
+        Scalar::U64(u64::MAX),
+        Scalar::F64(-0.0),
+        Scalar::F64(1.5),
+        Scalar::F64(-1.9999999999998004e-6),
+        Scalar::F64(1e300),
+        Scalar::F64(f64::INFINITY),
+        Scalar::F64(f64::NEG_INFINITY),
+        Scalar::F64(f64::from_bits(0x7ff8_0000_dead_beef)),
+        Scalar::F32(-0.0),
+        Scalar::F32(3.25e-12),
+        Scalar::F32(f32::INFINITY),
+        Scalar::F32(f32::from_bits(0x7fc0_1234)),
     ];
     for value in values {
+        let bytes = encoded(&value);
+        assert_eq!(encoded(&value.type_of()), [bytes[0]]);
+        assert!(same_value(
+            value,
+            Scalar::from_bytes(&mut bytes.as_slice()).unwrap()
+        ));
+        assert!(Scalar::from_bytes(&mut &bytes[..bytes.len() - 1]).is_err());
+        assert_eq!(
+            ScalarType::from_text(&value.type_of().to_string()).unwrap(),
+            value.type_of()
+        );
         let (source, parsed) = reparse_value(value);
         assert!(same_value(value, parsed), "{source}: {parsed:?}");
         assert!(!source.contains("  ") && source.trim() == source);
     }
-    assert_eq!(reparse_value(Value::U64(3)).0, "u64 3");
-    assert_eq!(reparse_value(Value::F64(-0.5)).0, "f64 -0.5");
+    assert_eq!(reparse_value(Scalar::U64(3)).0, "u64 3");
+    assert_eq!(reparse_value(Scalar::F64(-0.5)).0, "f64 -0.5");
     assert_eq!(
-        reparse_value(Value::F32(f32::from_bits(0x7fc0_1234))).0,
+        reparse_value(Scalar::F32(f32::from_bits(0x7fc0_1234))).0,
         format!("f32_bits {}", 0x7fc0_1234_u32)
     );
 }
@@ -239,4 +252,14 @@ fn types_print_their_canonical_spelling() {
         <Vec<Type>>::parser().parse("[u64, fn]").into_result(),
         Ok(list)
     );
+}
+
+#[test]
+fn scalars_reject_non_scalar_tags_and_literals() {
+    for tag in [0, 1, 7, 8, 11, 12, 255] {
+        assert!(ScalarType::from_bytes(&mut &[tag][..]).is_err());
+    }
+    for text in ["undefined", "str 3", "fn 0", "heap 1"] {
+        assert!(Scalar::from_text(text).is_err());
+    }
 }

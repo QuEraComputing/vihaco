@@ -67,7 +67,7 @@ self-contained component you can use directly or copy as a starting point.
 |---|---|
 | `vihaco` | The framework. Core types + the `module` / `syntax` / `runtime` layers. Re-exports the derives, so most code depends only on this crate. |
 | `vihaco-cpu` | Standard computation and heap component. Use directly or as a reference component. |
-| `vihaco-abi` | ISA vocabulary: `Instruction`/`Effects`, `Value`/`Type`, encoding + host-VM traits. Re-exports `#[derive(Instruction)]` via its `derive` feature. |
+| `vihaco-abi` | ISA vocabulary: `Instruction`/`Effects`, `Scalar`/`ScalarType` and `Type`, encoding + host-VM traits. Re-exports `#[derive(Instruction)]` via its `derive` feature. |
 | `vihaco-abi-derive` | `#[derive(Instruction)]`. Consumed via `vihaco-abi`. |
 | `vihaco-bytecode` | Binary/SST container format: headers, sections, instruction (de)coding, the `container/` codec. |
 | `vihaco-module` | `LocalModule`, program metadata, lowering contexts, and assembly-style `Display`. |
@@ -124,8 +124,8 @@ self-contained component you can use directly or copy as a starting point.
   handles message preparation and effects at the composite boundary.
   `BuildMessage` selects a message recipe. `EffectSink` and `Observe` support
   effect handling, including the standard observers in `vihaco-stdlib`.
-- **`value.rs`** — the runtime `Value` enum (`I64`/`U64`/`F64`/`Bool`/
-  `FunctionRef`/`HeapRef`/interned `String`…) and `Type`.
+- **Constants** — `vihaco-module` stores `Constant` entries with an ABI
+  `Scalar`, a `StringId`, or a `FunctionId`. Live heap keys stay in execution state.
 
 `lib.rs` uses `extern crate self as vihaco;` so the derives can emit
 `::vihaco::…` paths even within the `vihaco` crate itself.

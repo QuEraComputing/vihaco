@@ -18,9 +18,10 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::module::{
-    FunctionDecl, FunctionInfo, LocalModule, NoInfo, SourceSymbolInfo, StructInfo, Symbol,
+    Constant, FunctionDecl, FunctionId, FunctionInfo, LocalModule, NoInfo, SourceSymbolInfo,
+    StringId, StructInfo, Symbol,
 };
-use vihaco_abi::{Type, Value};
+use vihaco_abi::Type;
 
 /// All non-code fields of a `LocalModule` that a section header supplies, with
 /// every name resolved to a table index.
@@ -29,7 +30,7 @@ pub struct ProgramMetadata<Info = NoInfo> {
     pub strings: Vec<String>,
     pub functions: Vec<FunctionDecl>,
     pub structs: Vec<StructInfo>,
-    pub constants: Vec<Value>,
+    pub constants: Vec<Constant>,
     pub main_function: Option<u32>,
     pub source_symbols: Vec<SourceSymbolInfo>,
     pub extra: Info,
@@ -257,12 +258,12 @@ impl<Info> ProgramMetadata<Info> {
         let functions = self.resolve_functions(&symbols, code.len())?;
         for (index, constant) in self.constants.iter().enumerate() {
             match *constant {
-                Value::String(id) => check_index(
+                Constant::String(StringId(id)) => check_index(
                     id,
                     self.strings.len(),
                     &format!("metadata.constants[{index}] string"),
                 )?,
-                Value::FunctionRef(id) => check_index(
+                Constant::Function(FunctionId(id)) => check_index(
                     id,
                     self.functions.len(),
                     &format!("metadata.constants[{index}] function"),
