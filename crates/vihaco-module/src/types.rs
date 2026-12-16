@@ -90,6 +90,10 @@ impl TypeExpr {
         self
     }
 
+    pub(crate) fn is_named(&self) -> bool {
+        matches!(self.base, Base::Name(_))
+    }
+
     pub(crate) fn resolve(
         &self,
         names: &HashMap<String, TypeId>,

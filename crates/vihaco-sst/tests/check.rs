@@ -72,6 +72,10 @@ fn framing_reports_every_error() {
 
 #[test]
 fn version_line_problems() {
+    assert_eq!(
+        check("sst v2\n.section main\n.text\ncpu::cpu::array_get array f64\n"),
+        ["1:1: unsupported sst version 2 (expected 3)"]
+    );
     for (text, expected) in [
         ("", "1:1: expected `sst v3`"),
         ("\n.section main\n", "2:1: expected `sst v3`"),
@@ -370,5 +374,17 @@ error: `test.sst` has 2 errors
     assert_eq!(
         report.diagnostics[0].to_string(),
         "9:12: error: unexpected `x` in operands of `t.push`"
+    );
+}
+
+#[test]
+fn type_errors_are_located_in_header_order() {
+    let text = "sst v3\n.section main\n.header\n.type @T u64\n.type @T array @T\n.type @Broken struct(a: @T, ; @comment\n  x: array @Missing)\n.text\n";
+    assert_eq!(
+        check(text),
+        [
+            "5:7: type `@T` is declared more than once",
+            "7:12: undefined type `@Missing`"
+        ]
     );
 }

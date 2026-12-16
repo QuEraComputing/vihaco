@@ -42,7 +42,7 @@ The open issues that motivate the verifier, and what each needs from it:
 |---|---|---|
 | #120 | bloqade-lanes composes `vihaco-cpu` with a lanes device whose operands are `LOCATION`, `LANE`, `ZONE` values, all `u64` to vihaco. It checks that device operands carry the right tag, and checks groups of constant addresses (no duplicate lanes in one `move`). | Device operand kinds become [named types](#named-types) backed by `u64`, so a `LANE` passed as a `LOCATION` is a type error; groups of constant addresses are checked at runtime by the device ([Slots](#slots-and-types)). |
 | #120 | A frame-model hazard: a crafted program grew the stack to 68 GB through an out-of-range local index. | Declared local types bound every local index; a metadata cap bounds frame sizes ([Metadata](#required-metadata-changes)). |
-| #175 | Records and lists that components and hosts can rely on. | Rules type `struct_new`, `get_field`, and the `array_*` instructions against the struct table and element types. |
+| #175 | Records and lists that components and hosts can rely on. | Rules type `struct_new`, `get_field`, and the `array_*` instructions against the unified type table. |
 | #175, #176 | Observers, debuggers and IDEs need to know what a stack word means at a breakpoint. | The verifier's converged per-block states, exported as **type maps** ([Outputs](#outputs)). |
 | #173 | Asynchronous components: `submit` pushes a handle, `wait` pops it and pushes the result later. Lanes' `measure n` pushes measurement futures. | Handles are values with a type; a component-defined slot tag today, a standard `future T` type once #173 lands ([Open questions](#open-questions)). |
 | #174 | Execution contexts: `spawn f(args)` and `join`. | Typed like calls: arguments checked against `f`'s signature, `join` pushes `f`'s results. Intraprocedural, so contexts add no new analysis. |
@@ -114,17 +114,18 @@ where
     C::Slot: TypedSlot,
 {
     fn verify(&self, cx: &mut C) -> eyre::Result<()> {
-        stack_effect(cx, [Type::I64, Type::I64], [Type::I64])
+        let i64_ty = TypeRef::Scalar(ScalarType::I64);
+        stack_effect(cx, [i64_ty, i64_ty], [i64_ty])
     }
 }
 
-impl<C: OperandStack + StructTypes + ?Sized> Verify<C> for cpu::GetField
+impl<C: OperandStack + Types + ?Sized> Verify<C> for cpu::GetField
 where
     C::Slot: TypedSlot,
 {
     fn verify(&self, cx: &mut C) -> eyre::Result<()> {
         let FieldSlot { struct_id, slot } = self.0;
-        cx.pop_expect(&Type::Struct(struct_id))?;
+        cx.pop_expect(&TypeRef::Defined(struct_id))?;
         let ty = cx.field_type(struct_id, slot)?;
         cx.push(C::Slot::of_type(ty));
         Ok(())
@@ -152,10 +153,10 @@ vihaco type, or a conflict where paths disagreed:
 
 ```rust,ignore
 pub enum TypeSlot {
-    Known(Type),
+    Known(TypeRef),
     /// Paths disagreed at a join. Using it where a type is required is a
     /// `TypeMismatch` that names both types.
-    Conflict(Type, Type),
+    Conflict(TypeRef, TypeRef),
 }
 ```
 
@@ -179,45 +180,28 @@ extension point the standard contexts promise.
 The standard rules are **sound** for type safety: a conflicted slot never
 satisfies a typed pop. (The RFC lets an unknown tag pass a typed pop.)
 
-Compatibility for `vihaco_abi::Type`: equality, plus `Struct(n)` and `Array(_)`
-satisfy `HeapRef`, so instructions that accept any heap object (`heap_dealloc`)
-accept both. `HeapRef` satisfies neither, and a named type satisfies only
-itself.
+Compare resolved `TypeRef` values within the current section. For
+`heap_dealloc`, require a defined ID whose entry is an array or struct.
+`array_len` requires the array kind. Treat `str` and `fn` as built-in
+references. Track uninitialized slots in the verifier lattice.
 
 ## Named types
 
-A module can declare **named types**: nominal types represented by a word-sized
-scalar. They exist only for verification; at runtime a value of a named type is
-the same word as its representation, with no tag and no cost.
-
 ```text
-.header
-    .type @location u64
-    .type @lane u64
+.type @location u64
+.type @lane u64
+.type @route array @location
+.type @move struct(source: @location, lane: @lane)
 ```
 
-- `Type::Named(u32)`, written `type N`, an index into the `types` table, like
-  `struct N`. Instruction operands may name it, `@location`, resolved during
-  lowering.
-- `repr` is a scalar word type (`i32`, `i64`, `u32`, `u64`, `f32`, `f64`,
-  `bool`). Names are unique; module assembly checks every `type N` reference,
-  including inside arrays and struct fields.
-- **Nominal:** `type 0` satisfies only `type 0`, not its representation and not
-  another named type with the same representation. Two instructions convert
-  explicitly, and are no-ops at runtime:
+Each declaration has a unique section-local `TypeId`. The same
+`TypeRef::Defined(id)` appears in fields, parameters, results and verifier
+slots. Named scalars occupy one untagged word. Reject a lane where a
+location is required even though both use `u64`. A proposed explicit
+`wrap @location` would consume a `u64` and yield a location. The inverse
+`unwrap` would recover the primitive. Neither conversion is part of SST v3.
 
-  | Instruction | Stack effect |
-  |---|---|
-  | `wrap @location` | `[u64] → [location]` |
-  | `unwrap @location` | `[location] → [u64]` |
-
-- Devices state their operand types by name: a lanes rule pops
-  `@location`, resolved against the module's table through a `NamedTypes`
-  capability, so a device works in any module that declares its types.
-- Function signatures, locals, struct fields, and array elements may all use
-  named types (`array location` for a group of addresses).
-
-## Standard capabilities
+## Standard capabilities## Standard capabilities
 
 Defined by the framework, provided by the standard `ModuleVerifier`. Each is a
 small public trait, so rules depend only on what they use (and rules in
@@ -227,9 +211,9 @@ external crates need nothing hidden, #169).
 |---|---|---|
 | `OperandStack` | `type Slot`; `pop`, `pop_expect`, `pop_n`, `push`, `peek`, `depth` | almost every rule |
 | `Locals` | `local(i)`, `set_local(i, slot)`, `local_count` | `load_*`, `store_*` |
-| `Signatures<Ty>` | signature by function index or address; the current function's signature | `call`, `ret`, `const_fn_ref`, `spawn` |
-| `StructTypes<Ty>` | field count and field type by struct index | `struct_new`, `get_field`, `set_field` |
-| `Constants<V, Ty>` | constant and string table lookups | `const_string`, constant loads |
+| `Signatures` | signature by function index or address; the current function's signature | `call`, `ret`, `const_fn_ref`, `spawn` |
+| `Types` | resolve a name to TypeId, inspect TypeKind, field slots and element TypeRef | `struct_new`, `get_field`, `set_field` |
+| `Constants` | Constant and string table lookups | `const_string`, constant loads |
 
 Pops are bounded: `pop_n(n)` costs at most `O(depth)` and yields one underflow,
 so a huge count in a crafted program cannot blow up verification.
@@ -387,76 +371,38 @@ A successful verification produces:
 
 - **Local types.** `FunctionInfo` records `local_count` but not local types,
   and locals are written by `store_*`. Replace `local_count` with
-  `locals: [Ty, ...]` (parameters first, matching `signature.params`), the way
+  `locals: [TypeRef, ...]` (parameters first, matching `signature.params`), the way
   Wasm declares locals. Breaking change to the metadata header. Inferring local
   types instead makes merge points ambiguous and error messages worse.
 - **Frame size cap.** `ExecutionState` sizes each frame from the metadata, so a
   header claiming four billion locals makes function entry try to allocate
   about 32 GB. With declared local types a frame is bounded by the header's own
   size; metadata validation also enforces an explicit maximum.
-- **Array types.** Arrays are first-class and typed by element; see
-  [Arrays](#arrays).
+- **Types.** Use the existing section-local table and concrete
+  `LocalModule<I, Info>` metadata. Validate each reference without unfolding
+  recursive declarations.
 
 ## Arrays
 
-Arrays are a first-class type, typed by their element, and checked both by the
-verifier and at runtime, on the same terms as structs.
+For a typed array instruction, look up the operand ID in the section and
+require `TypeKind::Array(element)`. Let A be the operand's defined reference
+and E its element reference. Each use of `array @location` shares one
+anonymous ID. A declared `@route` has a distinct ID. SST limits inline
+depth to 32 and the CPU stores only the resolved ID.
 
-### The type
+| Instruction | Stack effect |
+|---|---|
+| `array_new A, N` | [E × N] → [A] |
+| `array_reserve A` | [u64] → [A] |
+| `array_push A` | [A, E] → [A] |
+| `array_get A` | [A, u64] → [E] |
+| `array_set A` | [A, u64, E] → [] |
+| `array_len` | [any array] → [u64] |
+| `heap_dealloc` | [any heap object] → [] |
 
-`Type::Array(Box<Type>)`, written `array <elem>`:
-
-```text
-array f64              ; a waveform
-array struct 0         ; an array of Points
-array array u64        ; nested: one u64 array per channel
-```
-
-- Structural, not nominal: two `array f64` types are the same type, so arrays
-  need no table, unlike structs.
-- Encoded as byte `0x0C` followed by the element type's encoding (recursive).
-- Nesting is limited to `Type::MAX_ARRAY_DEPTH` (32) levels. Decoding counts
-  the `0x0C` prefixes and parsing counts the `array` prefixes, both without
-  recursion, so hostile input cannot overflow the stack; the parse error names
-  the depth. Lowering rejects an array instruction whose element type is
-  already at the limit, and so do the `array_new`/`array_reserve` rules, so no
-  runtime array type is deeper either.
-- `Type` loses `Copy`. Measured impact: one test site in the workspace.
-- Element types inside `struct N` are checked against the struct table at
-  module assembly, like any other `struct N`.
-
-### Runtime tags
-
-The heap object kind carries the element type, set at allocation. Array
-instructions carry their element type, as `get_field` carries its struct, and
-the CPU checks the tag before touching elements:
-`type error: heap object … is array u64, expected array f64`. This keeps the
-runtime guarantee independent of the verifier: a reference that reaches an
-array instruction from a host-supplied value is still checked.
-
-### Instructions
-
-The CPU ISA already names operand types in its mnemonics (`add_i64`,
-`store_f64`). Array instructions follow suit with an element-type operand, and
-are renamed from `heap_*` to `array_*` to distinguish them from struct
-allocation:
-
-| Before | After | Stack effect (verifier) |
-|---|---|---|
-| `heap_alloc N` | `array_new T, N` | `[T × N] → [array T]` |
-| `heap_reserve` | `array_reserve T` | `[u64] → [array T]` (capacity) |
-| `heap_push` | `array_push T` | `[array T, T] → [array T]` |
-| `get_item` | `array_get T` | `[array T, u64] → [T]` |
-| (none) | `array_set T` | `[array T, u64, T] → []` (index < len) |
-| `heap_len` | `array_len` | `[array _] → [u64]` |
-| `heap_dealloc` | `heap_dealloc` | `[heap] → []` (any object) |
-
-- `array_set` makes arrays mutable in place within their current length, like
-  struct fields; appends stay bounded by the reserved capacity.
-- Indices are `u64` in every build.
-- `array_len` accepts any element type, so it needs no operand.
-- Struct elements can be named, `array_new struct @Point, 4`, resolved through
-  `StructLookup` during lowering.
+The runtime checks the container kind and ID, liveness, bounds and capacity.
+The verifier must check stored words against E. Switching independent
+tables on a reused CPU requires resetting its heap.
 
 ## Heap references
 
@@ -519,8 +465,7 @@ unverified module requires an explicit, greppable escape hatch
 ## Implementation order
 
 0. Generational heap references (`slotmap`).
-1. Typed arrays: `Type::Array`, element-tagged heap objects, the `array_*`
-   instructions with runtime checks, in all three CPU builds.
+1. Use the existing unified type table and CPU container tags.
 2. `Verify` (`flow` and `verify`), `Flow`, and the generated aggregate, with
    trybuild cases for a missing rule and a missing capability.
 3. vihaco-verifier engine: leaders and reachability from `flow`, the worklist
@@ -529,11 +474,11 @@ unverified module requires an explicit, greppable escape hatch
    `OperandStack`. Tested against fixture dialects: balanced and unbalanced
    diamonds, zero- and nonzero-delta loops, unreachable code, missing
    terminators, invalid targets, type conflicts at joins, and component state.
-4. Metadata: `locals: [Ty]` replaces `local_count`, plus the frame-size cap;
-   `Locals`, `Signatures`, `StructTypes`, `Constants`; `ModuleVerifier` built
+4. Metadata: `locals: [TypeRef]` replaces `local_count`, plus the frame-size cap;
+   `Locals`, `Signatures`, `Types`, `Constants`; `ModuleVerifier` built
    from module metadata.
-5. Named types (`types` table, `Type::Named`, `wrap`/`unwrap`, a `NamedTypes`
-   capability). Rules for program instructions (control flow, calls, returns,
+5. Decide on explicit nominal scalar conversions. Add rules for
+   program instructions (control flow, calls, returns,
    locals, `call_indirect` with an inline signature) and CPU instructions
    (arithmetic, comparisons, casts, structs, arrays).
 6. `Verified<M>` enforcement in stdlib images, type maps, docs and guide
@@ -547,13 +492,10 @@ unverified module requires an explicit, greppable escape hatch
   `future T` type (like `array T`) would let handles cross components and
   hosts; until then, a component can declare a named type per handle kind.
   Which comes first depends on #173's chosen shape.
-- **Named type representations.** Whether a named type may wrap a heap type
-  (a named `array f64`, for example a `waveform`), which would need the runtime
-  heap tag to carry the name too, or only word-sized scalars as proposed.
 - **Deriving rules.** Program-image instructions already declare stack shapes
   as Rust types (`PopFromStack<(u64, u64)>`). Those are representation types
   (`u64` is also a heap reference, `Word` is anything), so they cannot express
-  `struct 0` or `array f64`. Explicit rules are clearer; a derive could
+  `@Point` or `array f64`. Explicit rules are clearer; a derive could
   generate rules for purely scalar instructions and check the two agree.
 - **Array constants**: their text and binary encoding, and whether each load
   allocates a fresh heap copy (simple, mutable-safe) or shares one read-only
