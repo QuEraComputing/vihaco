@@ -4,7 +4,7 @@
 //! Building blocks that run the standard parsers over one block and turn
 //! their errors into diagnostics. Returned spans are file offsets.
 
-use vihaco_bytecode::{SSTGlobalContext, SSTHeader};
+use vihaco_bytecode::SSTHeader;
 use vihaco_parser::Parse;
 use vihaco_syntax::{ParsedText, Spanned, SyntaxError};
 
@@ -102,27 +102,6 @@ pub fn parse_opaque_header<H: SSTHeader>(
         Err(error) => {
             let span = block.directive().unwrap_or(anchor);
             out.error(span, format!("invalid header: {error:#}"), "in this header");
-            None
-        }
-    }
-}
-
-/// Parse the `.global` block as context `C`. Errors point at the `.global`
-/// directive, or the version line when the block is omitted (`anchor`).
-pub fn check_global_context<C: SSTGlobalContext>(
-    global: &Block<'_>,
-    anchor: Span,
-    out: &mut Diagnostics<'_>,
-) -> Option<C> {
-    match C::from_text(global.text()) {
-        Ok(context) => Some(context),
-        Err(error) => {
-            let span = global.directive().unwrap_or(anchor);
-            out.error(
-                span,
-                format!("invalid global context: {error:#}"),
-                "in this block",
-            );
             None
         }
     }

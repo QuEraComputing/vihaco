@@ -32,7 +32,6 @@ mod notes;
 use std::marker::PhantomData;
 
 use vihaco_abi::Lower;
-use vihaco_bytecode::{NoContext, SSTGlobalContext};
 use vihaco_module::loader::MetadataLoweringContext;
 use vihaco_module::module::{NoInfo, ProgramDirective, ProgramHeader, StandardDirective, Symbol};
 use vihaco_parser::{Parse, Print};
@@ -42,8 +41,7 @@ use self::comments::{Comment, blank_line_between, starts_line, user_part};
 use self::layout::{INDENT, Line};
 use self::notes::SectionInfo;
 use crate::check::{
-    self, AsSectionChecker, Declarations, MetadataLowering, ProgramChecker, Routed, Routes,
-    SectionChecker,
+    self, AsSectionChecker, Declarations, MetadataLowering, ProgramChecker, Routes, SectionChecker,
 };
 use crate::diagnostic::{Diagnostics, Report};
 use crate::source::{SourceFile, Span};
@@ -122,13 +120,13 @@ where
 /// per line.
 ///
 /// The checker that gates formatting is a [`ProgramChecker`] with header
-/// `Declarations<D>`, lowering `L`, and global context `C`; replace it with
+/// `Declarations<D>` and lowering `L`. Configure it with
 /// [`with_checker`](Self::with_checker).
-pub struct Formatter<M, D = ProgramDirective, L = MetadataLowering, C = NoContext>
+pub struct Formatter<M, D = ProgramDirective, L = MetadataLowering>
 where
     M: HasInstructionSet,
 {
-    checker: ProgramChecker<M, Declarations<D>, L, C>,
+    checker: ProgramChecker<M, Declarations<D>, L>,
     options: FormatOptions,
     annotators: Vec<Box<dyn Annotate<M::Syntax>>>,
     marker: PhantomData<fn() -> D>,
@@ -148,13 +146,13 @@ impl<M: HasInstructionSet> Default for Formatter<M> {
     }
 }
 
-impl<M, D, L, C> Formatter<M, D, L, C>
+impl<M, D, L> Formatter<M, D, L>
 where
     M: HasInstructionSet,
 {
     /// A formatter gated by `checker`, for example
     /// `ProgramChecker::<M>::new().with_header::<Declarations<MyDeclaration>>()`.
-    pub fn with_checker(checker: ProgramChecker<M, Declarations<D>, L, C>) -> Self {
+    pub fn with_checker(checker: ProgramChecker<M, Declarations<D>, L>) -> Self {
         Self {
             checker,
             options: FormatOptions::default(),
@@ -219,8 +217,7 @@ where
 /// Like [`FileChecker`](crate::FileChecker), each section is formatted (and
 /// checked first) by the [`Formatter`] registered for its name, or by the
 /// default one; a section with neither is an error, as is a registered
-/// section that the file does not contain. The `.global` block is checked as
-/// `C` and kept verbatim. The [`FormatOptions`] are the file's; the options
+/// section that the file does not contain. The [`FormatOptions`] are the file's; the options
 /// of the registered formatters are not used.
 ///
 /// ```
@@ -239,20 +236,17 @@ where
 ///     .format(source)
 /// # }
 /// ```
-pub struct FileFormatter<C = NoContext> {
+pub struct FileFormatter {
     routes: Routes<dyn SectionFormat>,
     options: FormatOptions,
-    global: PhantomData<fn() -> C>,
 }
 
 impl FileFormatter {
-    /// A formatter with no sections registered, for a file without a
-    /// `.global` context, with default options.
+    /// A formatter with no sections registered and default options.
     pub fn new() -> Self {
         Self {
             routes: Routes::default(),
             options: FormatOptions::default(),
-            global: PhantomData,
         }
     }
 }
@@ -263,7 +257,7 @@ impl Default for FileFormatter {
     }
 }
 
-impl<C> FileFormatter<C> {
+impl FileFormatter {
     /// Format section `name` as a program for machine `M`, with the standard
     /// formatter `Formatter::<M>::new()`. The section is required.
     #[must_use]
@@ -311,21 +305,9 @@ impl<C> FileFormatter<C> {
         self
     }
 
-    /// Check and parse the `.global` block as `C2`.
-    pub fn with_global_context<C2>(self) -> FileFormatter<C2> {
-        FileFormatter {
-            routes: self.routes,
-            options: self.options,
-            global: PhantomData,
-        }
-    }
-
     /// Format `source`, or return the report of everything that prevents it
     /// from being formatted without changing its meaning.
-    pub fn format(&mut self, source: &SourceFile) -> Result<String, Report>
-    where
-        C: SSTGlobalContext,
-    {
+    pub fn format(&mut self, source: &SourceFile) -> Result<String, Report> {
         let options = self.options.clone();
         format_file(self, source, &options)
     }
@@ -333,13 +315,13 @@ impl<C> FileFormatter<C> {
 
 mod sealed {
     pub trait Sealed {}
-    impl<M: vihaco_runtime::HasInstructionSet, D, L, C> Sealed for super::Formatter<M, D, L, C> {}
+    impl<M: vihaco_runtime::HasInstructionSet, D, L> Sealed for super::Formatter<M, D, L> {}
 }
 
 /// A [`Formatter`] for one machine, as one section of a
 /// [`FileFormatter`] or a [`Disassembler`](crate::Disassembler).
 ///
-/// Implemented by every `Formatter<M, D, L, C>` that can format; it cannot
+/// Implemented by every `Formatter<M, D, L>` that can format; it cannot
 /// be implemented outside this crate. Its methods are internal.
 pub trait SectionFormat: sealed::Sealed {
     #[doc(hidden)]
@@ -365,14 +347,14 @@ pub trait SectionFormat: sealed::Sealed {
     ) -> Option<SectionSnapshot>;
 }
 
-impl<M, D, L, C> SectionFormat for Formatter<M, D, L, C>
+impl<M, D, L> SectionFormat for Formatter<M, D, L>
 where
     M: HasInstructionSet,
     for<'src> M::Syntax: Parse<'src>,
     M::Syntax: Print + 'static,
     for<'src> D: Parse<'src>,
     D: Print + StandardDirective + 'static,
-    ProgramChecker<M, Declarations<D>, L, C>: SectionChecker,
+    ProgramChecker<M, Declarations<D>, L>: SectionChecker,
 {
     fn checker(&mut self) -> &mut dyn SectionChecker {
         &mut self.checker
@@ -400,7 +382,7 @@ where
     }
 }
 
-impl<M, D, L, C> Formatter<M, D, L, C>
+impl<M, D, L> Formatter<M, D, L>
 where
     M: HasInstructionSet,
     for<'src> M::Syntax: Parse<'src>,
@@ -464,10 +446,10 @@ pub(crate) trait FileRoutes {
 /// One formatter for every section.
 struct Single<'f, F>(&'f mut F);
 
-impl<M, D, L, C> FileRoutes for Single<'_, Formatter<M, D, L, C>>
+impl<M, D, L> FileRoutes for Single<'_, Formatter<M, D, L>>
 where
     M: HasInstructionSet,
-    Formatter<M, D, L, C>: SectionFormat,
+    Formatter<M, D, L>: SectionFormat,
 {
     fn check(&mut self, source: &SourceFile) -> Report {
         check::check_file(source, self.0.checker())
@@ -478,15 +460,9 @@ where
     }
 }
 
-impl<C: SSTGlobalContext> FileRoutes for FileFormatter<C> {
+impl FileRoutes for FileFormatter {
     fn check(&mut self, source: &SourceFile) -> Report {
-        check::check_file(
-            source,
-            &mut Routed::<_, C> {
-                routes: &mut self.routes,
-                global: PhantomData,
-            },
-        )
+        check::check_file(source, &mut self.routes)
     }
 
     fn route(&mut self, name: &str) -> Option<&mut dyn SectionFormat> {
@@ -807,11 +783,8 @@ pub(crate) struct FileFrame {
     /// Own-line comments before `sst v3`.
     pub preamble: Vec<String>,
     pub version_comment: Option<String>,
-    /// Own-line comments between `sst v3` and the first `.global` or
-    /// `.section`.
+    /// Own-line comments after the version and before the first section.
     pub loose: Vec<String>,
-    /// The `.global` directive comment and raw body, if declared.
-    pub global: Option<(Option<String>, String)>,
     pub sections: Vec<SectionFrame>,
 }
 
@@ -837,17 +810,10 @@ impl SectionFrame {
 /// Read the comments outside every block of a file whose framing is valid.
 fn read_frame(source: &SourceFile, framing: &check::Framing<'_>) -> FileFrame {
     let text = source.text();
-    let global = framing.global.directive().map(|directive| {
-        (
-            directive_comment(text, directive),
-            framing.global.text().to_owned(),
-        )
-    });
     let first_after_version = framing
-        .global
-        .directive()
-        .or_else(|| framing.sections.first().map(|section| section.directive()))
-        .map_or(text.len(), |span| span.start);
+        .sections
+        .first()
+        .map_or(text.len(), |section| section.directive().start);
     let loose = loose_comments(
         text,
         line_end(text, framing.version.end),
@@ -881,7 +847,6 @@ fn read_frame(source: &SourceFile, framing: &check::Framing<'_>) -> FileFrame {
         preamble: loose_comments(text, 0, framing.version.start),
         version_comment: directive_comment(text, framing.version),
         loose,
-        global,
         sections,
     }
 }
@@ -972,7 +937,6 @@ where
 /// multiset of user comments.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Snapshot {
-    global: Option<String>,
     sections: Vec<(String, Vec<BlockSnapshot>)>,
     comments: Vec<String>,
 }
@@ -981,9 +945,6 @@ pub(crate) struct Snapshot {
 pub(crate) fn snapshot(frame: &FileFrame, sections: Vec<SectionSnapshot>) -> Snapshot {
     let mut comments: Vec<String> = Vec::new();
     comments.extend(frame.version_comment.iter().cloned());
-    if let Some((comment, _)) = &frame.global {
-        comments.extend(comment.iter().cloned());
-    }
     comments.extend(frame.preamble.iter().filter(|c| !c.is_empty()).cloned());
     comments.extend(frame.loose.iter().filter(|c| !c.is_empty()).cloned());
     let mut blocks = Vec::new();
@@ -995,7 +956,6 @@ pub(crate) fn snapshot(frame: &FileFrame, sections: Vec<SectionSnapshot>) -> Sna
     }
     comments.sort();
     Snapshot {
-        global: frame.global.as_ref().map(|(_, body)| body.clone()),
         sections: blocks,
         comments,
     }
@@ -1133,24 +1093,14 @@ pub(crate) fn write_file(frame: &FileFrame, bodies: &[String]) -> String {
         &frame.version_comment,
         &mut output,
     );
-    // Loose comments after `sst v3` sit directly above the directive that
-    // follows them.
-    let mut loose = frame.loose.as_slice();
-    if let Some((comment, body)) = &frame.global {
+    if !frame.sections.is_empty() || !frame.loose.is_empty() {
         output.push('\n');
-        push_lines(std::mem::take(&mut loose), &mut output);
-        directive_line(".global", comment, &mut output);
-        output.push_str(body);
-    }
-    if frame.sections.is_empty() && !loose.is_empty() {
-        output.push('\n');
-        push_lines(std::mem::take(&mut loose), &mut output);
+        push_lines(&frame.loose, &mut output);
     }
     for (index, (section, body)) in frame.sections.iter().zip(bodies).enumerate() {
-        if index > 0 || frame.global.is_none() {
+        if index > 0 {
             output.push('\n');
         }
-        push_lines(std::mem::take(&mut loose), &mut output);
         directive_line(
             &format!(".section {}", section.name),
             &section.comment,

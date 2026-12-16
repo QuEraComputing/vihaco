@@ -98,7 +98,7 @@ mod tests {
 
     fn parse(text: &str) -> eyre::Result<ParsedModule<StubInst, NoHeader>> {
         let source = format!("sst v3\n.section main\n.text\n{text}");
-        let file = vihaco_bytecode::SSTFile::<vihaco_bytecode::NoContext>::from_text(&source)?;
+        let file = vihaco_bytecode::SSTFile::from_text(&source)?;
         ParsedModule::<StubInst, NoHeader>::parse_section(file.section("main").unwrap())
     }
 
@@ -181,10 +181,9 @@ mod tests {
             Dump(u32),
         }
 
-        let file = vihaco_bytecode::SSTFile::<vihaco_bytecode::NoContext>::from_text(
-            "sst v3\n.section main\n.text\nstub.dump foo\n",
-        )
-        .unwrap();
+        let file =
+            vihaco_bytecode::SSTFile::from_text("sst v3\n.section main\n.text\nstub.dump foo\n")
+                .unwrap();
         assert!(
             ParsedModule::<OnlyOne, NoHeader>::parse_section(file.section("main").unwrap())
                 .is_err()
