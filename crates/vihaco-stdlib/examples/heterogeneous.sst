@@ -1,4 +1,4 @@
-sst v2
+sst v3
 
 ; Two machines in one file: `controller` runs on a CPU-style machine, and
 ; `fpga` on a pulse generator with its own `pulse` dialect.

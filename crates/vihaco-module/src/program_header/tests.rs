@@ -19,6 +19,16 @@ fn header(lines: &[&str]) -> ProgramHeader {
 #[test]
 fn directives_parse_and_print_canonically() {
     for (source, canonical) in [
+        (".type @Time u64", ".type @Time u64"),
+        (".type @Path array @Point", ".type @Path array @Point"),
+        (
+            ".type @Node struct(t:@Time,children:array @Node,)",
+            ".type @Node struct(t: @Time, children: array @Node)",
+        ),
+        (
+            ".func @f(p:@Path) -> (str,fn), locals 1",
+            ".func @f(p: @Path) -> (str, fn), locals 1",
+        ),
         (".file \"a.sst\"", ".file \"a.sst\""),
         (
             ".func @main() -> u64, locals 0",
@@ -217,7 +227,7 @@ fn module_assembly_checks_constant_references_in_supplied_metadata() {
 
 #[test]
 fn module_assembly_checks_struct_references_inside_arrays() {
-    let mut metadata = header(&[".struct @Node(children: array struct 0)"])
+    let mut metadata = header(&[".type @Node struct(children: array @Node)"])
         .finish(NoInfo)
         .unwrap();
     metadata.validate_types().unwrap();
@@ -227,4 +237,41 @@ fn module_assembly_checks_struct_references_inside_arrays() {
         error.to_string(),
         "type index 99 is outside table of length 1"
     );
+}
+
+#[test]
+fn v3_rejects_legacy_types_and_aliases() {
+    for source in [
+        ".struct @P()",
+        ".array @A u64",
+        ".type @A @P",
+        ".type @P struct(x: struct 0)",
+        ".type @A array type 0",
+        ".type @A array struct 0",
+    ] {
+        assert!(
+            ProgramDirective::parser()
+                .parse(source)
+                .into_result()
+                .is_err(),
+            "{source}"
+        );
+    }
+    for ty in [
+        "type 0",
+        "struct 0",
+        "array type 0",
+        "array struct 0",
+        "heap",
+        "undefined",
+    ] {
+        let source = format!(".func @f(x: {ty}), locals 1");
+        assert!(
+            ProgramDirective::parser()
+                .parse(&source)
+                .into_result()
+                .is_err(),
+            "{source}"
+        );
+    }
 }

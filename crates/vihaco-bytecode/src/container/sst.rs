@@ -8,7 +8,7 @@
 //! until the next directive (or the end of the file):
 //!
 //! ```text
-//! sst v2
+//! sst v3
 //! .global              ; optional, consumer-defined context
 //! .section controller  ; start a named section
 //! .header              ; the current section's header
@@ -33,8 +33,8 @@ use eyre::Result;
 
 use super::{ParsedFile, SectionEntry, section::claim_section_name};
 
-/// The SST text format version accepted by this crate (`sst v2`).
-pub const VERSION: u16 = 2;
+/// The SST text format version accepted by this crate (`sst v3`).
+pub const VERSION: u16 = 3;
 
 /// A framing problem found by [`scan`], located in the source file.
 ///

@@ -60,7 +60,7 @@ fn collections_are_parsed_through_the_section_header_interface() -> eyre::Result
     }
 
     let file = SSTFile::<NoContext>::from_text(
-        "sst v2\n.section main\n.header\ndevice gain 2\n.text\n@main: example.halt\n",
+        "sst v3\n.section main\n.header\ndevice gain 2\n.text\n@main: example.halt\n",
     )?;
     let parsed = ParsedModule::<Instruction, HeaderDeclarations<Declaration>>::parse_section(
         file.section("main").expect("main section"),
@@ -73,15 +73,15 @@ fn collections_are_parsed_through_the_section_header_interface() -> eyre::Result
 
 #[test]
 fn types_nested_too_deep_are_named_in_the_parse_error() {
-    use vihaco_abi::Type;
     use vihaco_module::module::ProgramDirective;
+    use vihaco_module::module::TypeExpr;
 
-    let deep = format!("{}i64", "array ".repeat(Type::MAX_ARRAY_DEPTH + 1));
+    let deep = format!("{}i64", "array ".repeat(TypeExpr::MAX_ARRAY_DEPTH + 1));
     for declaration in [
         format!(".func @main(p: {deep}), locals 1"),
         format!(".func @main() -> ({deep}), locals 0"),
         format!(".func @main() -> (u64, {deep}), locals 0"),
-        format!(".struct @Point(x: {deep})"),
+        format!(".type @Point struct(x: {deep})"),
     ] {
         let err = HeaderDeclarations::<ProgramDirective>::from_text(&declaration).unwrap_err();
         assert!(
@@ -94,10 +94,10 @@ fn types_nested_too_deep_are_named_in_the_parse_error() {
 
 #[test]
 fn array_words_in_filenames_and_comments_do_not_mask_parse_errors() {
-    use vihaco_abi::Type;
     use vihaco_module::module::ProgramDirective;
+    use vihaco_module::module::TypeExpr;
 
-    let words = "array ".repeat(Type::MAX_ARRAY_DEPTH + 1);
+    let words = "array ".repeat(TypeExpr::MAX_ARRAY_DEPTH + 1);
     for declaration in [
         format!(r#".file "{words}source.sst" trailing"#),
         format!(r#".file "an escaped quote \" {words}source.sst" trailing"#),

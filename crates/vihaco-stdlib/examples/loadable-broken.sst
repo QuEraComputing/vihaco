@@ -1,4 +1,4 @@
-sst v2
+sst v3
 ; loadable.sst with three mistakes, reported as four errors. Try:
 ;   cargo run -p vihaco-stdlib --example loadable -- --check crates/vihaco-stdlib/examples/loadable-broken.sst
 .section controller

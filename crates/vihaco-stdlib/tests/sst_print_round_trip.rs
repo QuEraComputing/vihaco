@@ -9,7 +9,7 @@ use vihaco_abi::Raise;
 use vihaco_bytecode::{NoContext, SSTFile};
 use vihaco_cpu::{StructLayout, cpu};
 use vihaco_module::module::ProgramDirective;
-use vihaco_module::raising::StructLayouts;
+use vihaco_module::raising::TypeNames;
 use vihaco_parser::{Parse, Print};
 use vihaco_runtime::{
     __private::capabilities, HasInstructionSet, chumsky::Parser as _, composite, field,
@@ -134,26 +134,39 @@ struct Controller {
 fn cpu_composite_raises_struct_allocations_with_a_custom_context() -> eyre::Result<()> {
     struct PointLayout;
 
-    impl StructLayouts for PointLayout {
-        fn struct_field_count(&self, index: u32) -> eyre::Result<u32> {
-            eyre::ensure!(index == 0, "unknown struct {index}");
-            Ok(2)
+    impl TypeNames for PointLayout {
+        fn struct_layout(&self, id: vihaco_abi::TypeId) -> eyre::Result<(&str, u32)> {
+            eyre::ensure!(id.0 == 0, "unknown struct {id}");
+            Ok(("Point", 2))
+        }
+        fn field_name(&self, id: vihaco_abi::TypeId, slot: u32) -> eyre::Result<&str> {
+            self.struct_layout(id)?;
+            ["x", "y"]
+                .get(slot as usize)
+                .copied()
+                .ok_or_else(|| eyre::eyre!("unknown field"))
+        }
+        fn array_type(
+            &self,
+            _: vihaco_abi::TypeId,
+        ) -> eyre::Result<vihaco_module::module::TypeExpr> {
+            Err(eyre::eyre!("no array types"))
         }
     }
 
     let builder = Controller::instruction_at::<field!(Controller::cpu)>();
-    let context: &dyn StructLayouts = &PointLayout;
+    let context: &dyn TypeNames = &PointLayout;
     let instruction = builder.build(cpu::StructNew(StructLayout {
-        struct_id: 0,
+        struct_id: vihaco_abi::TypeId(0),
         field_count: 2,
     }));
     assert_eq!(
         instruction.raise(context)?.to_source()?,
-        "cpu::cpu::struct_new 0"
+        "cpu::cpu::struct_new @Point"
     );
 
     let mismatched = builder.build(cpu::StructNew(StructLayout {
-        struct_id: 0,
+        struct_id: vihaco_abi::TypeId(0),
         field_count: 1,
     }));
     let error = mismatched.raise(context).unwrap_err();
@@ -176,16 +189,16 @@ struct RoutedMachine {
 }
 
 const CPU_LEAVES: &[&str] = &[
-    "array_new u64, 8",
-    "array_get u64",
+    "array_new array u64, 8",
+    "array_get array u64",
     "heap_dealloc",
-    "array_reserve u64",
-    "array_push u64",
+    "array_reserve array u64",
+    "array_push array u64",
     "array_len",
-    "array_set u64",
+    "array_set array u64",
     "struct_new @Point",
     "get_field @Point.x",
-    "set_field 0, 1",
+    "set_field @Point.y",
     "add_i32",
     "add_f32",
     "add_i64",

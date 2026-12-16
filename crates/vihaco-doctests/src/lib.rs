@@ -90,7 +90,7 @@ mod ex_quickstart {
 
     /// `first-machine.sst` in the formatter's canonical layout.
     const FORMATTED: &str = "\
-sst v2
+sst v3
 
 .section main
 .header

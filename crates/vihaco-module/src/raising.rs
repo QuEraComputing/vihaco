@@ -15,11 +15,12 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
+use vihaco_abi::TypeId;
 
 use crate::module::{Constant, FunctionId, StringId};
 use crate::module::{
     ConstantDirective, FunctionDirective, LocalModule, NoInfo, ProgramDirective, Symbol, TypeBody,
-    TypeDef, TypeDirective, TypeKind, v2_type,
+    TypeDef, TypeDirective, TypeExpr, TypeKind, type_expr,
 };
 
 /// Name the symbol at an instruction address, for branch targets.
@@ -48,10 +49,11 @@ pub trait StringTable {
     fn string(&self, index: u32) -> eyre::Result<&str>;
 }
 
-/// Read struct layouts when raising allocation instructions.
-pub trait StructLayouts {
-    /// The field count of the struct at the given table index.
-    fn struct_field_count(&self, index: u32) -> eyre::Result<u32>;
+/// Resolve typed CPU operands to their canonical SST spelling.
+pub trait TypeNames {
+    fn struct_layout(&self, id: TypeId) -> eyre::Result<(&str, u32)>;
+    fn field_name(&self, id: TypeId, slot: u32) -> eyre::Result<&str>;
+    fn array_type(&self, id: TypeId) -> eyre::Result<TypeExpr>;
 }
 
 /// Name lookups backed by a loaded module: its symbol table, function
@@ -69,7 +71,8 @@ pub trait StructLayouts {
 pub struct RaiseContext {
     strings: Vec<String>,
     functions: Vec<String>,
-    struct_sizes: Vec<Option<usize>>,
+    types: Vec<TypeDef>,
+    array_uses: RefCell<Vec<TypeId>>,
     function_starts: HashMap<u32, usize>,
     labels: HashMap<u32, String>,
     unlabeled: RefCell<BTreeSet<u32>>,
@@ -118,28 +121,50 @@ impl RaiseContext {
         Ok(Self {
             strings: module.strings.clone(),
             functions,
-            struct_sizes: module
-                .types
-                .iter()
-                .map(|info| match &info.kind {
-                    TypeKind::Struct(fields) => Some(fields.len()),
-                    _ => None,
-                })
-                .collect(),
+            types: module.types.clone(),
+            array_uses: RefCell::default(),
             function_starts,
             labels,
             unlabeled: RefCell::new(BTreeSet::new()),
         })
     }
 
-    /// The field count of the struct at the given table index.
-    pub fn struct_field_count(&self, index: u32) -> eyre::Result<u32> {
-        let count = self
-            .struct_sizes
-            .get(index as usize)
-            .and_then(Option::as_ref)
-            .ok_or_else(|| eyre::eyre!("struct {index} does not name a declared struct"))?;
-        Ok(u32::try_from(*count)?)
+    fn structure(&self, id: TypeId) -> eyre::Result<(&str, &[crate::module::FieldInfo])> {
+        let Some(TypeDef {
+            name: Some(name),
+            kind: TypeKind::Struct(fields),
+        }) = self.types.get(id.0 as usize)
+        else {
+            eyre::bail!("expected struct at type {id}");
+        };
+        Ok((self.string(*name)?, fields))
+    }
+
+    /// Replay array uses in instruction order against the reconstructed header.
+    /// An unreferenced or reordered anonymous entry has no faithful SST spelling.
+    pub fn check_array_order(
+        &self,
+        metadata: &mut crate::module::ProgramMetadata,
+    ) -> eyre::Result<()> {
+        let mut context = crate::loader::MetadataLoweringContext::new(metadata, &[])?;
+        for &id in self.array_uses.borrow().iter() {
+            let expr = type_expr(id.into(), &self.types, &self.strings)?;
+            eyre::ensure!(
+                context.array_id(&expr)? == id,
+                "SST would change array type ID {id}"
+            );
+        }
+        context.finish(metadata);
+        let anonymous = |d: &&TypeDef| d.name.is_none();
+        eyre::ensure!(
+            metadata
+                .types
+                .iter()
+                .filter(anonymous)
+                .eq(self.types.iter().filter(anonymous)),
+            "SST cannot reproduce the anonymous array table"
+        );
+        Ok(())
     }
 
     /// Every address a [`label_name`](LabelNames::label_name) lookup asked
@@ -198,9 +223,30 @@ impl StringTable for RaiseContext {
     }
 }
 
-impl StructLayouts for RaiseContext {
-    fn struct_field_count(&self, index: u32) -> eyre::Result<u32> {
-        RaiseContext::struct_field_count(self, index)
+impl TypeNames for RaiseContext {
+    fn struct_layout(&self, id: TypeId) -> eyre::Result<(&str, u32)> {
+        let (name, fields) = self.structure(id)?;
+        Ok((name, u32::try_from(fields.len())?))
+    }
+    fn field_name(&self, id: TypeId, slot: u32) -> eyre::Result<&str> {
+        let field = self
+            .structure(id)?
+            .1
+            .get(slot as usize)
+            .ok_or_else(|| eyre::eyre!("invalid field {slot} for type {id}"))?;
+        self.string(field.name)
+    }
+    fn array_type(&self, id: TypeId) -> eyre::Result<TypeExpr> {
+        eyre::ensure!(
+            matches!(
+                self.types.get(id.0 as usize).map(|d| &d.kind),
+                Some(TypeKind::Array(_))
+            ),
+            "expected array at type {id}"
+        );
+        let expr = type_expr(id.into(), &self.types, &self.strings)?;
+        self.array_uses.borrow_mut().push(id);
+        Ok(expr)
     }
 }
 
@@ -293,7 +339,7 @@ pub fn header_directives<I, Info>(
             .map(|param| {
                 Ok((
                     string(param.name, &|| path("params"))?,
-                    v2_type(param.ty, &module.types)?,
+                    type_expr(param.ty, &module.types, &module.strings)?,
                 ))
             })
             .collect::<eyre::Result<_>>()?;
@@ -304,7 +350,7 @@ pub fn header_directives<I, Info>(
                 .signature
                 .ret
                 .iter()
-                .map(|ty| v2_type(*ty, &module.types))
+                .map(|ty| type_expr(*ty, &module.types, &module.strings))
                 .collect::<eyre::Result<_>>()?,
             locals: function.local_count,
         }));
@@ -326,34 +372,29 @@ pub fn header_directives<I, Info>(
         directives.push(ProgramDirective::Const(directive));
     }
     for (index, def) in module.types.iter().enumerate() {
-        let TypeDef {
-            name: Some(id),
-            kind: TypeKind::Struct(fields),
-        } = def
-        else {
-            eyre::ensure!(
-                def.name.is_none(),
-                "SST v2 cannot represent named type {index}"
-            );
-            continue;
+        let Some(id) = def.name else { continue };
+        let name = string(id, &|| format!("types[{index}].name"))?;
+        let body = match &def.kind {
+            TypeKind::Scalar(s) => TypeBody::Scalar(*s),
+            TypeKind::Array(elem) => {
+                TypeBody::Array(type_expr(*elem, &module.types, &module.strings)?)
+            }
+            TypeKind::Struct(fields) => TypeBody::Struct(
+                fields
+                    .iter()
+                    .enumerate()
+                    .map(|(slot, field)| {
+                        Ok((
+                            string(field.name, &|| {
+                                format!("types[{index}].fields[{slot}].name")
+                            })?,
+                            type_expr(field.ty, &module.types, &module.strings)?,
+                        ))
+                    })
+                    .collect::<eyre::Result<_>>()?,
+            ),
         };
-        let name = string(*id, &|| format!("types[{index}].name"))?;
-        let fields = fields
-            .iter()
-            .enumerate()
-            .map(|(slot, field)| {
-                Ok((
-                    string(field.name, &|| {
-                        format!("types[{index}].fields[{slot}].name")
-                    })?,
-                    v2_type(field.ty, &module.types)?,
-                ))
-            })
-            .collect::<eyre::Result<_>>()?;
-        directives.push(ProgramDirective::Type(TypeDirective {
-            name,
-            body: TypeBody::Struct(fields),
-        }));
+        directives.push(ProgramDirective::Type(TypeDirective { name, body }));
     }
     directives.extend(
         module

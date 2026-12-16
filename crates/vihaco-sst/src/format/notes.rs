@@ -14,7 +14,7 @@ use vihaco_module::module::{
     Constant, ConstantDirective, FunctionId, ProgramDirective, ProgramMetadata, Signature,
     StringId, Symbol,
 };
-use vihaco_module::module::{TypeDef, v2_type};
+use vihaco_module::module::{TypeDef, type_expr};
 use vihaco_parser::{Print, print_quoted};
 
 fn quoted(text: &str) -> String {
@@ -27,7 +27,7 @@ fn quoted(text: &str) -> String {
 
 fn signature(name: &str, signature: &Signature, strings: &[String], table: &[TypeDef]) -> String {
     let type_name = |ty: &TypeRef| {
-        v2_type(*ty, table)
+        type_expr(*ty, table, strings)
             .ok()
             .and_then(|expr| expr.to_source().ok())
             .unwrap_or_else(|| "?".to_owned())

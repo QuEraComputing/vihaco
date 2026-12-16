@@ -276,9 +276,9 @@ fn struct_program(main_body: &str) -> String {
 .section root
 .header
 .file "points.sst"
-.struct @Point(x: u64, y: u64)
+.type @Point struct(x: u64, y: u64)
 .func @main() -> u64, locals 0
-.func @make_point() -> struct 0, locals 0
+.func @make_point() -> @Point, locals 0
 .entry @main
 .text
 @main:
@@ -347,9 +347,9 @@ fn run_struct_program(main_body: &str) -> eyre::Result<Vec<u64>> {
 }
 
 #[test]
-fn v2_array_operands_intern_types_in_instruction_order() -> eyre::Result<()> {
+fn whole_array_operands_intern_types_in_instruction_order() -> eyre::Result<()> {
     use vihaco_module::module::TypeKind;
-    let body = "cpu::cpu::array_new array struct @Point, 0
+    let body = "cpu::cpu::array_new array array @Point, 0
 cpu::cpu::array_len
 execution::program::ret 1";
     assert_eq!(run_struct_program(body)?, [0]);
@@ -372,9 +372,9 @@ fn arrays_of_named_structs_are_built_indexed_and_type_checked() {
     // let points = [make_point()]; return points[0].y
     let stack = run_struct_program(
         "execution::program::call 0, @make_point
-cpu::cpu::array_new struct @Point, 1
+cpu::cpu::array_new array @Point, 1
 execution::program::const_u64 0
-cpu::cpu::array_get struct @Point
+cpu::cpu::array_get array @Point
 cpu::cpu::get_field @Point.y
 execution::program::ret 1",
     )
@@ -384,30 +384,30 @@ execution::program::ret 1",
     // Reading the same array as `array u64` is a runtime type error.
     let error = run_struct_program(
         "execution::program::call 0, @make_point
-cpu::cpu::array_new struct @Point, 1
+cpu::cpu::array_new array @Point, 1
 execution::program::const_u64 0
-cpu::cpu::array_get u64
+cpu::cpu::array_get array u64
 cpu::cpu::get_field @Point.y
 execution::program::ret 1",
     )
     .unwrap_err();
     assert!(
-        format!("{error:#}").contains("is array struct 0, expected array u64"),
+        format!("{error:#}").contains("is array 1, expected array 2"),
         "{error:#}"
     );
 
     // An element type naming an undeclared struct fails at load time.
     let error = load_struct_program(
         "execution::program::call 0, @make_point
-cpu::cpu::array_new struct @Line, 1
+cpu::cpu::array_new array @Line, 1
 execution::program::const_u64 0
-cpu::cpu::array_get struct @Point
+cpu::cpu::array_get array @Point
 cpu::cpu::get_field @Point.y
 execution::program::ret 1",
     )
     .unwrap_err();
     assert!(
-        format!("{error:#}").contains("undefined struct `Line`"),
+        format!("{error:#}").contains("undefined type `@Line`"),
         "{error:#}"
     );
 }
@@ -590,4 +590,113 @@ fn execution_borrows_non_clone_instructions_from_the_paired_image() {
     );
     loaded.execute(&[]).unwrap();
     assert_eq!(loaded.machine().observed, 42);
+}
+
+fn sequencer() -> SequencerMachine {
+    SequencerMachine {
+        execution: ExecutionState::new(),
+        cpu: CPU::default(),
+    }
+}
+
+fn points_image(text: &str) -> eyre::Result<MachineImage<SequencerMachine>> {
+    let file = SSTFile::<NoContext>::from_text(text)?;
+    construct_image::<SequencerMachine>(file.section("root").unwrap())
+}
+
+#[test]
+fn nominal_arrays_survive_both_builders_and_sst() -> eyre::Result<()> {
+    use vihaco_module::module::ModuleBuilder;
+    use vihaco_runtime::chumsky::Parser as _;
+    use vihaco_sst::{FormatOptions, SourceFile, format_program};
+    type Source = <SequencerMachine as HasInstructionSet>::Syntax;
+    let header = ".type @Point struct(x: u64, y: u64)
+.func @main() -> u64, locals 0
+.type @Path array @Point
+.type @Samples array @Point
+.entry @main";
+    let code = "execution::program::const_u64 7
+execution::program::const_u64 9
+cpu::cpu::struct_new @Point
+execution::program::const_u64 11
+execution::program::const_u64 13
+cpu::cpu::struct_new @Point
+cpu::cpu::array_new @Path, 2
+execution::program::const_u64 0
+cpu::cpu::array_get @Path
+cpu::cpu::get_field @Point.y
+execution::program::ret 1";
+    let text = format!("sst v3\n.section root\n.header\n{header}\n.text\n@main:\n{code}\n");
+    let format = |s: &str| {
+        format_program::<SequencerMachine>(&SourceFile::new("points", s), FormatOptions::default())
+            .unwrap()
+    };
+    let pretty = format(&text);
+    assert_eq!(format(&pretty), pretty);
+    let sst = points_image(&pretty)?;
+    for deferred in [false, true] {
+        let mut b = ModuleBuilder::new();
+        for line in header.lines() {
+            b.declare(
+                ProgramDirective::parser()
+                    .parse(line)
+                    .into_result()
+                    .unwrap(),
+            );
+        }
+        b.label("main")?;
+        for line in code.lines() {
+            let inst = Source::parser().parse(line).into_result().unwrap();
+            if deferred {
+                b.emit_with(move |cx| inst.lower(cx));
+            } else {
+                b.emit_lowered(inst);
+            }
+        }
+        let module = b.finish(NoInfo)?;
+        assert_eq!(module, sst.module);
+        let emitted = vihaco_sst::Emitter::new()
+            .section::<SequencerMachine>("root", &module)
+            .finish(FormatOptions::without_generated_comments())?;
+        assert!(emitted.contains("array_new @Path, 2"));
+        assert!(emitted.contains("get_field @Point.y"));
+        let image = points_image(&emitted)?;
+        assert_eq!(image.module, module);
+        let mut loaded = Loadable::new(image, sequencer());
+        loaded.execute(&[])?;
+        assert_eq!(loaded.machine().execution.stack(), [9]);
+    }
+    let read_as =
+        |ty: &str| points_image(&text.replace("array_get @Path", &format!("array_get {ty}")));
+    assert!(read_as("@Point").is_err());
+    let mut wrong = Loadable::new(read_as("@Samples")?, sequencer());
+    let error = wrong.execute(&[]).unwrap_err();
+    assert!(format!("{error:#}").contains("is array 1, expected array 2"));
+    let reordered = text
+        .replace(".type @Point struct(x: u64, y: u64)\n", "")
+        .replace(
+            ".entry @main",
+            ".type @Point struct(y: u64, x: u64)\n.entry @main",
+        );
+    let mut moved = Loadable::new(points_image(&reordered)?, sequencer());
+    moved.execute(&[])?;
+    assert_eq!(moved.machine().execution.stack(), [7]);
+    Ok(())
+}
+
+#[test]
+fn sst_rejects_unreachable_anonymous_arrays() -> eyre::Result<()> {
+    use vihaco_module::module::{TypeDef, TypeKind};
+    let mut image =
+        load_struct_program("execution::program::const_u64 0\nexecution::program::ret 1")?;
+    image.module.types.push(TypeDef {
+        name: None,
+        kind: TypeKind::Array(TypeId(0).into()),
+    });
+    let err = vihaco_sst::Emitter::new()
+        .section::<SequencerMachine>("root", &image.module)
+        .finish(vihaco_sst::FormatOptions::default())
+        .unwrap_err();
+    assert!(format!("{err:#}").contains("anonymous array table"));
+    Ok(())
 }

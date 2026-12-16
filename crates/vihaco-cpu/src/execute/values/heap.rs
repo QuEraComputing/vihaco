@@ -21,9 +21,7 @@ impl Execute<cpu::ArrayNew> for CPU {
     ) -> eyre::Result<Self::Effect> {
         // The heap object outlives this message and owns a separate allocation.
         let values: Vec<Word> = values.into_iter().collect();
-        Ok(PushToStack((self
-            .heap
-            .alloc_array(instruction.0.clone(), values),)))
+        Ok(PushToStack((self.heap.alloc_array(instruction.0, values),)))
     }
 }
 
@@ -80,7 +78,7 @@ impl Execute<cpu::ArrayReserve> for CPU {
         let capacity = usize::try_from(capacity)?;
         Ok(PushToStack((self
             .heap
-            .reserve_array(instruction.0.clone(), capacity)?,)))
+            .reserve_array(instruction.0, capacity)?,)))
     }
 }
 
@@ -167,14 +165,18 @@ impl Execute<cpu::SetField> for CPU {
 mod tests {
     use super::*;
     use crate::{FieldSlot, StructLayout};
+    use vihaco_abi::TypeId;
 
     const POINT: StructLayout = StructLayout {
-        struct_id: 0,
+        struct_id: TypeId(0),
         field_count: 2,
     };
 
     fn slot(struct_id: u32, slot: u32) -> FieldSlot {
-        FieldSlot { struct_id, slot }
+        FieldSlot {
+            struct_id: TypeId(struct_id),
+            slot,
+        }
     }
 
     #[test]
@@ -192,7 +194,7 @@ mod tests {
                 .is_err()
         );
         assert!(cpu.execute(&cpu::ArrayLen, PopFromStack((id,))).is_err());
-        let array = cpu.heap.alloc_array(vihaco_abi::Type::U64, vec![1, 2]);
+        let array = cpu.heap.alloc_array(TypeId(0), vec![1, 2]);
         assert!(
             cpu.execute(&cpu::GetField(slot(0, 0)), PopFromStack((array,)))
                 .is_err()
@@ -200,31 +202,30 @@ mod tests {
     }
 
     #[test]
-    fn array_elements_are_checked_against_the_object_element_type() {
-        use vihaco_abi::Type;
+    fn array_elements_are_checked_against_the_object_array_type() {
         let mut cpu = CPU::default();
-        let id = cpu.heap.alloc_array(Type::F64, vec![1, 2]);
-        cpu.execute(&cpu::ArraySet(Type::F64), PopFromStack((id, 1, 9)))
+        let id = cpu.heap.alloc_array(TypeId(1), vec![1, 2]);
+        cpu.execute(&cpu::ArraySet(TypeId(1)), PopFromStack((id, 1, 9)))
             .unwrap();
         let PushToStack((value,)) = cpu
-            .execute(&cpu::ArrayGet(Type::F64), PopFromStack((id, 1)))
+            .execute(&cpu::ArrayGet(TypeId(1)), PopFromStack((id, 1)))
             .unwrap();
         assert_eq!(value, 9);
         let PushToStack((len,)) = cpu.execute(&cpu::ArrayLen, PopFromStack((id,))).unwrap();
         assert_eq!(len, 2);
         let err = cpu
-            .execute(&cpu::ArrayGet(Type::U64), PopFromStack((id, 0)))
+            .execute(&cpu::ArrayGet(TypeId(0)), PopFromStack((id, 0)))
             .unwrap_err();
         assert!(
-            err.to_string().contains("is array f64, expected array u64"),
+            err.to_string().contains("is array 1, expected array 0"),
             "{err}"
         );
         assert!(
-            cpu.execute(&cpu::ArraySet(Type::F64), PopFromStack((id, 2, 0)))
+            cpu.execute(&cpu::ArraySet(TypeId(1)), PopFromStack((id, 2, 0)))
                 .is_err()
         );
         assert!(
-            cpu.execute(&cpu::ArrayPush(Type::F64), PopFromStack((id, 0)))
+            cpu.execute(&cpu::ArrayPush(TypeId(1)), PopFromStack((id, 0)))
                 .is_err(),
             "full arrays reject appends"
         );
