@@ -126,7 +126,7 @@ sst v2
             .finish(NoInfo)?;
         let mut context = MetadataLoweringContext::new(&metadata, &symbols)?;
         let code = lower_code_with_metadata(code, &symbols, &metadata, &mut context)?;
-        metadata.strings = context.into_strings();
+        context.finish(&mut metadata);
         metadata.into_module(code, symbols)
     }
 

@@ -204,7 +204,7 @@ fn machine(code: &[&str]) -> (Program, Machine) {
                     .unwrap()
             })
             .collect::<Vec<Instruction>>(),
-        structs: vec![],
+        types: vec![],
         main_function: Some(0),
         functions: vec![FunctionInfo {
             name: 0,
@@ -248,7 +248,7 @@ fn generated_execution_routes_calls_locals_computation_and_root_results() {
         signature: Signature {
             params: vec![vihaco_module::module::Parameter {
                 name: 0,
-                ty: vihaco_abi::Type::U64,
+                ty: vihaco_abi::ScalarType::U64.into(),
             }],
             ret: vec![],
         },
@@ -288,15 +288,15 @@ fn recursive_execution_preserves_continuations_and_multiple_results() {
     ]);
     module.functions[0].local_count = 0;
     module.functions[0].end_address = 4;
-    module.functions[0].signature.ret = vec![vihaco_abi::Type::U64; 2];
+    module.functions[0].signature.ret = vec![vihaco_abi::ScalarType::U64.into(); 2];
     module.functions.push(FunctionInfo {
         name: 0,
         signature: Signature {
             params: vec![vihaco_module::module::Parameter {
                 name: 0,
-                ty: vihaco_abi::Type::U64,
+                ty: vihaco_abi::ScalarType::U64.into(),
             }],
-            ret: vec![vihaco_abi::Type::U64; 2],
+            ret: vec![vihaco_abi::ScalarType::U64.into(); 2],
         },
         local_count: 1,
         start_address: 4,
@@ -324,12 +324,12 @@ fn repeated_calls_zero_reused_local_slots() {
         "program::program::ret 1",
     ]);
     module.functions[0].end_address = 5;
-    module.functions[0].signature.ret = vec![vihaco_abi::Type::U64; 2];
+    module.functions[0].signature.ret = vec![vihaco_abi::ScalarType::U64.into(); 2];
     module.functions.push(FunctionInfo {
         name: 0,
         signature: Signature {
             params: vec![],
-            ret: vec![vihaco_abi::Type::U64],
+            ret: vec![vihaco_abi::ScalarType::U64.into()],
         },
         local_count: 2,
         start_address: 5,
@@ -451,9 +451,13 @@ fn heap_transfers_use_program_operands_and_preserve_device_state() {
         "program::program::ret 1",
     ]);
     module = readback;
+    module.types.push(vihaco_module::module::TypeDef {
+        name: None,
+        kind: vihaco_module::module::TypeKind::Array(vihaco_abi::ScalarType::U64.into()),
+    });
     module.functions[0].signature.params = vec![vihaco_module::module::Parameter {
         name: 0,
-        ty: vihaco_abi::Type::array(vihaco_abi::Type::U64),
+        ty: vihaco_abi::TypeId(0).into(),
     }];
     vm.program.reset();
     execute(&module, &mut vm, &[reference]).unwrap();

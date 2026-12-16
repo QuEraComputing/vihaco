@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 use std::ops::ControlFlow;
-use vihaco_abi::{Type, traits::FromText};
+use vihaco_abi::{TypeId, TypeRef, traits::FromText};
 use vihaco_bytecode::{NoContext, SSTFile, SSTHeader, SSTSectionView};
 use vihaco_cpu::CPU;
 use vihaco_module::{
@@ -311,8 +311,11 @@ cpu::cpu::get_field @Point.y
 execution::program::ret 1",
     )
     .unwrap();
-    assert_eq!(image.module.structs.len(), 1);
-    assert_eq!(image.module.functions[1].signature.ret, [Type::Struct(0)]);
+    assert_eq!(image.module.types.len(), 1);
+    assert_eq!(
+        image.module.functions[1].signature.ret,
+        [TypeRef::Defined(TypeId(0))]
+    );
     let source = vihaco_sst::Emitter::new()
         .section::<SequencerMachine>("root", &image.module)
         .finish(vihaco_sst::FormatOptions::without_generated_comments())
@@ -341,6 +344,27 @@ fn run_struct_program(main_body: &str) -> eyre::Result<Vec<u64>> {
     );
     loaded.execute(&[])?;
     Ok(loaded.machine().execution.stack().to_vec())
+}
+
+#[test]
+fn v2_array_operands_intern_types_in_instruction_order() -> eyre::Result<()> {
+    use vihaco_module::module::TypeKind;
+    let body = "cpu::cpu::array_new array struct @Point, 0
+cpu::cpu::array_len
+execution::program::ret 1";
+    assert_eq!(run_struct_program(body)?, [0]);
+    let image = load_struct_program(body)?;
+    let types = &image.module.types;
+    assert_eq!(types.len(), 3);
+    assert_eq!(types[1].kind, TypeKind::Array(TypeId(0).into()));
+    assert_eq!(types[2].kind, TypeKind::Array(TypeId(1).into()));
+    let source = vihaco_sst::Emitter::new()
+        .section::<SequencerMachine>("root", &image.module)
+        .finish(vihaco_sst::FormatOptions::without_generated_comments())?;
+    let file = SSTFile::<NoContext>::from_text(&source)?;
+    let reloaded = construct_image::<SequencerMachine>(file.section("root").unwrap())?;
+    assert_eq!(reloaded.module.types, *types);
+    Ok(())
 }
 
 #[test]

@@ -25,12 +25,12 @@ use std::fmt;
 use chumsky::error::Simple;
 use chumsky::extra;
 use chumsky::prelude::*;
-use vihaco_abi::{Scalar, Type};
+use vihaco_abi::{Scalar, Type, TypeId, TypeRef};
 use vihaco_parser::{Parse, Print, QuotedString, print_quoted, trivia};
 
 use crate::module::{
     Constant, FieldInfo, FunctionDecl, FunctionId, Parameter, ProgramMetadata, Signature,
-    SourceSymbolInfo, StringId, StructInfo,
+    SourceSymbolInfo, StringId, TypeBody, TypeDef, TypeDirective, TypeExpr, TypeKind,
 };
 
 type E<'src> = extra::Err<Simple<'src, char>>;
@@ -78,19 +78,12 @@ pub struct FunctionDirective {
     /// `.text`.
     pub name: String,
     /// Parameter names and types, in order.
-    pub params: Vec<(String, Type)>,
+    pub params: Vec<(String, TypeExpr)>,
     /// Return types: none (`-> ...` omitted), one (`-> u64`), or several
     /// (`-> (u64, bool)`).
-    pub ret: Vec<Type>,
+    pub ret: Vec<TypeExpr>,
     /// Reserved local slots, including parameters.
     pub locals: u32,
-}
-
-/// `.struct @name(field: type, ...)` declares a heap layout.
-#[derive(Debug, Clone, PartialEq)]
-pub struct StructDirective {
-    pub name: String,
-    pub fields: Vec<(String, Type)>,
 }
 
 /// The value of a `.const` directive.
@@ -117,7 +110,7 @@ pub enum ProgramDirective {
     /// `.func @name(...) -> ..., locals N`: a function declaration.
     Function(FunctionDirective),
     /// `.struct @name(field: type, ...)`: a struct declaration.
-    Struct(StructDirective),
+    Type(TypeDirective),
     /// `.entry @name`: the entry function.
     Entry(String),
     /// `.const <value>`: the next constant-pool entry.
@@ -137,14 +130,14 @@ impl<'src> Parse<'src> for ProgramDirective {
             .ignore_then(QuotedString::parser())
             .map(|path| ProgramDirective::File(path.into_inner()));
 
-        let ty = || Type::parser().padded_by(trivia());
+        let ty = || Type::parser().map(TypeExpr::from).padded_by(trivia());
         let param = || name().padded_by(trivia()).then_ignore(just(':')).then(ty());
         let ret = gap
             .ignore_then(just("->"))
             .ignore_then(gap)
             .ignore_then(choice((
                 parenthesized(ty()),
-                Type::parser().map(|ty| vec![ty]),
+                Type::parser().map(TypeExpr::from).map(|ty| vec![ty]),
             )))
             .or_not()
             .map(Option::unwrap_or_default);
@@ -169,7 +162,12 @@ impl<'src> Parse<'src> for ProgramDirective {
         let structure = keyword(".struct")
             .ignore_then(symbol.clone())
             .then(parenthesized(param()))
-            .map(|(name, fields)| ProgramDirective::Struct(StructDirective { name, fields }));
+            .map(|(name, fields)| {
+                ProgramDirective::Type(TypeDirective {
+                    name,
+                    body: TypeBody::Struct(fields),
+                })
+            });
 
         let entry = keyword(".entry")
             .ignore_then(symbol.clone())
@@ -248,11 +246,14 @@ impl Print for ProgramDirective {
                 }
                 write!(out, ", locals {}", function.locals)
             }
-            ProgramDirective::Struct(info) => {
+            ProgramDirective::Type(info) => {
+                let TypeBody::Struct(fields) = &info.body else {
+                    return Err(fmt::Error);
+                };
                 out.write_str(".struct @")?;
                 print_name(&info.name, out)?;
                 out.write_char('(')?;
-                for (index, (name, ty)) in info.fields.iter().enumerate() {
+                for (index, (name, ty)) in fields.iter().enumerate() {
                     if index > 0 {
                         out.write_str(", ")?;
                     }
@@ -369,7 +370,7 @@ impl std::error::Error for HeaderError {}
 /// - **functions**: one per `.func`, in `.func` order. A `.func` belongs to
 ///   the file named by the closest `.file` before it, or to the empty file
 ///   `""` if there is none.
-/// - **structs**: one per `.struct`, with fields in declaration order.
+/// - **types**: one per declaration, followed by interned inline arrays. SST v2 declares only structs.
 /// - **entry**: `.entry @name` selects the function declared by
 ///   `.func @name`. It is optional and may appear at most once.
 /// - **constants**: one per `.const`, in `.const` order. `.const str "text"`
@@ -478,7 +479,7 @@ impl ProgramHeader {
 
         let mut file = None::<String>;
         let mut functions = Vec::new();
-        let mut structs = Vec::new();
+        let mut declarations = Vec::new();
         let mut entries = Vec::new();
         let mut constants = Vec::new();
         let mut source_symbols = Vec::new();
@@ -488,7 +489,7 @@ impl ProgramHeader {
                 ProgramDirective::Function(function) => {
                     functions.push((position, function, file.clone().unwrap_or_default()))
                 }
-                ProgramDirective::Struct(info) => structs.push((position, info)),
+                ProgramDirective::Type(info) => declarations.push((position, info)),
                 ProgramDirective::Entry(name) => entries.push((position, name)),
                 ProgramDirective::Const(constant) => constants.push((position, constant)),
                 ProgramDirective::SourceSymbol(symbol) => source_symbols.push((position, symbol)),
@@ -620,66 +621,123 @@ impl ProgramHeader {
             symbols.push(symbol);
         }
 
-        let mut struct_names = std::collections::HashSet::new();
-        let structs = structs
-            .into_iter()
-            .map(|(position, info)| {
-                if !struct_names.insert(info.name.clone()) {
+        // Reserve nominal IDs before traversing any body. This also keeps
+        // the ordinal of each v2 struct independent of any inline arrays.
+        let mut type_names = HashMap::new();
+        for (index, (position, decl)) in declarations.iter().enumerate() {
+            let Ok(id) = u32::try_from(index) else {
+                errors.push(error(
+                    *position,
+                    Focus::Directive,
+                    "too many types".into(),
+                    "type table overflow",
+                ));
+                break;
+            };
+            if let Some(TypeId(first)) = type_names.get(decl.name.as_str()).copied() {
+                errors.push(HeaderError {
+                    directive: *position,
+                    focus: Focus::Symbol,
+                    message: format!("type `@{}` is declared more than once", decl.name),
+                    label: "duplicate type".into(),
+                    related: Some((
+                        declarations[first as usize].0,
+                        Focus::Symbol,
+                        "first declared here".into(),
+                    )),
+                });
+            } else {
+                type_names.insert(decl.name.clone(), TypeId(id));
+            }
+        }
+        let mut arrays = crate::types::ArrayInterner::new(declarations.len());
+        let is_struct = |i: u32| {
+            declarations
+                .get(i as usize)
+                .is_some_and(|(_, decl)| matches!(decl.body, TypeBody::Struct(_)))
+        };
+        let mut resolve = |ty: &TypeExpr, position: usize, errors: &mut Vec<HeaderError>| {
+            ty.resolve(&type_names, is_struct, &mut arrays)
+                .unwrap_or_else(|err| {
                     errors.push(error(
                         position,
-                        Focus::Symbol,
-                        format!("struct `@{}` is declared more than once", info.name),
-                        "duplicate struct",
+                        Focus::Directive,
+                        err.to_string(),
+                        "invalid type reference",
                     ));
+                    // Continue collecting diagnostics. No table escapes on error.
+                    TypeRef::Undefined
+                })
+        };
+        let mut types = Vec::with_capacity(declarations.len());
+        for (position, decl) in &declarations {
+            let name = Some(strings.intern(&decl.name));
+            let kind = match &decl.body {
+                TypeBody::Scalar(scalar) => TypeKind::Scalar(*scalar),
+                TypeBody::Array(elem) => TypeKind::Array(resolve(elem, *position, &mut errors)),
+                TypeBody::Struct(fields) => {
+                    let mut seen = std::collections::HashSet::new();
+                    TypeKind::Struct(
+                        fields
+                            .iter()
+                            .map(|(field, ty)| {
+                                let name = strings.intern(field);
+                                if !seen.insert(name) {
+                                    errors.push(error(
+                                        *position,
+                                        Focus::Directive,
+                                        format!(
+                                            "duplicate field `{field}` in struct `@{}`",
+                                            decl.name
+                                        ),
+                                        "duplicate field",
+                                    ));
+                                }
+                                FieldInfo {
+                                    name,
+                                    ty: resolve(ty, *position, &mut errors),
+                                }
+                            })
+                            .collect(),
+                    )
                 }
-                let name = strings.intern(&info.name);
-                let mut field_names = std::collections::HashSet::new();
-                let fields = info
-                    .fields
-                    .into_iter()
-                    .map(|(field, ty)| {
-                        let field_id = strings.intern(&field);
-                        if !field_names.insert(field_id) {
-                            errors.push(error(
-                                position,
-                                Focus::Directive,
-                                format!("duplicate field `{field}` in struct `@{}`", info.name),
-                                "duplicate field",
-                            ));
-                        }
-                        FieldInfo { name: field_id, ty }
-                    })
-                    .collect();
-                StructInfo { name, fields }
-            })
-            .collect();
-
-        if !errors.is_empty() {
-            errors.sort_by_key(|error| error.directive);
-            return Err(errors);
+            };
+            types.push(TypeDef { name, kind });
         }
         let functions = functions
             .into_iter()
             .enumerate()
-            .map(|(index, (_, function, _))| FunctionDecl {
+            .map(|(index, (position, function, _))| FunctionDecl {
                 name: names[index],
                 signature: Signature {
                     params: function
                         .params
                         .into_iter()
                         .zip(&params[index])
-                        .map(|((_, ty), &name)| Parameter { name, ty })
+                        .map(|((_, ty), &name)| Parameter {
+                            name,
+                            ty: resolve(&ty, position, &mut errors),
+                        })
                         .collect(),
-                    ret: function.ret,
+                    ret: function
+                        .ret
+                        .into_iter()
+                        .map(|ty| resolve(&ty, position, &mut errors))
+                        .collect(),
                 },
                 local_count: function.locals,
                 file: files[index],
             })
             .collect();
+        if !errors.is_empty() {
+            errors.sort_by_key(|error| error.directive);
+            return Err(errors);
+        }
+        types.extend(arrays.finish());
         Ok(ProgramMetadata {
             strings: strings.strings,
             functions,
-            structs,
+            types,
             constants: pool,
             main_function,
             source_symbols: symbols,

@@ -41,8 +41,8 @@ impl<'a, I> ModuleBuilder<'a, I> {
         Self::default()
     }
 
-    /// Append a program declaration. Declaration order determines function
-    /// and constant indices and associates each function with its source file.
+    /// Append a program declaration. Declaration order determines type,
+    /// function and constant indices and associates each function with its source file.
     pub fn declare(&mut self, directive: ProgramDirective) {
         self.header.push(directive);
     }
@@ -68,14 +68,16 @@ impl<'a, I> ModuleBuilder<'a, I> {
     }
 
     /// Append an instruction whose runtime operands are already resolved.
+    /// The builder cannot check arbitrary instruction payloads. Validate raw
+    /// operands in the dialect or use [`Self::emit_lowered`] for checked lookup.
     pub fn emit(&mut self, instruction: I) {
         self.code.push(PendingInstruction::Ready(instruction));
     }
 
     /// Reserve one instruction and construct it at finalization.
     ///
-    /// The resolver can look up forward label and function references and
-    /// intern strings. Resolvers run once in instruction order.
+    /// The resolver can look up forward references to labels, functions and types,
+    /// and intern strings and anonymous arrays. Resolvers run once in instruction order.
     pub fn emit_with(
         &mut self,
         resolve: impl FnOnce(&mut MetadataLoweringContext) -> Result<I> + 'a,
@@ -111,7 +113,7 @@ impl<'a, I> ModuleBuilder<'a, I> {
                     .wrap_err_with(|| format!("resolving instruction {address}")),
             })
             .collect::<Result<Vec<_>>>()?;
-        metadata.strings = context.into_strings();
+        context.finish(&mut metadata);
         metadata.into_module(code, self.symbols)
     }
 }
