@@ -1,6 +1,6 @@
 # Backend scheduling and synchronous route binding
 
-**Status.** Proposed changes to the six-PR route compiler stack. A synchronous device operation can belong to an invocation that suspends. Eligibility for synchronous execution depends on the entire route and on how the selected backend policy implements each annotated site. Route authors declare the graph once. Backend authors supply its timing semantics.
+**Status.** Implemented across the six-PR route compiler stack. A synchronous device operation can belong to an invocation that suspends. Eligibility for synchronous execution depends on the entire route and on how the selected backend policy implements each annotated site. Route authors declare the graph once. Backend authors supply its timing semantics.
 
 ## Implementation order
 
@@ -13,7 +13,7 @@
 | 5. `work/route-compiler-simulation` | Prove that admission, transfer, cancellation and observable machine state follow the virtual timeline. | [Simulation semantics](04-virtual-timeline.md) |
 | 6. `work/route-compiler-stream-driver` | Integrate composed dispatch with instruction admission, issue observation and both playback drivers. | [Stream integration](05-stream-driver.md) |
 
-Implement each change at its owning branch and carry it forward in this order. PR 2 must build before PR 3 introduces backend traits. PR 3 must exercise both binding methods without depending on the PR 4 builder. PR 4 owns checked retirement and a working playback loop before PR 6 extracts the shared driver. The documents describe proposed interfaces; the [implementation notes](../implementation-notes.md) record what the branches currently implement.
+Implement each change at its owning branch and carry it forward in this order. PR 2 must build before PR 3 introduces backend traits. PR 3 must exercise both binding methods without depending on the PR 4 builder. PR 4 owns checked retirement and a working playback loop before PR 6 extracts the shared driver. The design documents record the proposed interfaces. The [public routing guide](../../src/pages/guide/routes.md), [compiler reference](../compiled-bodies.md) and [implementation notes](../implementation-notes.md) describe the shipped branch APIs and verification.
 
 ## Documentation required on each branch
 
