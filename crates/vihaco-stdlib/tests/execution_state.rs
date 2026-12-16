@@ -12,13 +12,13 @@ use vihaco_stdlib::ExecutionState;
 fn module() -> LocalModule<(), ()> {
     LocalModule {
         code: vec![()],
-        structs: vec![],
+        types: vec![],
         functions: vec![FunctionInfo {
             name: 0,
             signature: Signature {
                 params: vec![vihaco_module::module::Parameter {
                     name: 0,
-                    ty: vihaco_abi::Type::U64,
+                    ty: vihaco_abi::ScalarType::U64.into(),
                 }],
                 ret: vec![],
             },

@@ -36,7 +36,7 @@ references use function-table indices.
 #     #[program]
 #     execution: vihaco_stdlib::ExecutionState,
 # }
-use vihaco::{HasInstructionSet, Type, field};
+use vihaco::{HasInstructionSet, ScalarType, field};
 use vihaco::module::{FunctionDirective, NoInfo, ProgramDirective};
 use vihaco_sst::{Emitter, FormatOptions};
 use vihaco_stdlib::program::program;
@@ -47,7 +47,7 @@ let mut builder = Machine::module_builder();
 builder.declare(ProgramDirective::Function(FunctionDirective {
     name: "main".into(),
     params: vec![],
-    ret: vec![Type::U64],
+    ret: vec![ScalarType::U64.into()],
     locals: 0,
 }));
 builder.declare(ProgramDirective::Entry("main".into()));
@@ -240,7 +240,11 @@ parentheses.
 
 - **functions**: one per `.func`, in order; `.entry` and `.const fn` resolve to
   these indices.
-- **structs**: one per `.struct`, in order, with each field in declaration order.
+- **types**: one entry per `.struct` in declaration order. Anonymous arrays
+  follow the structs. The assembler visits fields first, then function
+  parameters and results, then instruction operands in address order. Inner
+  arrays precede outer arrays. Each distinct element type gets one anonymous
+  array entry.
 - **constants**: one per `.const`, in order.
 - **source symbols**: one per `.source_symbol`, in order.
 - **strings**: each distinct string once, at its first occurrence, in this
@@ -308,14 +312,14 @@ and returns absolute, section-local addresses. Function lookup preserves the
 `.func` indices. Its string lookup interns: a string already in the table
 (including the header's strings) keeps its index, and a new one is appended,
 so `.text` string literals need no header entry. Store the completed table with
-`metadata.strings = context.into_strings()` before assembling the module.
+`context.finish(&mut metadata)` before assembling the module.
 
 ## Validate compiler output
 
 Load emitted files through the same path as the target application:
 `SSTFile::from_text`, `ParsedModule::parse_section`, assembling the directives
 with `ProgramHeader`, `MetadataLoweringContext::new`, `lower_code_with_metadata`,
-storing the interned strings, then `metadata.into_module(code, symbols)`. This
+storing the interned strings and array types, then `metadata.into_module(code, symbols)`. This
 binds each function to its symbol, rejects duplicate or missing symbols,
 derives instruction ranges, resolves symbolic operands, and checks standard
 constant references. Loading preserves directive order and does not invent
@@ -351,7 +355,7 @@ fn validate(source: &str) -> eyre::Result<()> {
     let mut metadata = header.into_iter().collect::<ProgramHeader>().finish(NoInfo)?;
     let mut context = MetadataLoweringContext::new(&metadata, &symbols)?;
     let code = lower_code_with_metadata(code, &symbols, &metadata, &mut context)?;
-    metadata.strings = context.into_strings();
+    context.finish(&mut metadata);
     let module = metadata.into_module(code, symbols)?;
     assert_eq!(module.code.len(), 2);
     assert_eq!(module.main_function, Some(0));
@@ -801,7 +805,7 @@ fn load(source: &str) -> eyre::Result<Program> {
     let mut metadata = header.into_iter().collect::<ProgramHeader>().finish(NoInfo)?;
     let mut context = MetadataLoweringContext::new(&metadata, &symbols)?;
     let code = lower_code_with_metadata(code, &symbols, &metadata, &mut context)?;
-    metadata.strings = context.into_strings();
+    context.finish(&mut metadata);
     metadata.into_module(code, symbols)
 }
 

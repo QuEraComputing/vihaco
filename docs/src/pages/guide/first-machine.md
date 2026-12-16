@@ -187,7 +187,7 @@ pub fn main() -> eyre::Result<()> {
     let mut metadata = header.into_iter().collect::<ProgramHeader>().finish(NoInfo)?;
     let mut context = MetadataLoweringContext::new(&metadata, &symbols)?;
     let code = lower_code_with_metadata(code, &symbols, &metadata, &mut context)?;
-    metadata.strings = context.into_strings();
+    context.finish(&mut metadata);
     let module = metadata.into_module(code, symbols)?;
     let machine = Machine {
         execution: ExecutionState::new(),
@@ -238,7 +238,7 @@ table, the entry, and a string table derived from the names they mention.
 `MetadataLoweringContext` prepares symbol lookup and interns any string
 literals the instructions use, and `lower_code_with_metadata` checks the
 function declarations against the symbols and turns syntax instructions into
-executable ones. Storing `context.into_strings()` keeps those literals.
+executable ones. Calling `context.finish(&mut metadata)` transfers those literals and any interned array types.
 [Loading SST programs](/guide/parser-advanced) builds on this with custom
 headers and multiple sections.
 

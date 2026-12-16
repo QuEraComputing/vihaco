@@ -5,10 +5,11 @@ pub use crate::builder::ModuleBuilder;
 use crate::color::Themed;
 pub use crate::program_header::{
     ConstantDirective, Focus, FunctionDirective, HeaderError, ProgramDirective, ProgramHeader,
-    StandardDirective, StructDirective,
+    StandardDirective,
 };
 pub use crate::program_metadata::ProgramMetadata;
-use vihaco_abi::{Scalar, Type};
+pub use crate::types::{TypeBody, TypeDef, TypeDirective, TypeExpr, TypeKind, v2_type};
+use vihaco_abi::{Scalar, TypeRef};
 
 /// Index into a section's interned strings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -38,12 +39,12 @@ impl std::fmt::Display for Constant {
 /// A module for a single section.
 ///
 /// `I` is the runtime instruction set. Constants use [`Constant`], and signatures
-/// and struct fields use [`Type`]. Store application metadata in `Info`.
+/// and struct fields use [`TypeRef`]. Store application metadata in `Info`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LocalModule<I, Info = NoInfo> {
     pub code: Vec<I>,
     pub functions: Vec<FunctionInfo>,
-    pub structs: Vec<StructInfo>,
+    pub types: Vec<TypeDef>,
     /// The section's symbol table: every `@name:` definition and its address.
     pub symbols: Vec<Symbol>,
     pub constants: Vec<Constant>,
@@ -61,7 +62,7 @@ where
         Self {
             code: Vec::new(),
             functions: Vec::new(),
-            structs: Vec::new(),
+            types: Vec::new(),
             symbols: Vec::new(),
             constants: Vec::new(),
             strings: Vec::new(),
@@ -111,28 +112,19 @@ pub struct FunctionDecl {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Signature {
     pub params: Vec<Parameter>,
-    pub ret: Vec<Type>,
+    pub ret: Vec<TypeRef>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Parameter {
     pub name: u32, // index into the string interner
-    pub ty: Type,
+    pub ty: TypeRef,
 }
 
-/// A struct type declaration. `Type::Struct(i)` refers to entry `i` of the
-/// struct table. At runtime a struct is a heap object tagged with its struct
-/// index, with one word slot per field in declaration order.
-#[derive(Debug, Clone, PartialEq)]
-pub struct StructInfo {
-    pub name: u32, // index into the string interner
-    pub fields: Vec<FieldInfo>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FieldInfo {
     pub name: u32, // index into the string interner
-    pub ty: Type,
+    pub ty: TypeRef,
 }
 
 /// One symbol table entry: a name bound to an instruction address.
@@ -192,23 +184,34 @@ where
         }
 
         writeln!(f)?;
-        if !self.structs.is_empty() {
+        if !self.types.is_empty() {
             writeln!(f)?;
-            ".struct".keyword().fmt(f)?;
+            ".type".keyword().fmt(f)?;
             writeln!(f)?;
             let name = |index: u32| {
                 self.strings
                     .get(index as usize)
                     .map_or_else(|| format!("#{index}"), Clone::clone)
             };
-            for (struct_idx, info) in self.structs.iter().enumerate() {
-                write!(f, "0x{:04X} {} {{", struct_idx, name(info.name))?;
-                for (field_idx, field) in info.fields.iter().enumerate() {
-                    let sep = if field_idx == 0 { " " } else { ", " };
-                    write!(f, "{sep}{}: {}", name(field.name), field.ty)?;
+            for (index, def) in self.types.iter().enumerate() {
+                write!(f, "0x{index:04X} ")?;
+                if let Some(id) = def.name {
+                    write!(f, "{} ", name(id))?;
                 }
-                let close = if info.fields.is_empty() { "}" } else { " }" };
-                writeln!(f, "{close}")?;
+                match &def.kind {
+                    TypeKind::Scalar(ty) => writeln!(f, "{ty}")?,
+                    TypeKind::Array(elem) => writeln!(f, "array {elem}")?,
+                    TypeKind::Struct(fields) => {
+                        write!(f, "struct(")?;
+                        for (i, field) in fields.iter().enumerate() {
+                            if i > 0 {
+                                write!(f, ", ")?;
+                            }
+                            write!(f, "{}: {}", name(field.name), field.ty)?;
+                        }
+                        writeln!(f, ")")?;
+                    }
+                }
             }
         }
         if !self.source_symbols.is_empty() {

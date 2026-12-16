@@ -131,7 +131,7 @@ pub fn main() -> eyre::Result<()> {
     let mut metadata = header.into_iter().collect::<ProgramHeader>().finish(NoInfo)?;
     let mut context = MetadataLoweringContext::new(&metadata, &symbols)?;
     let code = lower_code_with_metadata(code, &symbols, &metadata, &mut context)?;
-    metadata.strings = context.into_strings();
+    context.finish(&mut metadata);
     let module = metadata.into_module(code, symbols)?;
     let machine = Machine {
         execution: ExecutionState::new(),

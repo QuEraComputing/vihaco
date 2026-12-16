@@ -18,8 +18,8 @@ use std::collections::{BTreeSet, HashMap};
 
 use crate::module::{Constant, FunctionId, StringId};
 use crate::module::{
-    ConstantDirective, FunctionDirective, LocalModule, NoInfo, ProgramDirective, StructDirective,
-    Symbol,
+    ConstantDirective, FunctionDirective, LocalModule, NoInfo, ProgramDirective, Symbol, TypeBody,
+    TypeDef, TypeDirective, TypeKind, v2_type,
 };
 
 /// Name the symbol at an instruction address, for branch targets.
@@ -69,7 +69,7 @@ pub trait StructLayouts {
 pub struct RaiseContext {
     strings: Vec<String>,
     functions: Vec<String>,
-    struct_sizes: Vec<usize>,
+    struct_sizes: Vec<Option<usize>>,
     function_starts: HashMap<u32, usize>,
     labels: HashMap<u32, String>,
     unlabeled: RefCell<BTreeSet<u32>>,
@@ -119,9 +119,12 @@ impl RaiseContext {
             strings: module.strings.clone(),
             functions,
             struct_sizes: module
-                .structs
+                .types
                 .iter()
-                .map(|info| info.fields.len())
+                .map(|info| match &info.kind {
+                    TypeKind::Struct(fields) => Some(fields.len()),
+                    _ => None,
+                })
                 .collect(),
             function_starts,
             labels,
@@ -134,7 +137,8 @@ impl RaiseContext {
         let count = self
             .struct_sizes
             .get(index as usize)
-            .ok_or_else(|| eyre::eyre!("struct {index} is outside the struct table"))?;
+            .and_then(Option::as_ref)
+            .ok_or_else(|| eyre::eyre!("struct {index} does not name a declared struct"))?;
         Ok(u32::try_from(*count)?)
     }
 
@@ -252,6 +256,7 @@ impl<D> ExtraDirectives<D> for NoInfo {
 pub fn header_directives<I, Info>(
     module: &LocalModule<I, Info>,
 ) -> eyre::Result<Vec<ProgramDirective>> {
+    crate::types::validate_table(&module.types, &module.strings)?;
     let string = |index: u32, what: &dyn Fn() -> String| {
         module.strings.get(index as usize).cloned().ok_or_else(|| {
             eyre::eyre!(
@@ -285,12 +290,22 @@ pub fn header_directives<I, Info>(
             .signature
             .params
             .iter()
-            .map(|param| Ok((string(param.name, &|| path("params"))?, param.ty.clone())))
+            .map(|param| {
+                Ok((
+                    string(param.name, &|| path("params"))?,
+                    v2_type(param.ty, &module.types)?,
+                ))
+            })
             .collect::<eyre::Result<_>>()?;
         directives.push(ProgramDirective::Function(FunctionDirective {
             name: string(function.name, &|| path("name"))?,
             params,
-            ret: function.signature.ret.clone(),
+            ret: function
+                .signature
+                .ret
+                .iter()
+                .map(|ty| v2_type(*ty, &module.types))
+                .collect::<eyre::Result<_>>()?,
             locals: function.local_count,
         }));
     }
@@ -310,22 +325,35 @@ pub fn header_directives<I, Info>(
         };
         directives.push(ProgramDirective::Const(directive));
     }
-    for (index, info) in module.structs.iter().enumerate() {
-        let name = string(info.name, &|| format!("structs[{index}].name"))?;
-        let fields = info
-            .fields
+    for (index, def) in module.types.iter().enumerate() {
+        let TypeDef {
+            name: Some(id),
+            kind: TypeKind::Struct(fields),
+        } = def
+        else {
+            eyre::ensure!(
+                def.name.is_none(),
+                "SST v2 cannot represent named type {index}"
+            );
+            continue;
+        };
+        let name = string(*id, &|| format!("types[{index}].name"))?;
+        let fields = fields
             .iter()
             .enumerate()
             .map(|(slot, field)| {
                 Ok((
                     string(field.name, &|| {
-                        format!("structs[{index}].fields[{slot}].name")
+                        format!("types[{index}].fields[{slot}].name")
                     })?,
-                    field.ty.clone(),
+                    v2_type(field.ty, &module.types)?,
                 ))
             })
             .collect::<eyre::Result<_>>()?;
-        directives.push(ProgramDirective::Struct(StructDirective { name, fields }));
+        directives.push(ProgramDirective::Type(TypeDirective {
+            name,
+            body: TypeBody::Struct(fields),
+        }));
     }
     directives.extend(
         module
@@ -341,7 +369,7 @@ pub fn header_directives<I, Info>(
 mod tests {
     use super::*;
     use crate::module::{FunctionInfo, Parameter, ProgramHeader, Signature, SourceSymbolInfo};
-    use vihaco_abi::{Scalar, Type};
+    use vihaco_abi::{Scalar, ScalarType};
 
     fn function(name: u32, file: u32, start: u32, end: u32) -> FunctionInfo {
         FunctionInfo {
@@ -349,9 +377,9 @@ mod tests {
             signature: Signature {
                 params: vec![Parameter {
                     name: 2,
-                    ty: Type::U64,
+                    ty: ScalarType::U64.into(),
                 }],
-                ret: vec![Type::U64],
+                ret: vec![ScalarType::U64.into()],
             },
             local_count: 1,
             start_address: start,
@@ -362,7 +390,7 @@ mod tests {
 
     fn module() -> LocalModule<()> {
         LocalModule {
-            structs: vec![],
+            types: vec![],
             code: vec![(); 4],
             functions: vec![function(0, 3, 2, 4), function(1, 3, 0, 2)],
             symbols: vec![

@@ -9,11 +9,12 @@
 
 use std::collections::HashMap;
 
-use vihaco_abi::Type;
+use vihaco_abi::TypeRef;
 use vihaco_module::module::{
     Constant, ConstantDirective, FunctionId, ProgramDirective, ProgramMetadata, Signature,
     StringId, Symbol,
 };
+use vihaco_module::module::{TypeDef, v2_type};
 use vihaco_parser::{Print, print_quoted};
 
 fn quoted(text: &str) -> String {
@@ -24,12 +25,13 @@ fn quoted(text: &str) -> String {
     }
 }
 
-fn type_name(ty: &Type) -> String {
-    ty.to_source().unwrap_or_else(|_| "?".to_owned())
-}
-
-/// `fn name(a: u64, b: i64) -> u64`, with names resolved through `strings`.
-fn signature(name: &str, signature: &Signature, strings: &[String]) -> String {
+fn signature(name: &str, signature: &Signature, strings: &[String], table: &[TypeDef]) -> String {
+    let type_name = |ty: &TypeRef| {
+        v2_type(*ty, table)
+            .ok()
+            .and_then(|expr| expr.to_source().ok())
+            .unwrap_or_else(|| "?".to_owned())
+    };
     let params: Vec<String> = signature
         .params
         .iter()
@@ -105,7 +107,12 @@ impl<'a> SectionInfo<'a> {
                 };
                 let note = format!(
                     "{}, locals {}, functions[{index}]",
-                    signature(name, &function.signature, &metadata.strings),
+                    signature(
+                        name,
+                        &function.signature,
+                        &metadata.strings,
+                        &metadata.types
+                    ),
                     function.local_count
                 );
                 functions.entry(name.as_str()).or_insert((index, note));
@@ -212,7 +219,7 @@ pub(crate) fn header_notes<Info>(
                 };
                 vec![format!("constants[{index}]{}", target.unwrap_or_default())]
             }
-            ProgramDirective::Struct(_) | ProgramDirective::SourceSymbol(_) => Vec::new(),
+            ProgramDirective::Type(_) | ProgramDirective::SourceSymbol(_) => Vec::new(),
         })
         .collect()
 }

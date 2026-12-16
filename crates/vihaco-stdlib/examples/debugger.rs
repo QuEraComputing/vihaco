@@ -4,7 +4,7 @@
 //! Run with:
 //! `cargo run -p vihaco-stdlib --example debugger`
 
-use vihaco_abi::Type;
+use vihaco_abi::ScalarType;
 use vihaco_module::module::{FunctionInfo, LocalModule, Signature};
 use vihaco_runtime::{
     Apply, BuildMessage, Execute, HasInstructionSet, ReusableMessageRecipe, Step, composite, field,
@@ -107,7 +107,7 @@ fn image(value: u64) -> Image<Instruction> {
             name: 0,
             signature: Signature {
                 params: vec![],
-                ret: vec![Type::U64],
+                ret: vec![ScalarType::U64.into()],
             },
             local_count: 0,
             start_address: 0,

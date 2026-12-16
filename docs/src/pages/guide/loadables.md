@@ -17,7 +17,7 @@ There are three types involved in owning a program:
 
 | Type | What it holds |
 |---|---|
-| `LocalModule<I, Info>` | Runtime code, functions, structs, symbols, constants, strings, entry selection, source symbols, and application metadata |
+| `LocalModule<I, Info>` | Runtime code, functions, type definitions, symbols, constants, strings, entry selection, source symbols, and application metadata |
 | `Image<I, Info>` | The module as owned program data |
 | `Loadable<Image<I, Info>, M>` | The image paired with composite `M`, with methods to run and manage it |
 
@@ -25,7 +25,41 @@ For a machine with instruction set `I`, use `LocalModule<I>` and `Image<I>`.
 Both default to `NoInfo`. If the header carries application metadata such as
 `ExperimentInfo`, use `LocalModule<I, ExperimentInfo>` and
 `Image<I, ExperimentInfo>`. Function signatures and struct fields use
-`vihaco::Type`.
+`vihaco::TypeRef`. Each `TypeRef::Defined(TypeId(i))` selects entry `i` of the
+section's `types` table. Resolve IDs against the module that issued them.
+
+### Building types in Rust
+
+This example declares two distinct array types that share an element type.
+The two inline arrays share a third ID.
+
+```rust
+use vihaco::{ScalarType, TypeId, TypeRef};
+use vihaco::module::{ModuleBuilder, NoInfo, ProgramDirective, TypeBody, TypeDirective};
+
+let mut builder = ModuleBuilder::<TypeId>::new();
+for name in ["Path", "Samples"] {
+    builder.declare(ProgramDirective::Type(TypeDirective {
+        name: name.into(),
+        body: TypeBody::Array(ScalarType::F64.into()),
+    }));
+}
+builder.emit_with(|cx| cx.type_id("Path"));
+builder.emit_with(|cx| cx.type_id("Samples"));
+for _ in 0..2 {
+    builder.emit_with(|cx| cx.intern_array(TypeRef::Scalar(ScalarType::F64)));
+}
+let module = builder.finish(NoInfo)?;
+assert_eq!(module.code, [TypeId(0), TypeId(1), TypeId(2), TypeId(2)]);
+# Ok::<(), eyre::Report>(())
+```
+
+Use `TypeBody::Scalar` for a nominal scalar and `TypeBody::Struct` for
+ordered fields. A `TypeExpr::named("Path")` may refer to a later declaration.
+Use `.array()` on an expression for an inline array. The Rust builder accepts
+these forms today. SST v2 supports struct declarations and inline arrays.
+Emitting a named scalar or named array as v2 returns an error because
+the text would lose the declared identity.
 
 First build a valid module by parsing and lowering source or decoding a binary
 program. Then wrap it in `Image::new(module)` and pair it with a machine using

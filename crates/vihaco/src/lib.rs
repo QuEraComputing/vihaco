@@ -53,7 +53,7 @@ pub use runtime::{
 };
 
 pub use traits::{FromBytes, FromText, Reset};
-pub use vihaco_abi::{Lower, Raise, Runtime, Syntax};
+pub use vihaco_abi::{Lower, Raise, Runtime, Syntax, TypeId, TypeRef};
 pub use vihaco_parser::Parse;
 pub use vihaco_parser::Print;
 pub use vihaco_parser::SurfaceInstruction;

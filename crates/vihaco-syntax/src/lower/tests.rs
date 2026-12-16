@@ -39,7 +39,7 @@ fn symbol(name: &str, address: u32) -> Symbol {
 
 fn one_function_metadata() -> ProgramMetadata {
     ProgramMetadata {
-        structs: vec![],
+        types: vec![],
         functions: vec![decl(0, 2, 1)],
         constants: vec![],
         strings: vec!["main".into(), "test.sst".into()],
@@ -170,9 +170,9 @@ mod symbols {
         multiplier: u32,
     }
 
-    impl vihaco_module::loader::InternedStrings for CustomContext {
-        fn take_strings(&mut self) -> Vec<String> {
-            self.symbols.take_strings()
+    impl vihaco_module::loader::InternedTables for CustomContext {
+        fn finish_tables<Info>(&mut self, metadata: &mut ProgramMetadata<Info>) {
+            self.symbols.finish_tables(metadata)
         }
     }
 
@@ -235,7 +235,7 @@ mod symbols {
 
     fn metadata() -> ProgramMetadata {
         ProgramMetadata {
-            structs: vec![],
+            types: vec![],
             strings: vec![
                 "main".into(),
                 "helper".into(),
@@ -303,7 +303,7 @@ mod symbols {
             .params
             .push(vihaco_module::module::Parameter {
                 name: 0,
-                ty: vihaco_abi::Type::U64,
+                ty: vihaco_abi::ScalarType::U64.into(),
             });
         assert!(parsed.lower_with_metadata(metadata, &mut context).is_err());
 
