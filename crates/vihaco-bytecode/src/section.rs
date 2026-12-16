@@ -91,43 +91,21 @@ impl<C> std::fmt::Debug for BytecodeSectionView<'_, C> {
 }
 
 /// A lightweight view into one section of an SST file.
-pub struct SSTSectionView<'bc, C> {
+#[derive(Clone)]
+pub struct SSTSectionView<'bc> {
     contents: &'bc str,
-    context: ContextHandle<C>,
     entry: &'bc SectionEntry,
 }
 
-impl<C> Clone for SSTSectionView<'_, C> {
-    fn clone(&self) -> Self {
-        Self {
-            contents: self.contents,
-            context: self.context.clone(),
-            entry: self.entry,
-        }
-    }
-}
-
-impl<'bc, C> SSTSectionView<'bc, C> {
-    pub(crate) fn from_parts(
-        contents: &'bc str,
-        context: ContextHandle<C>,
-        entry: &'bc SectionEntry,
-    ) -> Self {
-        Self {
-            contents,
-            context,
-            entry,
-        }
+impl<'bc> SSTSectionView<'bc> {
+    pub(crate) fn from_parts(contents: &'bc str, entry: &'bc SectionEntry) -> Self {
+        Self { contents, entry }
     }
 
     /// The section's name (from `.section <name>`). Names only select
     /// sections; execution uses addresses.
     pub fn name(&self) -> &'bc str {
         &self.entry.name
-    }
-
-    pub fn context_handle(&self) -> ContextHandle<C> {
-        self.context.clone()
     }
 
     /// The raw text of the section's `.header` block (empty when omitted).
@@ -164,7 +142,7 @@ impl<'bc, C> SSTSectionView<'bc, C> {
     }
 }
 
-impl<C> std::fmt::Debug for SSTSectionView<'_, C> {
+impl std::fmt::Debug for SSTSectionView<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SSTSectionView")
             .field("name", &self.name())

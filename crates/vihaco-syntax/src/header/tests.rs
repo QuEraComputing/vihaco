@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::ParsedModule;
-use vihaco_bytecode::{NoContext, SSTFile};
+use vihaco_bytecode::SSTFile;
 
 // No Clone implementation: parsing and iteration must not require one.
 #[derive(Debug, PartialEq, vihaco_parser_derive::Parse)]
@@ -59,7 +59,7 @@ fn collections_are_parsed_through_the_section_header_interface() -> eyre::Result
         Halt,
     }
 
-    let file = SSTFile::<NoContext>::from_text(
+    let file = SSTFile::from_text(
         "sst v3\n.section main\n.header\ndevice gain 2\n.text\n@main: example.halt\n",
     )?;
     let parsed = ParsedModule::<Instruction, HeaderDeclarations<Declaration>>::parse_section(

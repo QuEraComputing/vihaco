@@ -135,7 +135,7 @@ impl<I, H> ParsedModule<I, H> {
     /// table against the header metadata. On failure the error names the first
     /// problem by file line and column; [`crate::spanned::parse_text`] reports
     /// every problem with its span.
-    pub fn parse_section<'src, C>(section: SSTSectionView<'src, C>) -> eyre::Result<Self>
+    pub fn parse_section<'src>(section: SSTSectionView<'src>) -> eyre::Result<Self>
     where
         H: SSTHeader,
         I: vihaco_parser::Parse<'src> + 'src,

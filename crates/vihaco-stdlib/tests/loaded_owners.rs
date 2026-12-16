@@ -3,7 +3,7 @@
 
 use std::ops::ControlFlow;
 use vihaco_abi::{TypeId, TypeRef, traits::FromText};
-use vihaco_bytecode::{NoContext, SSTFile, SSTHeader, SSTSectionView};
+use vihaco_bytecode::{SSTFile, SSTHeader, SSTSectionView};
 use vihaco_cpu::CPU;
 use vihaco_module::{
     loader::MetadataLoweringContext,
@@ -146,9 +146,7 @@ impl FromText for Header {
 
 impl SSTHeader for Header {}
 
-fn construct_image<'src, M>(
-    section: SSTSectionView<'src, NoContext>,
-) -> eyre::Result<MachineImage<M>>
+fn construct_image<'src, M>(section: SSTSectionView<'src>) -> eyre::Result<MachineImage<M>>
 where
     M: HasInstructionSet,
     M::Syntax: Parse<'src> + 'src + Lower<MetadataLoweringContext, Runtime = M::Runtime>,
@@ -197,7 +195,7 @@ fn controller_image(value: u64) -> MachineImage<ControllerMachine> {
             &format!("execution::program::const_u64 {value}\nexecution::program::ret 1"),
         )
     );
-    let file = SSTFile::<NoContext>::from_text(&source).unwrap();
+    let file = SSTFile::from_text(&source).unwrap();
     construct_image::<ControllerMachine>(file.section("controller").unwrap()).unwrap()
 }
 
@@ -232,7 +230,7 @@ fn sibling_loadables_construct_and_execute_independent_programs() {
         "sst v{}\n{controller}\n{child}",
         vihaco_bytecode::SST_VERSION,
     );
-    let file = SSTFile::<NoContext>::from_text(&source).unwrap();
+    let file = SSTFile::from_text(&source).unwrap();
     let controller_program =
         construct_image::<ControllerMachine>(file.section("controller").unwrap()).unwrap();
     let sequencer_image =
@@ -295,7 +293,7 @@ execution::program::ret 1
 
 fn load_struct_program(main_body: &str) -> eyre::Result<MachineImage<SequencerMachine>> {
     let source = struct_program(main_body);
-    let file = SSTFile::<NoContext>::from_text(&source)?;
+    let file = SSTFile::from_text(&source)?;
     construct_image::<SequencerMachine>(file.section("root").expect("root section"))
 }
 
@@ -320,7 +318,7 @@ execution::program::ret 1",
         .section::<SequencerMachine>("root", &image.module)
         .finish(vihaco_sst::FormatOptions::without_generated_comments())
         .unwrap();
-    let file = SSTFile::<NoContext>::from_text(&source).unwrap();
+    let file = SSTFile::from_text(&source).unwrap();
     let image = construct_image::<SequencerMachine>(file.section("root").unwrap()).unwrap();
 
     let mut loaded = Loadable::new(
@@ -361,7 +359,7 @@ execution::program::ret 1";
     let source = vihaco_sst::Emitter::new()
         .section::<SequencerMachine>("root", &image.module)
         .finish(vihaco_sst::FormatOptions::without_generated_comments())?;
-    let file = SSTFile::<NoContext>::from_text(&source)?;
+    let file = SSTFile::from_text(&source)?;
     let reloaded = construct_image::<SequencerMachine>(file.section("root").unwrap())?;
     assert_eq!(reloaded.module.types, *types);
     Ok(())
@@ -530,7 +528,7 @@ fn failed_image_construction_leaves_installed_program_unchanged() {
             "execution::program::const_u64 17\nexecution::program::ret 1",
         )
     );
-    let file = SSTFile::<NoContext>::from_text(&source).unwrap();
+    let file = SSTFile::from_text(&source).unwrap();
     let image_pointer = loaded.image().module.code.as_ptr();
     assert!(construct_image::<ControllerMachine>(file.section("controller").unwrap()).is_err());
     assert_eq!(loaded.image().module.code.as_ptr(), image_pointer);
@@ -600,7 +598,7 @@ fn sequencer() -> SequencerMachine {
 }
 
 fn points_image(text: &str) -> eyre::Result<MachineImage<SequencerMachine>> {
-    let file = SSTFile::<NoContext>::from_text(text)?;
+    let file = SSTFile::from_text(text)?;
     construct_image::<SequencerMachine>(file.section("root").unwrap())
 }
 

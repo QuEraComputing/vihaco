@@ -15,7 +15,7 @@
 //! - `--disasm`: load the file, then disassemble the loaded program back to
 //!   SST and print it.
 
-use vihaco_bytecode::{NoContext, SSTFile};
+use vihaco_bytecode::SSTFile;
 use vihaco_cpu::CPU;
 use vihaco_module::{
     loader::MetadataLoweringContext,
@@ -203,7 +203,7 @@ struct Runtime {
 impl Runtime {
     fn from_sst(source: &str) -> eyre::Result<Self> {
         // 1. Read the container and select this runtime field's program section.
-        let file = SSTFile::<NoContext>::from_text(source)?;
+        let file = SSTFile::from_text(source)?;
         let section = file
             .section("controller")
             .ok_or_else(|| eyre::eyre!("missing controller section"))?;
