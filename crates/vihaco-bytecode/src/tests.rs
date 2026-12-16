@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 use super::*;
-use crate::NoContext;
 use crate::file::{BytecodeFile, SSTFile};
 use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
 use std::io::Read;
@@ -22,12 +21,6 @@ struct WrappedContext {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SectionNameContext {
-    section_names: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct TextContext {
-    raw: String,
     section_names: Vec<String>,
 }
 
@@ -66,54 +59,6 @@ impl BytecodeGlobalContext for WrappedContext {
         Ok(Self {
             inner: SectionNameContext::from_bytes(bytes)?,
         })
-    }
-}
-
-impl SSTGlobalContext for WrappedContext {
-    fn from_text(text: &str) -> eyre::Result<Self> {
-        Ok(Self {
-            inner: <TextContext as SSTGlobalContext>::from_text(text)?.into(),
-        })
-    }
-}
-
-impl From<TextContext> for SectionNameContext {
-    fn from(context: TextContext) -> Self {
-        Self {
-            section_names: context.section_names,
-        }
-    }
-}
-
-impl SectionNameResolver for TextContext {
-    fn section_name(&self, index: u32) -> Option<&str> {
-        self.section_names.get(index as usize).map(String::as_str)
-    }
-}
-
-impl BytecodeGlobalContext for TextContext {
-    fn from_bytes(bytes: &[u8]) -> eyre::Result<Self> {
-        let raw = std::str::from_utf8(bytes)?.to_string();
-        let section_names = raw
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty())
-            .map(ToOwned::to_owned)
-            .collect();
-        Ok(Self { raw, section_names })
-    }
-}
-
-impl SSTGlobalContext for TextContext {
-    fn from_text(text: &str) -> eyre::Result<Self> {
-        let raw = text.to_string();
-        let section_names = raw
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty())
-            .map(ToOwned::to_owned)
-            .collect();
-        Ok(Self { raw, section_names })
     }
 }
 
@@ -255,7 +200,10 @@ fn parses_binary_file_with_custom_context_representation() {
     .unwrap();
 
     assert_eq!(parsed.context().inner.section_names, ["cpu"]);
-    assert_eq!(parsed.section("cpu").unwrap().name(), "cpu");
+    assert_eq!(VERSION, 2);
+    let section = parsed.section("cpu").unwrap();
+    assert!(parsed.context_handle().ptr_eq(&section.context_handle()));
+    assert_eq!(section.name(), "cpu");
 }
 
 #[test]
@@ -403,15 +351,14 @@ fn sst(body: &str) -> String {
     format!("sst v{SST_VERSION}\n{body}")
 }
 
-fn parse_sst(body: &str) -> eyre::Result<SSTFile<TextContext>> {
+fn parse_sst(body: &str) -> eyre::Result<SSTFile> {
     SSTFile::from_text(&sst(body))
 }
 
 #[test]
-fn parses_sst_context_and_flat_sections() {
+fn parses_sst_flat_sections() {
     let parsed = parse_sst(
-        "\n.global\n    cpu\n    alu\n\n\
-         .section cpu  ; the controller\n\
+        ".section cpu  ; the controller\n\
          .header\n    cpu header\n\
          .text\n    cpu text\n\n\
          .section alu\n\
@@ -419,7 +366,6 @@ fn parses_sst_context_and_flat_sections() {
     )
     .unwrap();
 
-    assert_eq!(parsed.context().section_names, ["cpu", "alu"]);
     assert_eq!(
         parsed.sections().map(|s| s.name()).collect::<Vec<_>>(),
         ["cpu", "alu"]
@@ -458,41 +404,69 @@ fn parses_sst_with_crlf_line_endings_and_indented_directives() {
 
 #[test]
 fn parses_sst_file_with_no_sections() {
-    let parsed = SSTFile::<NoContext>::from_text("sst v3\n").unwrap();
+    let parsed = SSTFile::from_text("sst v3\n").unwrap();
     assert_eq!(parsed.sections().len(), 0);
 }
 
 #[test]
-fn parses_sst_empty_context_when_global_is_omitted() {
-    let parsed = parse_sst(".section main\n").unwrap();
-    assert!(parsed.context().section_names.is_empty());
-
-    let parsed = SSTFile::<NoContext>::from_text(&sst(".global\n\n.section main\n")).unwrap();
-    assert_eq!(parsed.context(), &NoContext);
+fn rejects_removed_global_blocks() {
+    for body in [
+        ".global\n",
+        ".global\ncpu\n.section main\n",
+        ".global arg\n",
+        ".section main\n.header\n.global\n",
+        ".section main\n.text\n.global\n",
+    ] {
+        let error = parse_sst(body).unwrap_err();
+        assert!(
+            error.to_string().contains("`.global` was removed"),
+            "{error}"
+        );
+    }
 }
 
 #[test]
-fn rejects_no_context_file_with_non_empty_global() {
-    let err = SSTFile::<NoContext>::from_text(&sst(".global\ncpu\n.section main\n")).unwrap_err();
-    assert!(
-        err.to_string()
-            .contains("NoContext accepts only an empty global section")
+fn recovering_scan_isolates_removed_blocks() {
+    let text = concat!(
+        "sst v3\r\n.section a\r\n.header\r\n.global_rate 5\r\n",
+        "  .global ; bad\r\nignored\r\n",
+        ".text\r\nprint \".global\"\r\n; .global\r\n",
+        ".global\r\nignored\r\n",
+        ".section b\r\n.text\r\nhalt\r\n",
+    );
+    let layout = scan_sst(text);
+    assert_eq!(layout.errors.len(), 2);
+    assert_eq!(layout.errors[0].line, 5);
+    assert_eq!(&text[layout.errors[0].span.clone()], ".global");
+    assert_eq!(layout.errors[1].line, 10);
+    let a = &layout.sections[0];
+    assert_eq!(
+        &text[a.header.as_ref().unwrap().body.clone()],
+        ".global_rate 5\r\n"
+    );
+    assert_eq!(
+        &text[a.text.as_ref().unwrap().body.clone()],
+        "print \".global\"\r\n; .global\r\n"
+    );
+    assert_eq!(
+        &text[layout.sections[1].text.as_ref().unwrap().body.clone()],
+        "halt\r\n"
     );
 }
 
 #[test]
 fn rejects_sst_bad_or_missing_version() {
-    let err = SSTFile::<NoContext>::from_text("sst v1\n.section main\n").unwrap_err();
+    let err = SSTFile::from_text("sst v1\n.section main\n").unwrap_err();
     assert!(
         err.to_string()
             .contains("unsupported sst version 1 (expected 3)"),
         "{err}"
     );
 
-    let err = SSTFile::<NoContext>::from_text(".section main\n").unwrap_err();
+    let err = SSTFile::from_text(".section main\n").unwrap_err();
     assert!(err.to_string().contains("expected `sst v3`"), "{err}");
 
-    let err = SSTFile::<NoContext>::from_text("").unwrap_err();
+    let err = SSTFile::from_text("").unwrap_err();
     assert!(err.to_string().contains("expected `sst v3`"), "{err}");
 }
 
@@ -534,7 +508,7 @@ fn rejects_sst_blocks_outside_a_section() {
 
 #[test]
 fn sst_comment_lines_are_allowed_outside_blocks() {
-    let file = SSTFile::<TextContext>::from_text(
+    let file = SSTFile::from_text(
         "; before the version\nsst v3\n; after it\n.section cpu\n; before .text\n.text\nhalt\n",
     )
     .unwrap();
@@ -547,7 +521,7 @@ fn rejects_sst_content_outside_a_block() {
     let err = parse_sst("stray\n").unwrap_err();
     assert!(
         err.to_string()
-            .contains("line 2: unexpected content; expected `.global` or `.section <name>`"),
+            .contains("line 2: unexpected content; expected `.section <name>`"),
         "{err}"
     );
 
@@ -556,22 +530,6 @@ fn rejects_sst_content_outside_a_block() {
         err.to_string().contains(
             "line 3: unexpected content; expected `.header`, `.text`, or `.section <name>`"
         ),
-        "{err}"
-    );
-}
-
-#[test]
-fn rejects_sst_misplaced_or_duplicate_global() {
-    let err = parse_sst(".section cpu\n.global\n").unwrap_err();
-    assert!(
-        err.to_string()
-            .contains("`.global` must come before any `.section`"),
-        "{err}"
-    );
-
-    let err = parse_sst(".global\n.global\n").unwrap_err();
-    assert!(
-        err.to_string().contains("duplicate `.global` block"),
         "{err}"
     );
 }
@@ -614,11 +572,7 @@ fn scan_reports_every_framing_error_with_locations() {
     assert_eq!(
         errors,
         [
-            (
-                2,
-                "stray",
-                "unexpected content; expected `.global` or `.section <name>`"
-            ),
+            (2, "stray", "unexpected content; expected `.section <name>`"),
             (4, "a b", "`.section` expects a single name, found `a b`"),
             (7, ".header", "section `cpu` declares duplicate `.header`"),
             (8, "cpu", "duplicate section `cpu`"),
@@ -635,7 +589,7 @@ fn scan_reports_every_framing_error_with_locations() {
     assert_eq!(&text[header.directive], ".header");
     assert_eq!(&text[header.body], "");
     // The fail-fast parser reports the first classification error.
-    let err = SSTFile::<NoContext>::from_text(text).unwrap_err();
+    let err = SSTFile::from_text(text).unwrap_err();
     assert_eq!(
         err.to_string(),
         "line 4: `.section` expects a single name, found `a b`"
@@ -645,7 +599,7 @@ fn scan_reports_every_framing_error_with_locations() {
 #[test]
 fn section_views_expose_file_spans() {
     let text = "sst v3\n.section main\n.header\nh\n.text\nt\n";
-    let file = SSTFile::<NoContext>::from_text(text).unwrap();
+    let file = SSTFile::from_text(text).unwrap();
     let section = file.section("main").unwrap();
     assert_eq!(&section.file_text()[section.header_span()], "h\n");
     assert_eq!(&section.file_text()[section.text_span()], "t\n");

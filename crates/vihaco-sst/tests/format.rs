@@ -378,37 +378,28 @@ fn machine_specific_annotations_are_added_by_hooks() {
 }
 
 #[test]
-fn the_global_block_is_kept_verbatim() {
-    struct RawContext(String);
-    impl vihaco_bytecode::SSTGlobalContext for RawContext {
-        fn from_text(text: &str) -> eyre::Result<Self> {
-            Ok(Self(text.to_owned()))
-        }
-    }
-    let mut formatter = Formatter::with_checker(
-        ProgramChecker::<Machine>::new().with_global_context::<RawContext>(),
-    )
-    .options(FormatOptions::without_generated_comments());
-    for body in [
-        "device a\n",
-        "  device   a { x }   \r\n\r\n  ; kept\r\n\r\n\r\n",
-    ] {
-        let text = format!(
-            "sst v3\n.global ; context\n{body}.section main\n.header{HEADER}\
-             .text\n@main: t.halt\n@helper: t.halt\n"
+fn formatter_rejects_removed_global_even_when_empty() {
+    let mut formatter = Formatter::<Machine>::new();
+    for body in ["", "device a\n"] {
+        let text = format!("sst v3\n.global ; context\n{body}.section main\n.text\n");
+        let report = formatter.format(&source(&text)).unwrap_err();
+        assert!(
+            report.diagnostics[0]
+                .to_string()
+                .contains("`.global` was removed")
         );
+    }
+}
+
+#[test]
+fn comments_after_version_survive_with_or_without_sections() {
+    let mut formatter = Formatter::<Machine>::new();
+    for tail in ["", ".section main\n.text\n"] {
+        let text = format!("sst v3\n; .global\n{tail}");
         let formatted = formatter.format(&source(&text)).unwrap();
         assert!(
-            formatted.starts_with(&format!(
-                "sst v3\n\n.global  ; context\n{body}.section main\n"
-            )),
+            formatted.starts_with("sst v3\n\n; .global\n"),
             "{formatted}"
-        );
-        let original = vihaco_bytecode::SSTFile::<RawContext>::from_text(&text).unwrap();
-        let formatted_file = vihaco_bytecode::SSTFile::<RawContext>::from_text(&formatted).unwrap();
-        assert_eq!(
-            original.context_handle().0,
-            formatted_file.context_handle().0
         );
         assert_eq!(formatter.format(&source(&formatted)).unwrap(), formatted);
     }

@@ -15,10 +15,7 @@ mod tests;
 pub use container::sst::{
     SSTBlockLayout, SSTFramingError, SSTLayout, SSTSectionLayout, scan as scan_sst,
 };
-pub use context::{
-    BytecodeGlobalContext, ContextHandle, GlobalContext, NoContext, SSTGlobalContext,
-    SectionNameResolver,
-};
+pub use context::{BytecodeGlobalContext, ContextHandle, SectionNameResolver};
 pub use file::{BytecodeFile, SSTFile};
 pub use format::{
     BytecodeHeader, ConstantId, FLAGS, MAGIC, SST_VERSION, SSTHeader, VERSION, WriteBytecodeHeader,

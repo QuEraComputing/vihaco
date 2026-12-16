@@ -3,12 +3,6 @@
 
 use std::sync::Arc;
 
-/// Marker context for SST files that do not carry global metadata.
-///
-/// `NoContext` accepts an omitted or empty global section.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct NoContext;
-
 /// Resolve section-name indexes stored in bytecode files.
 ///
 /// Bytecode section table entries store section names indirectly, so parsing a
@@ -22,29 +16,7 @@ pub trait BytecodeGlobalContext: Sized + SectionNameResolver {
     fn from_bytes(bytes: &[u8]) -> eyre::Result<Self>;
 }
 
-/// A global context that can be parsed from SST text.
-pub trait SSTGlobalContext: Sized {
-    fn from_text(text: &str) -> eyre::Result<Self>;
-}
-
-/// A global context that supports both bytecode and SST representations.
-pub trait GlobalContext: BytecodeGlobalContext + SSTGlobalContext {}
-
-impl<T> GlobalContext for T where T: BytecodeGlobalContext + SSTGlobalContext {}
-
-impl SSTGlobalContext for NoContext {
-    fn from_text(text: &str) -> eyre::Result<Self> {
-        if text.trim().is_empty() {
-            Ok(Self)
-        } else {
-            Err(eyre::eyre!(
-                "NoContext accepts only an empty global section"
-            ))
-        }
-    }
-}
-
-/// The public handle for a global context.
+/// The shared handle for a bytecode global context.
 ///
 /// To avoid needing explicit lifetimes permeating throughout
 /// machine definitions, we wrap the context in an [`Arc`] to drop it

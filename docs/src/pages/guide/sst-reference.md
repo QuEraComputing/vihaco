@@ -77,11 +77,11 @@ application-specific header directives from the module's extra metadata.
 
 ## File and section structure
 
-SST is a line-based, assembly-style file. Emit `sst v3` first, then an optional
-`.global` block, then one or more named sections. Each block directive sits on
-its own line and opens a block that runs until the next block directive or the
-end of the file; there are no closing markers. This is a complete program for a
-machine with an `execution` device using the standard program dialect:
+SST is a line-based, assembly-style file. Start with `sst v3`, followed
+by zero or more named sections. Each block directive sits on its own line
+and opens a block that runs until the next block directive or the end of
+the file. This example uses the standard program dialect on a machine
+with an `execution` device.
 
 ```text
 sst v3
@@ -101,8 +101,7 @@ The block directives are:
 
 | Directive | Meaning |
 |---|---|
-| `sst v3` | Format version. Must be the first non-blank line. |
-| `.global` | Optional global context in a consumer-defined grammar. Must come before any `.section`; omit it for loaders using `NoContext`. |
+| `sst v3` | Format version. Only comments and blank lines may precede it. |
 | `.section <name>` | Starts a new section. Names are required, unique within the file, and contain no whitespace. |
 | `.header` | The current section's header: one directive per line, such as `.func @main() -> u64, locals 0`. |
 | `.text` | The current section's code: a flat instruction stream with `@name:` symbol definitions. |
@@ -110,9 +109,9 @@ The block directives are:
 Sections are a flat list; there is no nesting and no implicit root. Each may
 contain at most one `.header` and one `.text`, in either order. An omitted block
 yields empty text to the consumer; a runnable program still needs the content
-its loader requires. Every other line belongs to the enclosing block and is
-passed to the target's grammar unchanged; only these five directives are
-reserved, so header directives such as `.func` are block content.
+its loader requires. Within a block, only `.section`, `.header` and `.text` start
+new blocks. The reader rejects the obsolete `.global` directive and passes
+header directives such as `.func` to the section parser.
 
 A section is an independently loadable unit. Its name exists only so a loader
 can select it with `file.section(name)`. Execution relies on instruction
@@ -135,8 +134,7 @@ including block directive lines, and may stand on their own line anywhere in
 the file, even before `sst v3` or between `.section` and its first block. Inside a
 bracket-continued statement they may also end each continued line. A `;`
 inside a string literal is part of the string, so string literals cannot span
-lines (write `\n`). The `.global` block is consumer-defined and decides its own
-comment rules.
+lines (write `\n`).
 
 A comment on its own line that starts with `;;` (but not `;;;`) is
 *generated*: tools such as the [formatter](#formatting-sst-files) write it
@@ -317,6 +315,16 @@ and reference lifetime. It cannot infer the type of an arbitrary stored word.
 
 ### Migrating from SST v2
 
+Remove every `.global` block, even if empty. Before upgrading, extract
+its contents with the old reader and your application's schema. Move
+program settings into custom section headers and pass shared settings
+to each loader from the application.
+
+Use `SSTFile::from_text(source)` without a type argument and
+`SSTSectionView<'src>` for a borrowed section. For binary loaders, replace
+a combined `GlobalContext` bound with `BytecodeGlobalContext`. VHBC stays
+at v2 and retains its global payload and section name resolver.
+
 Read the old declarations in order to map struct ordinals and field slots
 to names. Resolve every index before reordering declarations. Stop on an
 unknown ordinal or slot. Change the version line to `sst v3` after rewriting
@@ -365,7 +373,7 @@ missing declarations or select an entry function for you.
 For the minimal file above, this loader validates and assembles the program:
 
 ```rust
-use vihaco::{HasInstructionSet, NoContext, SSTFile, composite};
+use vihaco::{HasInstructionSet, SSTFile, composite};
 use vihaco::loader::MetadataLoweringContext;
 use vihaco::module::{NoInfo, ProgramDirective, ProgramHeader};
 use vihaco::syntax::{HeaderDeclarations, ParsedModule, lower_code_with_metadata};
@@ -378,7 +386,7 @@ struct Machine {
 
 fn validate(source: &str) -> eyre::Result<()> {
     type SourceInstruction = <Machine as HasInstructionSet>::Syntax;
-    let file = SSTFile::<NoContext>::from_text(source)?;
+    let file = SSTFile::from_text(source)?;
     let section = file
         .section("main")
         .ok_or_else(|| eyre::eyre!("missing main section"))?;
@@ -603,12 +611,8 @@ has the same headers, code, symbols, and comments as the input.
 ### Layout
 
 - Block directives start at column 0, one per line; a directive's comment
-  follows it after two spaces. One blank line precedes `.global` and each
-  `.section`, except that the first section after `.global` keeps its spacing.
+  follows it after two spaces. One blank line precedes each `.section`.
   `.header` and `.text` follow without a blank line and keep their order.
-- The consumer defines the grammar for the `.global` body. The formatter
-  preserves every byte of the body, including whitespace before the next
-  section.
 - Header directives are indented four spaces under `.header`, like
   instructions under `.text`, one per line, in source order. Indentation is
   only layout: the parser ignores it.
@@ -646,7 +650,7 @@ the item. If a comment's position inside a declaration cannot be matched to the
 printed declaration, it is moved above the declaration. A multiline
 declaration with an inline `;;` comment keeps its line breaks so the
 comment remains a user comment. A comment outside
-every block (before `sst v3`, before the first `.global` or `.section`, or
+every block (before `sst v3`, before the first `.section`, or
 between `.section` and its first block) stays directly above the directive
 that follows it.
 
@@ -780,8 +784,7 @@ or by the default set with `default_section::<M>()`; a section with neither is
 an error (``no machine is registered for section `dsp` ``), and so is a
 registered section the file lacks. `section_with` and `default_with` accept a
 configured `ProgramChecker` or `Formatter`, for example one with an
-application header. The `.global` block belongs to the file: set its grammar
-with `with_global_context::<C>()` on the `FileChecker` or `FileFormatter`.
+application header.
 
 ## Disassembling programs
 
@@ -824,7 +827,7 @@ the same layout and `;;` notes as `format_program`:
 #     #[device(1)]
 #     calculator: Calculator,
 # }
-use vihaco::{HasInstructionSet, NoContext, SSTFile};
+use vihaco::{HasInstructionSet, SSTFile};
 use vihaco::loader::MetadataLoweringContext;
 use vihaco::module::{LocalModule, NoInfo, ProgramDirective, ProgramHeader};
 use vihaco::syntax::{HeaderDeclarations, ParsedModule, lower_code_with_metadata};
@@ -834,7 +837,7 @@ type Program = LocalModule<<Machine as HasInstructionSet>::Runtime>;
 
 /// Load the `main` section, as in "Validate compiler output".
 fn load(source: &str) -> eyre::Result<Program> {
-    let file = SSTFile::<NoContext>::from_text(source)?;
+    let file = SSTFile::from_text(source)?;
     let section = file.section("main").ok_or_else(|| eyre::eyre!("missing main section"))?;
     let ParsedModule { header, code, symbols } = ParsedModule::<
         <Machine as HasInstructionSet>::Syntax, HeaderDeclarations<ProgramDirective>

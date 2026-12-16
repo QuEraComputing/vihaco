@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 use super::{
-    context::{BytecodeGlobalContext, ContextHandle, SSTGlobalContext},
+    context::{BytecodeGlobalContext, ContextHandle},
     section::{BytecodeSectionView, SSTSectionView},
 };
 use crate::container::SectionEntry;
@@ -66,57 +66,32 @@ where
     }
 }
 
-/// A parsed SST file: a global context plus a flat list of named sections.
+/// An SST file and its named sections in source order.
 #[derive(Debug, Clone)]
-pub struct SSTFile<C> {
+pub struct SSTFile {
     contents: String,
-    context: ContextHandle<C>,
     sections: Vec<SectionEntry>,
 }
 
-impl<C> SSTFile<C> {
-    pub fn context(&self) -> &C {
-        self.context.get()
-    }
-
-    pub fn context_handle(&self) -> ContextHandle<C> {
-        self.context.clone()
+impl SSTFile {
+    /// Parse the framing and retain the source for borrowed section views.
+    pub fn from_text(text: &str) -> eyre::Result<Self> {
+        let sections = crate::container::sst::parse_file(text)?;
+        Ok(Self {
+            contents: text.to_owned(),
+            sections,
+        })
     }
 
     /// All sections, in file order.
-    pub fn sections(&self) -> impl ExactSizeIterator<Item = SSTSectionView<'_, C>> + '_ {
-        self.sections.iter().map(|entry| self.view(entry))
+    pub fn sections(&self) -> impl ExactSizeIterator<Item = SSTSectionView<'_>> + '_ {
+        self.sections
+            .iter()
+            .map(|entry| SSTSectionView::from_parts(&self.contents, entry))
     }
 
     /// The section named `name`, if present.
-    pub fn section(&self, name: &str) -> Option<SSTSectionView<'_, C>> {
-        self.sections
-            .iter()
-            .find(|entry| entry.name == name)
-            .map(|entry| self.view(entry))
-    }
-
-    fn view<'bc>(&'bc self, entry: &'bc SectionEntry) -> SSTSectionView<'bc, C> {
-        SSTSectionView::from_parts(self.contents.as_str(), self.context.clone(), entry)
-    }
-}
-
-impl<C> SSTFile<C>
-where
-    C: SSTGlobalContext,
-{
-    /// Parse an SST file from text.
-    pub fn from_text(text: &str) -> eyre::Result<Self> {
-        let parsed = crate::container::sst::parse_file(text)?;
-        let context = C::from_text(
-            text.get(parsed.context)
-                .ok_or_else(|| eyre::eyre!("global context is out of bounds"))?,
-        )?;
-
-        Ok(SSTFile {
-            contents: text.to_string(),
-            context: ContextHandle::new(context),
-            sections: parsed.sections,
-        })
+    pub fn section(&self, name: &str) -> Option<SSTSectionView<'_>> {
+        self.sections().find(|section| section.name() == name)
     }
 }

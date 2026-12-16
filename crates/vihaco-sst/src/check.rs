@@ -11,7 +11,7 @@
 //! - [`check_file`] adds section contents through a [`SectionChecker`], the
 //!   plug-in point for header and instruction parsers. The helpers in this
 //!   module ([`parse_instructions`], [`parse_declarations`],
-//!   [`parse_opaque_header`], [`check_global_context`]) turn the standard
+//!   [`parse_opaque_header`]) turn the standard
 //!   parsers' errors into diagnostics for custom checkers.
 //! - [`ProgramChecker`] is the typed checker for a `#[composite]` machine `M`:
 //!   header and `.text` syntax, symbols, header directives, function bindings,
@@ -30,11 +30,9 @@ mod parse;
 mod program;
 
 pub use file::FileChecker;
-pub(crate) use file::{AsSectionChecker, Routed, Routes};
+pub(crate) use file::{AsSectionChecker, Routes};
 pub use framing::{Block, Framing, Section, check_framing, scan};
-pub use parse::{
-    check_global_context, parse_declarations, parse_instructions, parse_opaque_header,
-};
+pub use parse::{parse_declarations, parse_instructions, parse_opaque_header};
 pub use program::{
     CheckHeader, CheckedMetadata, ContextLowering, Declarations, Lowering, MetadataLowering,
     NoLowering, ProgramChecker, StandardHeader, check_machine, check_program,
@@ -50,12 +48,6 @@ use crate::source::SourceFile;
 /// too. Sections are visited in file order, including duplicates and sections
 /// whose directive was malformed.
 pub trait SectionChecker {
-    /// Check the `.global` block. The block is empty (and has no directive)
-    /// when the file omits it. The default accepts anything.
-    fn check_global(&mut self, global: &Block<'_>, out: &mut Diagnostics<'_>) {
-        let _ = (global, out);
-    }
-
     /// Check one section.
     fn check_section(&mut self, section: &Section<'_>, out: &mut Diagnostics<'_>);
 
@@ -88,7 +80,6 @@ pub fn check_file(source: &SourceFile, checker: &mut (impl SectionChecker + ?Siz
     {
         return out.finish();
     }
-    checker.check_global(&framing.global, &mut out);
     for section in &framing.sections {
         checker.check_section(section, &mut out);
     }

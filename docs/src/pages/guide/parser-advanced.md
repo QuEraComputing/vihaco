@@ -20,12 +20,15 @@ machine, then pair the result with the machine when it's ready.
 
 ## Read a section
 
-Start with `SSTFile<C>::from_text(source)`. The type `C` interprets the file's
-global context; use `NoContext` when you have no global data. A file holds a
-flat list of named sections: `section(name)` picks one and `sections()` lists
-them in file order. Each section is an independently loaded program. Section
-names are only for selecting a section; execution uses instruction addresses,
+Start with `SSTFile::from_text(source)`. Use `section(name)` to select a
+program or `sections()` to visit them in file order. Each section loads
+independently. Section names are only for selecting a section; execution uses instruction addresses,
 and any mapping from addresses to names belongs in the header.
+
+For example, if two machines share a clock period, read it once in the
+application and pass it to both loaders. If one program can override the
+period, parse a custom directive in its section header and store the
+effective period in `ProgramMetadata::extra`.
 
 A section view gives you the header and source body. Pass it to
 `ParsedModule::<SourceInstruction, Header>::parse_section(section)`, using
