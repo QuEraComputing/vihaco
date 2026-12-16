@@ -25,7 +25,7 @@ error[E0599]: the method `finish` exists for struct `StepBuilder<Issue, route::b
    |
   ::: src/route/payload.rs
    |
-   |   pub struct Prepared<Message>(PhantomData<fn() -> Message>);
+   |   pub struct Prepared<Message>(pub(super) Message);
    |   ---------------------------- doesn't satisfy `route::payload::Prepared<NoMessage>: Clone`
    |
    = note: the following trait bounds were not satisfied:
