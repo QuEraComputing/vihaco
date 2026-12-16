@@ -45,6 +45,7 @@ dependencies.
 | [Stack inputs and outputs](/guide/stack) | Move typed operands into and out of a component |
 | [Writing composites](/guide/composites) | Connect devices, including nested ones, and route instructions |
 | [Executing one instruction](/guide/execution) | Follow `Dispatch`, `Step`, `BuildMessage`, `Execute`, and `Apply` |
+| [Checked instruction routes](/guide/routes) | Declare a route and diagnose stage dependencies |
 | [Handling effects](/guide/effects) | Decide what happens to a component's results |
 | [Running programs](/guide/program-execution) | Work with frames, control flow, entry, and recovery |
 | [Images and Loadables](/guide/loadables) | Own programs, replace images, and reset execution |

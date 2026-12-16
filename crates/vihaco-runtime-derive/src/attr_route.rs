@@ -1,0 +1,322 @@
+// SPDX-FileCopyrightText: 2026 The vihaco Authors
+// SPDX-License-Identifier: MIT
+
+//! Expand `#[route]` into a builder that Rust checks at the function definition.
+//!
+//! The macro can see the names and syntax in the declaration. It resolves
+//! fragment uses and turns bare stage labels into comparable Rust types.
+//! Rust then checks the concrete builder returned by the function against
+//! `StaticRouteDeclaration`, including field capabilities, closure, and cycles.
+//! For example, a label on a discarded builder may be spelled correctly but
+//! absent from the returned path. Only the latter check can detect that error.
+
+use std::collections::BTreeMap;
+
+use proc_macro2::{Span, TokenStream};
+use quote::{format_ident, quote};
+use syn::{
+    Block, Expr, ExprMethodCall, GenericArgument, Ident, Item, ItemFn, ItemMod, Path, Result,
+    ReturnType, Type, TypeParamBound, parse_quote,
+    visit_mut::{self, VisitMut},
+};
+
+use crate::common::{resolve_root, strip_vihaco_attrs};
+
+pub(crate) fn expand(attribute: TokenStream, item: TokenStream) -> Result<TokenStream> {
+    if !attribute.is_empty() {
+        return Err(syn::Error::new_spanned(attribute, "expected #[route]"));
+    }
+
+    match syn::parse2(item)? {
+        Item::Mod(module) => expand_module(module),
+        Item::Fn(mut route) => {
+            expand_function(&mut route, &BTreeMap::new())?;
+            Ok(quote!(#route))
+        }
+        item => Err(syn::Error::new_spanned(
+            item,
+            "expected a route function or inline module",
+        )),
+    }
+}
+
+// Keep fragment definitions with the routes that use them. Reading one module
+// lets expansion use the actual syntax supplied to rustc, including in tests
+// and generated modules, without a proc-macro registry or filesystem reads.
+fn expand_module(mut module: ItemMod) -> Result<TokenStream> {
+    let Some((_, items)) = &mut module.content else {
+        return Err(syn::Error::new_spanned(
+            module,
+            "route fragments need an inline module",
+        ));
+    };
+    let mut fragments = BTreeMap::new();
+    let mut retained = Vec::new();
+    // Collect every definition before expanding any route, so declarations
+    // can use fragments written later in the same module.
+    for item in items.drain(..) {
+        match item {
+            Item::Fn(f) if f.attrs.iter().any(|a| a.path().is_ident("fragment")) => {
+                validate_fragment(&f)?;
+                if fragments.insert(f.sig.ident.to_string(), f.block).is_some() {
+                    return Err(syn::Error::new_spanned(
+                        f.sig.ident,
+                        "duplicate route fragment",
+                    ));
+                }
+            }
+            other => retained.push(other),
+        }
+    }
+    for item in &mut retained {
+        if let Item::Fn(f) = item
+            && let Some(index) = f.attrs.iter().position(|a| a.path().is_ident("route"))
+        {
+            f.attrs.remove(index).meta.require_path_only()?;
+            expand_function(f, &fragments)?;
+        }
+    }
+    *items = retained;
+    Ok(quote!(#module))
+}
+
+/// A fragment is substituted as a builder expression. Reject function features
+/// whose meaning would be lost when its body is inserted into another scope.
+fn validate_fragment(f: &ItemFn) -> Result<()> {
+    for attr in &f.attrs {
+        if attr.path().is_ident("fragment") {
+            attr.meta.require_path_only()?;
+        } else if !attr.path().is_ident("doc") {
+            return Err(syn::Error::new_spanned(
+                attr,
+                "unsupported route fragment attribute",
+            ));
+        }
+    }
+    if !f.sig.inputs.is_empty()
+        || !f.sig.generics.params.is_empty()
+        || f.sig.generics.where_clause.is_some()
+        || f.sig.asyncness.is_some()
+        || f.sig.unsafety.is_some()
+        || f.sig.constness.is_some()
+        || f.sig.abi.is_some()
+        || f.sig.variadic.is_some()
+        || !matches!(f.vis, syn::Visibility::Inherited)
+        || !matches!(f.sig.output, ReturnType::Default)
+        || !matches!(f.block.stmts.as_slice(), [syn::Stmt::Expr(_, None)])
+    {
+        return Err(syn::Error::new_spanned(
+            f,
+            "expected a parameterless fragment containing one builder expression",
+        ));
+    }
+    Ok(())
+}
+
+fn expand_function(route: &mut ItemFn, fragments: &BTreeMap<String, Box<Block>>) -> Result<()> {
+    let root = resolve_root(&route.attrs)?;
+    strip_vihaco_attrs(&mut route.attrs);
+    require_static_declaration(&mut route.sig.output, &root)?;
+
+    let mut uses = FragmentUses {
+        fragments,
+        keys: Vec::new(),
+        stack: Vec::new(),
+        error: None,
+    };
+    uses.expand_scope(&mut route.block)?;
+    // All scopes share one sequence of structural key types. Alias number
+    // encodes identity only; dependency direction comes from the builder.
+    let mut key = quote!(#root::runtime::route::KeyZero);
+    let mut bindings = Vec::new();
+    for binding in uses.keys {
+        bindings.push(parse_quote!(type #binding = #key;));
+        key = quote!(#root::runtime::route::KeyNext<#binding>);
+    }
+    route.block.stmts.splice(..0, bindings);
+    Ok(())
+}
+
+struct FragmentUses<'a> {
+    fragments: &'a BTreeMap<String, Box<Block>>,
+    keys: Vec<Ident>,
+    stack: Vec<String>,
+    error: Option<syn::Error>,
+}
+
+impl FragmentUses<'_> {
+    fn expand_scope(&mut self, block: &mut Block) -> Result<()> {
+        // Resolve names *before* substituting child fragments. Otherwise a
+        // caller could bind to a private label or two uses could share a key.
+        // The global offset keeps independently resolved aliases distinct.
+        let mut labels = Labels {
+            offset: self.keys.len(),
+            ..Labels::default()
+        };
+        labels.visit_block_mut(block);
+        labels.check_references()?;
+        self.keys.extend(labels.keys.into_iter().map(|l| l.binding));
+        self.visit_block_mut(block);
+        self.error.take().map_or(Ok(()), Err)
+    }
+}
+
+impl VisitMut for FragmentUses<'_> {
+    fn visit_item_mut(&mut self, _: &mut Item) {}
+
+    fn visit_expr_mut(&mut self, expr: &mut Expr) {
+        if self.error.is_some() {
+            return;
+        }
+        if let Expr::Call(call) = expr
+            && let Expr::Path(path) = &*call.func
+            && let Some(name) = path.path.get_ident()
+            && let Some(definition) = self.fragments.get(&name.to_string())
+        {
+            let name = name.to_string();
+            if !call.args.is_empty() || self.stack.contains(&name) {
+                let message = if call.args.is_empty() {
+                    "recursive route fragment"
+                } else {
+                    "route fragments take no arguments"
+                };
+                self.error = Some(syn::Error::new_spanned(call, message));
+                return;
+            }
+            // Only active ancestors participate in recursion detection. On
+            // return a sibling is free to instantiate this same fragment.
+            self.stack.push(name);
+            let mut block = (**definition).clone();
+            let result = self.expand_scope(&mut block);
+            self.stack.pop();
+            match result {
+                Ok(()) => {
+                    let Some(syn::Stmt::Expr(body, None)) = block.stmts.pop() else {
+                        unreachable!()
+                    };
+                    *expr = body;
+                }
+                Err(error) => self.error = Some(error),
+            }
+        } else {
+            visit_mut::visit_expr_mut(self, expr);
+        }
+    }
+}
+
+fn require_static_declaration(output: &mut ReturnType, root: &Path) -> Result<()> {
+    // Keep the author's machine, instruction, context and extra bounds. By
+    // strengthening the opaque return type, even an unused function must
+    // prove its returned builder valid during ordinary type checking.
+    if let ReturnType::Type(_, ty) = output
+        && let Type::ImplTrait(declaration) = ty.as_mut()
+    {
+        for bound in &mut declaration.bounds {
+            let TypeParamBound::Trait(bound) = bound else {
+                continue;
+            };
+            let Some(name) = bound.path.segments.last() else {
+                continue;
+            };
+            if name.ident == "RouteDeclaration" || name.ident == "StaticRouteDeclaration" {
+                let arguments = &name.arguments;
+                bound.path = parse_quote!(#root::runtime::route::StaticRouteDeclaration #arguments);
+                return Ok(());
+            }
+        }
+    }
+    Err(syn::Error::new_spanned(
+        output,
+        "expected a return type of impl RouteDeclaration<Instruction, Machine, Context>",
+    ))
+}
+
+#[derive(Default)]
+struct Labels {
+    keys: Vec<Label>,
+    offset: usize,
+}
+
+struct Label {
+    name: Ident,
+    binding: Ident,
+    declared: bool,
+    // Keep every use span until the whole scope has been scanned. A missing
+    // label then points at each misspelling, while forward references succeed.
+    references: Vec<Span>,
+}
+
+impl Labels {
+    fn binding(&mut self, name: &Ident, declares: bool) -> Ident {
+        let index = self
+            .keys
+            .iter()
+            .position(|label| label.name == *name)
+            .unwrap_or_else(|| {
+                let index = self.keys.len();
+                self.keys.push(Label {
+                    name: name.clone(),
+                    binding: format_ident!(
+                        "__VihacoStageKey{}",
+                        self.offset + index,
+                        span = Span::mixed_site()
+                    ),
+                    declared: false,
+                    references: Vec::new(),
+                });
+                index
+            });
+        let label = &mut self.keys[index];
+        if declares {
+            label.declared = true;
+        } else {
+            label.references.push(name.span());
+        }
+        label.binding.clone()
+    }
+
+    fn check_references(&self) -> Result<()> {
+        let mut errors = self
+            .keys
+            .iter()
+            .filter(|label| !label.declared)
+            .flat_map(|label| {
+                label.references.iter().map(|&span| {
+                    syn::Error::new(span, format!("unknown route stage key `{}`", label.name))
+                })
+            });
+        if let Some(mut error) = errors.next() {
+            for other in errors {
+                error.combine(other);
+            }
+            return Err(error);
+        }
+        Ok(())
+    }
+}
+
+impl VisitMut for Labels {
+    fn visit_item_mut(&mut self, _: &mut Item) {
+        // Nested items have their own scope and can declare their own routes.
+    }
+
+    fn visit_expr_method_call_mut(&mut self, call: &mut ExprMethodCall) {
+        visit_mut::visit_expr_method_call_mut(self, call);
+        if call.method != "stage" && call.method != "after" {
+            return;
+        }
+        let Some(arguments) = &mut call.turbofish else {
+            return;
+        };
+        // Only bare type names are route-local labels. Leave qualified Rust
+        // types intact for the builder's normal type checking.
+        if arguments.args.len() == 1
+            && let Some(GenericArgument::Type(Type::Path(path))) = arguments.args.first_mut()
+            && path.qself.is_none()
+            && let Some(label) = path.path.get_ident()
+        {
+            let binding = self.binding(label, call.method == "stage");
+            path.path = parse_quote!(#binding);
+        }
+    }
+}

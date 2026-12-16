@@ -46,7 +46,8 @@ fn repeated_nodes_and_branches_keep_occurrence_names_and_annotations() {
                     edge().annotate::<First>().named("right_input"),
                     apply_effect_at::<SinkField>().named("right"),
                 ),
-        ));
+        ))
+        .then(apply_effect_at::<SinkField>());
     let topology = declaration.registered_topology::<Machine, str>();
     let route = declaration.finish::<Machine, str>();
     assert_eq!(size_of_val(&route), 0);
@@ -72,9 +73,10 @@ fn repeated_nodes_and_branches_keep_occurrence_names_and_annotations() {
     let right_incoming = &topology.edges[topology.named_edge("right_input").unwrap().0];
     assert_eq!(incoming.from, right_incoming.from);
     assert_eq!(right_incoming.to, right);
-    assert_eq!(topology.nodes.last().unwrap().name, "join results");
-    assert_eq!(topology.edges[topology.edges.len() - 2].from, left);
-    assert_eq!(topology.edges.last().unwrap().from, right);
+    let join = topology.edges.last().unwrap().from;
+    assert_eq!(topology.nodes[join].name, "join results");
+    assert_eq!(topology.edges[topology.edges.len() - 3].from, left);
+    assert_eq!(topology.edges[topology.edges.len() - 2].from, right);
 }
 
 #[test]
@@ -85,6 +87,7 @@ fn host_policy_resolves_names_to_local_indices_and_rejects_bad_targets() {
             edge().named("execute"),
             execute_instruction_at::<CpuField>().named("issue"),
         )
+        .then(apply_effect_at::<SinkField>())
         .registered_topology::<Machine, str>();
     let edited = step_graph::<Issue>()
         .begin(prepare_message_at::<CpuField, NoMessage>())
@@ -175,6 +178,55 @@ fn split_payloads_join_in_order_and_attribute_the_join_result() {
 struct Issued;
 struct MonitorRecorded;
 
+#[route]
+fn checked_waveform() -> impl RouteDeclaration<Issue, Machine, str> {
+    step_graph::<Issue>()
+        .begin(prepare_message_at::<CpuField, NoMessage>())
+        .then(
+            execute_instruction_at::<CpuField>()
+                .stage::<AcquisitionIssued>()
+                .named("issue"),
+        )
+        .then(fork_join(
+            duplicate()
+                .then(
+                    handle_effect_at::<RelayField>()
+                        .after::<RawWaveformRecorded>()
+                        .after::<AcquisitionIssued>()
+                        .named("deliver"),
+                )
+                .then(
+                    apply_effect_at::<SinkField>()
+                        .stage::<RawWaveformRecorded>()
+                        .named("monitor"),
+                ),
+        ))
+        .then(apply_effect_at::<SinkField>())
+}
+
+#[test]
+fn static_route_accepts_a_later_branch_prerequisite() -> Result<()> {
+    let topology = checked_waveform().registered_topology();
+    let deliver = topology.named_node("deliver")?;
+    let monitor = topology.named_node("monitor")?;
+    let issued = topology.named_node("issue")?;
+    assert!(monitor.0 > deliver.0);
+    assert_eq!(
+        topology.control_edges()?,
+        [
+            ControlEdge {
+                prerequisite: monitor,
+                dependent: deliver
+            },
+            ControlEdge {
+                prerequisite: issued,
+                dependent: deliver
+            },
+        ],
+    );
+    Ok(())
+}
+
 #[test]
 fn typed_prerequisites_resolve_a_later_branch_without_changing_payload_flow() -> Result<()> {
     let declaration = step_graph::<Issue>()
@@ -195,7 +247,8 @@ fn typed_prerequisites_resolve_a_later_branch_without_changing_payload_flow() ->
                         .stage::<MonitorRecorded>()
                         .annotate::<First>(),
                 ),
-        ));
+        ))
+        .then(apply_effect_at::<SinkField>());
 
     let topology = declaration.registered_topology::<Machine, str>();
     let deliver = topology.named_node("deliver")?;
@@ -242,6 +295,7 @@ fn control_edges_reject_an_unknown_stage_key() {
     let topology = step_graph::<Issue>()
         .begin(prepare_message_at::<CpuField, NoMessage>())
         .then(execute_instruction_at::<CpuField>().after::<MonitorRecorded>())
+        .then(apply_effect_at::<SinkField>())
         .registered_topology::<Machine, str>();
     let error = topology.control_edges().unwrap_err().to_string();
     assert!(error.contains("unknown route stage key"));
@@ -253,6 +307,7 @@ fn control_edges_reject_duplicate_keys_even_without_a_reference() {
     let topology = step_graph::<Issue>()
         .begin(prepare_message_at::<CpuField, NoMessage>().stage::<Issued>())
         .then(execute_instruction_at::<CpuField>().stage::<Issued>())
+        .then(apply_effect_at::<SinkField>())
         .registered_topology::<Machine, str>();
     for error in [
         topology.stage_node::<Issued>().unwrap_err(),
@@ -267,6 +322,7 @@ fn control_edges_reject_a_cycle_through_a_payload_edge() {
     let topology = step_graph::<Issue>()
         .begin(prepare_message_at::<CpuField, NoMessage>().after::<Issued>())
         .then(execute_instruction_at::<CpuField>().stage::<Issued>())
+        .then(apply_effect_at::<SinkField>())
         .registered_topology::<Machine, str>();
     assert!(
         topology
@@ -282,6 +338,7 @@ fn asynchronous_route() -> impl RouteDeclaration<Issue, Machine, str> {
         .begin(async_prepare_message_at::<CpuField, Message>())
         .then(execute_async_instruction_at::<CpuField>().named("issue"))
         .then(await_work().named("completion"))
+        .then(apply_effect_at::<SinkField>())
 }
 
 #[test]
@@ -367,6 +424,7 @@ fn async_route_preparation_accepts_a_borrowed_message() {
         let route = step_graph::<Capture<'a>>()
             .begin(async_prepare_message_at::<CpuField, Input<'a>>())
             .then(execute_async_instruction_at::<CpuField>())
+            .then(apply_effect_at::<SinkField>())
             .finish::<Machine, str>();
         assert_eq!(size_of_val(&route), 0);
     }
@@ -415,6 +473,7 @@ impl HandleEffect<CpuField, RelayField, BorrowedEffect, str> for Machine {
 
     fn handle_effect(&mut self, effect: BorrowedEffect, context: &str) -> Result<u32> {
         assert_eq!(context, "borrowed context");
+        assert_eq!(effect.0, 7);
         Ok(effect.0)
     }
 }
@@ -432,9 +491,10 @@ fn inline_route_passes_the_original_instruction_and_context_to_hooks() -> Result
         .begin(build_message_at::<CpuField, InstructionMessage>())
         .then(execute_instruction_at::<CpuField>())
         .then(handle_effect_at::<RelayField>())
+        .then(apply_effect_at::<SinkField>())
         .finish::<Machine, str>();
 
-    assert_eq!(route.run_inline(&mut machine, &instruction, &context)?, 7);
+    route.run_inline(&mut machine, &instruction, &context)?;
     Ok(())
 }
 
@@ -476,5 +536,89 @@ fn inline_terminal_fork_runs_without_a_join() -> Result<()> {
     let deliveries = Cell::new(0);
     route.run_inline(&mut machine, &Issue, &deliveries)?;
     assert_eq!(deliveries.get(), 2);
+    Ok(())
+}
+
+type Delivered = ();
+
+#[route]
+mod fragment_routes {
+    use super::*;
+
+    #[fragment]
+    fn issue() {
+        prepare_message_at::<CpuField, NoMessage>().then(execute_instruction_at::<CpuField>())
+    }
+
+    #[fragment]
+    fn receive_reply() {
+        attribute_to::<CpuField>()
+            .stage::<Start>()
+            .then(handle_effect_at::<RelayField>().after::<Start>())
+    }
+
+    #[fragment]
+    fn deliver() {
+        receive_reply().then(handle_effect_at::<SinkField>())
+    }
+
+    #[route]
+    pub(super) fn broadcast() -> impl RouteDeclaration<Issue, Machine, str> {
+        step_graph::<Issue>()
+            .begin(issue())
+            .then(fork_join(duplicate().then(deliver()).then(deliver())))
+            .then(apply_effect_at::<SinkField>())
+    }
+}
+
+#[test]
+fn repeated_fragment_uses_have_private_prerequisites_and_field_origins() -> Result<()> {
+    let topology = fragment_routes::broadcast().registered_topology();
+    assert_eq!(
+        topology.control_edges()?,
+        [
+            ControlEdge {
+                prerequisite: NodeId(3),
+                dependent: NodeId(4)
+            },
+            ControlEdge {
+                prerequisite: NodeId(6),
+                dependent: NodeId(7)
+            },
+        ]
+    );
+    for sink in [5, 8] {
+        assert_eq!(
+            topology.nodes[sink].source_field,
+            Some(type_name::<RelayField>())
+        );
+    }
+    Ok(())
+}
+
+impl HandleEffect<CpuField, SinkField, u32, Cell<Option<u32>>> for Machine {
+    type Effect = Delivered;
+
+    fn handle_effect(&mut self, value: u32, inbox: &Cell<Option<u32>>) -> Result<Delivered> {
+        inbox.set(Some(value));
+        Ok(())
+    }
+}
+
+#[test]
+fn an_instruction_can_retire_after_handoff_to_pending_work() -> Result<()> {
+    let mut machine = Machine {
+        cpu: support::Cpu,
+        relay: support::Relay,
+        sink: support::Sink,
+    };
+    let inbox = Cell::new(None);
+    step_graph::<Issue>()
+        .begin(prepare_message_at::<CpuField, NoMessage>())
+        .then(execute_instruction_at::<CpuField>())
+        .then(handle_effect_at::<SinkField>())
+        .finish::<Machine, Cell<Option<u32>>>()
+        .run_inline(&mut machine, &Issue, &inbox)?;
+    assert_eq!(inbox.take(), Some(0));
     Ok(())
 }

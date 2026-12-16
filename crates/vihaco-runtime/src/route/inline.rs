@@ -37,7 +37,7 @@ impl<M, I, C: ?Sized, P: RunInline<M, I, C, Entry>> InlinePath<M, I, C> for P {
 
 impl<I, P, M, C: ?Sized> Route<I, P, M, C>
 where
-    P: InlinePath<M, I, C>,
+    P: InlinePath<M, I, C, Output = ()>,
 {
     /// Selects the inline interpreter and runs a synchronous route.
     ///
@@ -63,7 +63,7 @@ where
     /// Returns the first error from a route operation. Effects already
     /// applied are retained.
     #[inline]
-    pub fn run_inline(&self, machine: &mut M, instruction: &I, context: &C) -> Result<P::Output> {
+    pub fn run_inline(&self, machine: &mut M, instruction: &I, context: &C) -> Result<()> {
         P::run(machine, instruction, context)
     }
 }
