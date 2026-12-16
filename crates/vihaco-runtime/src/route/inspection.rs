@@ -12,13 +12,15 @@ use eyre::{Result, ensure, eyre};
 
 use super::{
     annotations::{Annotations, Metadata},
-    builder::{Branch, DeliverFork, ForkJoin, Node, Route, Sequence},
+    builder::{Branch, DeliverFork, ForkJoin, Node, PreserveOrigin, Route, Sequence},
+    control::{ControlEdge, DescribeKey, DescribePrerequisites, Stage, Stages},
 };
 
 impl<I, P, M, C: ?Sized> Route<I, P, M, C> {
     /// Projects the route's structure and annotations without creating a machine.
     ///
     /// Use [super::StepBuilder::registered_topology] to include authored names.
+    /// Resolve typed prerequisites at setup with [Topology::control_edges].
     pub fn topology(&self) -> Topology
     where
         P: Describe,
@@ -62,6 +64,8 @@ pub struct Topology {
 
     /// Connections between occurrences in this projection.
     pub edges: Vec<Link>,
+
+    stages: Stages,
 }
 
 /// One operation occurrence or synthetic join in the projected graph.
@@ -101,6 +105,28 @@ impl Topology {
         let mut topology = Self::default();
         P::describe(None, &mut topology, names);
         topology
+    }
+
+    /// Resolves a typed stage key within this topology.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the key is absent or identifies several occurrences.
+    pub fn stage_node<K: 'static>(&self) -> Result<NodeId> {
+        self.stages.find::<K>()
+    }
+
+    /// Validates stage keys and resolves control edges for backend setup.
+    ///
+    /// [Self::edges] describes payload flow. A resolved control edge adds an
+    /// ordering prerequisite and leaves that payload flow unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for duplicate or missing keys or a cycle involving
+    /// control and payload edges.
+    pub fn control_edges(&self) -> Result<Vec<ControlEdge>> {
+        self.stages.resolve(self.nodes.len(), &self.edges)
     }
 
     /// Resolves a node name to its occurrence in this topology.
@@ -175,7 +201,9 @@ pub trait Describe {
     ) -> usize;
 }
 
-impl<N: Label, A: Annotations, Execution> Describe for Node<N, A, Execution> {
+impl<N: Label, A: Annotations, Execution, K: DescribeKey, D: DescribePrerequisites> Describe
+    for Node<N, A, Execution, PreserveOrigin, Stage<K, D>>
+{
     fn describe(
         from: Incoming,
         topology: &mut Topology,
@@ -183,6 +211,7 @@ impl<N: Label, A: Annotations, Execution> Describe for Node<N, A, Execution> {
     ) -> usize {
         let id = topology.vertex(N::LABEL, N::field(), N::source_field(), A::metadata(), from);
         topology.nodes[id].site_name = A::NAMED.then(|| names.next()).flatten();
+        topology.stages.describe::<K, D>(NodeId(id));
         id
     }
 }
