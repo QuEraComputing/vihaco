@@ -429,7 +429,7 @@ fn instructions_can_read_and_free_a_moved_array() {
     let id = vm.cpu.alloc_array(U64_ARRAY, vec![19, 7]);
     execute(&module, &mut vm, &[id]).unwrap();
     assert_eq!(vm.program.stack(), &[19, 7]);
-    assert!(vm.cpu.array_slice(id, &U64_ARRAY).is_err());
+    assert!(vm.cpu.array_slice(id, U64_ARRAY).is_err());
     assert!(vm.cpu.dealloc(id).is_err());
 }
 
@@ -449,7 +449,7 @@ fn moved_arrays_allow_updates_but_not_pushes_into_spare_capacity() {
     let id = vm.cpu.alloc_array(U64_ARRAY, words);
     let error = execute(&module, &mut vm, &[id]).unwrap_err();
     assert!(error.to_string().contains("is full"), "{error:#}");
-    assert_eq!(vm.cpu.array_slice(id, &U64_ARRAY).unwrap(), &[42]);
+    assert_eq!(vm.cpu.array_slice(id, U64_ARRAY).unwrap(), &[42]);
 }
 
 #[test]
@@ -471,10 +471,10 @@ fn host_can_borrow_and_free_instruction_allocations() {
     let [array, empty, object] = vm.program.stack()[..] else {
         panic!("expected three heap references");
     };
-    assert_eq!(vm.cpu.array_slice(array, &U64_ARRAY).unwrap(), &[7, 9]);
-    assert!(vm.cpu.array_slice(empty, &U64_ARRAY).unwrap().is_empty());
-    assert!(vm.cpu.array_slice(empty, &TypeId(3)).is_err());
-    assert!(vm.cpu.array_slice(object, &U64_ARRAY).is_err());
+    assert_eq!(vm.cpu.array_slice(array, U64_ARRAY).unwrap(), &[7, 9]);
+    assert!(vm.cpu.array_slice(empty, U64_ARRAY).unwrap().is_empty());
+    assert!(vm.cpu.array_slice(empty, TypeId(3)).is_err());
+    assert!(vm.cpu.array_slice(object, U64_ARRAY).is_err());
     vm.cpu.dealloc(object).unwrap();
     vm.cpu.dealloc(array).unwrap();
 

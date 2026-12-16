@@ -700,3 +700,30 @@ fn sst_rejects_unreachable_anonymous_arrays() -> eyre::Result<()> {
     assert!(format!("{err:#}").contains("anonymous array table"));
     Ok(())
 }
+
+#[test]
+fn replacement_resets_the_cpu_only_on_success() -> eyre::Result<()> {
+    use vihaco_cpu::cpu::ArrayLen;
+    use vihaco_runtime::PopFromStack;
+    let image =
+        || load_struct_program("cpu::cpu::array_new array @Point, 0\nexecution::program::ret 1");
+    let replacement =
+        || load_struct_program("cpu::cpu::array_new array u64, 0\nexecution::program::ret 1");
+    let mut loaded = Loadable::new(image()?, sequencer());
+    loaded.execute(&[])?;
+    let handle = loaded.machine().execution.stack()[0];
+    let live = |m: &mut SequencerMachine| m.cpu.execute(&ArrayLen, PopFromStack((handle,))).is_ok();
+    loaded.start(&[])?;
+    assert!(
+        loaded
+            .replace_image_and_reset(replacement()?, |m| &mut m.cpu)
+            .is_err()
+    );
+    assert!(live(loaded.machine_mut()));
+    loaded.reset();
+    assert!(live(loaded.machine_mut()));
+    loaded.replace_image_and_reset(replacement()?, |m| &mut m.cpu)?;
+    loaded.execute(&[])?;
+    assert!(!live(loaded.machine_mut()));
+    Ok(())
+}

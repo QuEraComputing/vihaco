@@ -34,7 +34,7 @@ impl Execute<cpu::ArrayGet> for CPU {
         instruction: &cpu::ArrayGet,
         PopFromStack((id, index)): Self::Message,
     ) -> eyre::Result<Self::Effect> {
-        Ok(PushToStack((self.heap.get(id, &instruction.0, index)?,)))
+        Ok(PushToStack((self.heap.get(id, instruction.0, index)?,)))
     }
 }
 
@@ -47,7 +47,7 @@ impl Execute<cpu::ArraySet> for CPU {
         instruction: &cpu::ArraySet,
         PopFromStack((id, index, value)): Self::Message,
     ) -> eyre::Result<Self::Effect> {
-        self.heap.set(id, &instruction.0, index, value)?;
+        self.heap.set(id, instruction.0, index, value)?;
         Ok(PushToStack(()))
     }
 }
@@ -92,7 +92,7 @@ impl Execute<cpu::ArrayPush> for CPU {
         PopFromStack((id, value)): Self::Message,
     ) -> eyre::Result<Self::Effect> {
         self.heap
-            .push(crate::word::decode_heap_ref(id), &instruction.0, value)?;
+            .push(crate::word::decode_heap_ref(id), instruction.0, value)?;
         Ok(PushToStack((id,)))
     }
 }

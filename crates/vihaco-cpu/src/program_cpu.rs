@@ -28,7 +28,7 @@ impl CPU {
     ///
     /// let mut cpu = CPU::default();
     /// let id = cpu.alloc_array(TypeId(0), vec![30, 10, 20]);
-    /// let words = cpu.array_slice(id, &TypeId(0))?;
+    /// let words = cpu.array_slice(id, TypeId(0))?;
     /// assert_eq!(words, &[30, 10, 20]);
     /// cpu.dealloc(id)?;
     /// # Ok::<(), eyre::Report>(())
@@ -45,7 +45,7 @@ impl CPU {
     ///
     /// Returns an error if the reference is invalid on this CPU, names a
     /// struct, or has a different array type ID, even for an empty array.
-    pub fn array_slice(&self, reference: u64, array_id: &TypeId) -> eyre::Result<&[Word]> {
+    pub fn array_slice(&self, reference: u64, array_id: TypeId) -> eyre::Result<&[Word]> {
         self.heap.array_slice(reference, array_id)
     }
 

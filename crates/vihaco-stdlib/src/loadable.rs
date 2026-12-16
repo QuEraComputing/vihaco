@@ -111,6 +111,20 @@ where
         Ok(())
     }
 
+    /// Install a new image and reset a device whose state belongs to the old image.
+    /// For a CPU, pass `|machine| &mut machine.cpu` to invalidate heap handles
+    /// before using the replacement's independent type IDs. A rejected replacement
+    /// leaves the device untouched. The debugger rules of [`Self::replace_image`] apply.
+    pub fn replace_image_and_reset<D: Reset>(
+        &mut self,
+        image: Image<Inst, Info>,
+        device: impl FnOnce(&mut M) -> &mut D,
+    ) -> eyre::Result<()> {
+        self.replace_image(image)?;
+        device(&mut self.machine).reset();
+        Ok(())
+    }
+
     /// Initialize an invocation without executing instructions.
     pub fn start(&mut self, arguments: &[Word]) -> eyre::Result<()> {
         self.machine
