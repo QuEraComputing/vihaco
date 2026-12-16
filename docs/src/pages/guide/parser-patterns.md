@@ -317,7 +317,7 @@ assert_eq!(Register::parser().parse("r7").into_result(), Ok(Register(7)));
 A printer returns an error rather than writing text that would parse
 differently. That happens when a value has no source spelling:
 
-- a NaN or infinite `f64`/`f32` field (the standard `Value` instead prints
+- a NaN or infinite `f64`/`f32` field (`Scalar` prints
   these as `f64_bits`/`f32_bits`, keeping the exact bits),
 - an `Ident` or `BareToken` that's empty or contains characters the token
   parser rejects,

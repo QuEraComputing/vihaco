@@ -108,6 +108,8 @@ pub struct Framing<'a> {
     pub sections: Vec<Section<'a>>,
     /// The version line, or an empty span at the start of the file.
     pub version: Span,
+    /// The version specified by the source, if any.
+    pub declared_version: Option<u16>,
 }
 
 impl<'a> Framing<'a> {
@@ -159,6 +161,7 @@ pub fn scan<'a>(source: &'a SourceFile, out: &mut Diagnostics<'_>) -> Framing<'a
         global: Block::new(source, layout.global.as_ref(), global_anchor),
         sections,
         version,
+        declared_version: layout.declared_version,
     }
 }
 

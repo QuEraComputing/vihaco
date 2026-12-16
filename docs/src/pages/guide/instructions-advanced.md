@@ -64,3 +64,28 @@ unsupported opcodes, numeric limits, and floating-point bit patterns in your
 tests. Keep exact wire layouts with the codec's reference documentation.
 
 Next, see some [patterns for larger machines](/guide/patterns).
+
+## Type encodings
+
+VHBC remains at version 2. Its container stores application-defined headers
+and section bytes. It has no standard `LocalModule` payload. The independent
+SST text reader accepts version 3. Version your own dialect and raw payloads
+before decoding them, including streams passed to `decode_instruction_stream`.
+Regenerate old CPU binaries from migrated source. A raw four-byte operand
+cannot identify which table or schema produced it.
+
+A `TypeId` operand is an unsigned little-endian 32-bit integer. A `TypeRef`
+starts with one byte. A defined reference adds the four ID bytes.
+
+| Hex tag | Meaning |
+|---|---|
+| `01`, `07` | `str`, `fn` |
+| `02`, `03`, `04`, `05`, `06` | `bool`, `i64`, `u32`, `u64`, `f64` |
+| `09`, `0a` | `i32`, `f32` |
+| `0d` | Defined type followed by a `TypeId` |
+
+Scalar references use the same tags as `ScalarType`. A scalar literal also
+carries its value. Other reference tags, including the old undefined, heap,
+struct and recursive-array tags, are invalid. Decoding only checks the bytes.
+Bind IDs to the section and validate metadata before execution. Dialects must
+check the kind, bounds, counts and slots of raw instructions themselves.

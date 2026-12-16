@@ -37,7 +37,7 @@ pub struct MetadataLoweringContext {
     functions: HashMap<String, u32>,
     symbols: HashMap<String, u32>,
     names: HashMap<String, TypeId>,
-    structs: HashMap<u32, StructFields>,
+    structs: HashMap<TypeId, StructFields>,
     arrays: ArrayInterner,
     array_ids: std::collections::HashSet<TypeId>,
 }
@@ -101,7 +101,7 @@ impl MetadataLoweringContext {
                     })
                     .collect::<eyre::Result<_>>()?;
                 structs.insert(
-                    index,
+                    TypeId(index),
                     StructFields {
                         name: name.clone(),
                         count: u32::try_from(fields.len())?,
@@ -157,29 +157,19 @@ impl MetadataLoweringContext {
         self.arrays.intern(element)
     }
 
-    /// Resolve a struct operand against the unified table.
-    pub fn struct_index(&self, name: &str) -> eyre::Result<u32> {
-        let id = self
-            .names
-            .get(name)
-            .ok_or_else(|| eyre::eyre!("undefined struct `{name}`"))?;
-        self.struct_entry(id.0)?;
-        Ok(id.0)
-    }
-
-    fn struct_entry(&self, index: u32) -> eyre::Result<&StructFields> {
+    fn struct_entry(&self, index: TypeId) -> eyre::Result<&StructFields> {
         self.structs
             .get(&index)
             .ok_or_else(|| eyre::eyre!("type {index} does not name a declared struct"))
     }
 
     /// The number of fields of a type-table entry.
-    pub fn struct_field_count(&self, struct_index: u32) -> eyre::Result<u32> {
+    pub fn struct_field_count(&self, struct_index: TypeId) -> eyre::Result<u32> {
         Ok(self.struct_entry(struct_index)?.count)
     }
 
     /// Look up a field's slot index within a type-table entry.
-    pub fn field_index(&self, struct_index: u32, field: &str) -> eyre::Result<u32> {
+    pub fn field_index(&self, struct_index: TypeId, field: &str) -> eyre::Result<u32> {
         let entry = self.struct_entry(struct_index)?;
         entry
             .slots
@@ -321,9 +311,9 @@ mod tests {
         assert_eq!(context.label_address("done")?, 6);
         // Function symbols are ordinary symbols too.
         assert_eq!(context.label_address("later")?, 7);
-        assert_eq!(context.struct_index("Point")?, 0);
-        assert_eq!(context.struct_field_count(0)?, 2);
-        assert_eq!(context.field_index(0, "y")?, 1);
+        assert_eq!(context.type_id("Point")?, TypeId(0));
+        assert_eq!(context.struct_field_count(TypeId(0))?, 2);
+        assert_eq!(context.field_index(TypeId(0), "y")?, 1);
         assert_eq!(context.string_index("hello")?, 2);
         // New strings are appended once, in first-occurrence order.
         assert_eq!(context.string_index("new")?, 7);

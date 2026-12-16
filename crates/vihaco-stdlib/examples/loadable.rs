@@ -124,7 +124,7 @@ impl ExtraDirectives<HeaderDeclaration> for ExperimentInfo {
 }
 
 // A header is a list of directives, one per line. The standard directives
-// (`.file`, `.func`, `.entry`, `.const`, `.source_symbol`) describe the
+// (`.file`, `.type`, `.func`, `.entry`, `.const`, `.source_symbol`) describe the
 // program; `experiment.description` is this application's own directive.
 #[derive(Debug, vihaco_parser_derive::Parse)]
 #[syntax_class(metadata)]

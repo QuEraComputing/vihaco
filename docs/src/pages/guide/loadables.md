@@ -68,6 +68,21 @@ An Image has no program counter, frames, or operands; those live in the
 machine's `ExecutionState`. `Loadable::new` resets that invocation state when
 it pairs the objects, keeping the device state intact.
 
+### Migrating the Rust API
+
+| Earlier API | Replacement |
+|---|---|
+| Generic value and type arguments | `LocalModule<I, Info>`, `Image<I, Info>` and `ProgramMetadata<Info>` use concrete metadata. `Info` defaults to `NoInfo`. |
+| `Type` and recursive arrays | Use `ScalarType` for primitives, `TypeExpr` before resolution and `TypeRef` in resolved records. |
+| `StructDirective` and `module.structs` | Use `ProgramDirective::Type(TypeDirective { name, body })` and `module.types`. |
+| `InternedStrings` and `into_strings()` | Implement `InternedTables` and delegate `finish_tables`. Manual loaders call `context.finish(&mut metadata)` after successful lowering. |
+| `StructLookup` and `StructLayouts` | Implement `vihaco_cpu::field::TypeLookup` and `vihaco_module::raising::TypeNames` for custom contexts. |
+| CPU array element operands and raw struct indices | Supply the whole array or struct's `TypeId`. Field slots and counts remain `u32`. |
+
+Use [the SST migration table](/guide/sst-reference#migrating-from-sst-v2)
+for source files and [binary formats](/guide/instructions-advanced#type-encodings)
+for persisted operands.
+
 ### Migrating constant pools
 
 Use `Constant::Scalar(Scalar::U64(42))` for the former `Value::U64(42)`.

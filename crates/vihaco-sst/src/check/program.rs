@@ -54,7 +54,7 @@ pub trait CheckHeader: Sized {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Declarations<D>(pub Vec<Spanned<D>>);
 
-/// The standard header: only standard directives (`.file`, `.func`,
+/// The standard header: only standard directives (`.file`, `.type`, `.func`,
 /// `.entry`, `.const`, `.source_symbol`).
 pub type StandardHeader = Declarations<ProgramDirective>;
 
