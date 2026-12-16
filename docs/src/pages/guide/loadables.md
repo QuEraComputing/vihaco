@@ -24,8 +24,8 @@ There are three types involved in owning a program:
 For a machine with instruction set `I`, use `LocalModule<I>` and `Image<I>`.
 Both default to `NoInfo`. If the header carries application metadata such as
 `ExperimentInfo`, use `LocalModule<I, ExperimentInfo>` and
-`Image<I, ExperimentInfo>`. Constants always use `vihaco::Value`. Function
-signatures and struct fields use `vihaco::Type`.
+`Image<I, ExperimentInfo>`. Function signatures and struct fields use
+`vihaco::Type`.
 
 First build a valid module by parsing and lowering source or decoding a binary
 program. Then wrap it in `Image::new(module)` and pair it with a machine using
@@ -35,6 +35,16 @@ program for you.
 An Image has no program counter, frames, or operands; those live in the
 machine's `ExecutionState`. `Loadable::new` resets that invocation state when
 it pairs the objects, keeping the device state intact.
+
+### Migrating constant pools
+
+Use `Constant::Scalar(Scalar::U64(42))` for the former `Value::U64(42)`.
+Replace `Value::String(i)` with `Constant::String(StringId(i))` and
+`Value::FunctionRef(i)` with `Constant::Function(FunctionId(i))`. Assembly
+checks each ID against its section's table. Use `Scalar::type_of` and
+`Scalar::cast` with `ScalarType` for primitive conversions. Keep live heap
+handles and uninitialized slots in execution state. Neither is a portable
+constant.
 
 ## Execute and inspect
 

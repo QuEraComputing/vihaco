@@ -102,9 +102,7 @@ fn constant_and_symbol_directives_round_trip() {
         (".const f32 1.5", ".const f32 1.5"),
         (".const str \"a\\tb\"", ".const str \"a\\tb\""),
         (".const fn @main", ".const fn @main"),
-        (".const heap 3", ".const heap 3"),
         (".const bool false", ".const bool false"),
-        (".const undefined", ".const undefined"),
         (".source_symbol 4 \"loop\"", ".source_symbol 4 \"loop\""),
         (
             ".func @f(a: u64, b: f64) -> (u64, bool), locals 3",

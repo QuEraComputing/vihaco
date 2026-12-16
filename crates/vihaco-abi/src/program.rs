@@ -4,4 +4,8 @@
 #[path = "value.rs"]
 pub mod value;
 
-pub use value::{Type, Value};
+#[path = "scalar.rs"]
+pub mod scalar;
+
+pub use scalar::{Scalar, ScalarType};
+pub use value::Type;

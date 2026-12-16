@@ -119,8 +119,8 @@ impl<'a, I> ModuleBuilder<'a, I> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::module::{Constant, StringId};
     use crate::module::{ConstantDirective, FunctionDirective, NoInfo};
-    use vihaco_abi::Value;
 
     #[test]
     fn resolves_forward_references_and_preserves_table_indices() -> Result<()> {
@@ -154,7 +154,7 @@ mod tests {
 
         assert_eq!(module.code, [4, 0, 3, 3, 42]);
         assert_eq!(module.strings, ["helper", "", "header", "literal"]);
-        assert_eq!(module.constants, [Value::String(2)]);
+        assert_eq!(module.constants, [Constant::String(StringId(2))]);
         assert_eq!(module.functions[0].start_address, 4);
         assert_eq!(module.functions[0].end_address, 5);
         Ok(())

@@ -25,11 +25,12 @@ use std::fmt;
 use chumsky::error::Simple;
 use chumsky::extra;
 use chumsky::prelude::*;
-use vihaco_abi::{Type, Value};
+use vihaco_abi::{Scalar, Type};
 use vihaco_parser::{Parse, Print, QuotedString, print_quoted, trivia};
 
 use crate::module::{
-    FieldInfo, FunctionDecl, Parameter, ProgramMetadata, Signature, SourceSymbolInfo, StructInfo,
+    Constant, FieldInfo, FunctionDecl, FunctionId, Parameter, ProgramMetadata, Signature,
+    SourceSymbolInfo, StringId, StructInfo,
 };
 
 type E<'src> = extra::Err<Simple<'src, char>>;
@@ -100,8 +101,12 @@ pub enum ConstantDirective {
     /// `.const fn @name`: a reference to the function declared by
     /// `.func @name`.
     Function(String),
-    /// `.const <value>` in the syntax of [`Value`], such as `u64 42`.
-    Value(Value),
+    /// `.const <value>` in the syntax of [`Scalar`], such as `u64 42`.
+    Scalar(Scalar),
+    /// Kept in syntax to diagnose hand-written indices during assembly.
+    StringIndex(u32),
+    /// Kept in syntax to diagnose hand-written indices during assembly.
+    FunctionIndex(u32),
 }
 
 /// One standard header directive.
@@ -178,7 +183,14 @@ impl<'src> Parse<'src> for ProgramDirective {
                 keyword("fn")
                     .ignore_then(symbol)
                     .map(ConstantDirective::Function),
-                Value::parser().map(ConstantDirective::Value),
+                keyword("str")
+                    .or(keyword("string"))
+                    .ignore_then(u32::parser())
+                    .map(ConstantDirective::StringIndex),
+                keyword("fn")
+                    .ignore_then(u32::parser())
+                    .map(ConstantDirective::FunctionIndex),
+                Scalar::parser().map(ConstantDirective::Scalar),
             )))
             .map(ProgramDirective::Const);
 
@@ -265,7 +277,9 @@ impl Print for ProgramDirective {
                         out.write_str("fn @")?;
                         print_name(name, out)
                     }
-                    ConstantDirective::Value(value) => value.print(out),
+                    ConstantDirective::Scalar(value) => value.print(out),
+                    ConstantDirective::StringIndex(index) => write!(out, "str {index}"),
+                    ConstantDirective::FunctionIndex(index) => write!(out, "fn {index}"),
                 }
             }
             ProgramDirective::SourceSymbol(symbol) => {
@@ -360,7 +374,7 @@ impl std::error::Error for HeaderError {}
 ///   `.func @name`. It is optional and may appear at most once.
 /// - **constants**: one per `.const`, in `.const` order. `.const str "text"`
 ///   is a string constant and `.const fn @name` a function reference; other
-///   values use the syntax of [`Value`], such as `u64 42`.
+///   values use the syntax of [`Scalar`], such as `u64 42`.
 /// - **source symbols**: one per `.source_symbol <index> "<name>"`; indices
 ///   are unique.
 /// - **strings**: each distinct string once, at its first occurrence, in this
@@ -560,26 +574,28 @@ impl ProgramHeader {
         let mut pool = Vec::with_capacity(constants.len());
         for (position, constant) in constants {
             let value = match constant {
-                ConstantDirective::Str(text) => Ok(Value::String(strings.intern(&text))),
+                ConstantDirective::Str(text) => {
+                    Ok(Constant::String(StringId(strings.intern(&text))))
+                }
                 ConstantDirective::Function(name) => match by_name.get(name.as_str()) {
-                    Some(&(_, index)) => Ok(Value::FunctionRef(index)),
+                    Some(&(_, index)) => Ok(Constant::Function(FunctionId(index))),
                     None => Err((
                         Focus::Symbol,
                         format!("`.const fn @{name}` names no `.func` directive"),
                         "no such function",
                     )),
                 },
-                ConstantDirective::Value(Value::String(_)) => Err((
+                ConstantDirective::StringIndex(_) => Err((
                     Focus::Argument,
                     "string constants name their text: write `.const str \"...\"`".to_owned(),
                     "table index written by hand",
                 )),
-                ConstantDirective::Value(Value::FunctionRef(_)) => Err((
+                ConstantDirective::FunctionIndex(_) => Err((
                     Focus::Argument,
                     "function constants name their function: write `.const fn @name`".to_owned(),
                     "table index written by hand",
                 )),
-                ConstantDirective::Value(value) => Ok(value),
+                ConstantDirective::Scalar(value) => Ok(Constant::Scalar(value)),
             };
             match value {
                 Ok(value) => pool.push(value),

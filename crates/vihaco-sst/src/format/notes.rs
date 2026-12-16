@@ -9,9 +9,10 @@
 
 use std::collections::HashMap;
 
-use vihaco_abi::{Type, Value};
+use vihaco_abi::Type;
 use vihaco_module::module::{
-    ConstantDirective, ProgramDirective, ProgramMetadata, Signature, Symbol,
+    Constant, ConstantDirective, FunctionId, ProgramDirective, ProgramMetadata, Signature,
+    StringId, Symbol,
 };
 use vihaco_parser::{Print, print_quoted};
 
@@ -201,10 +202,10 @@ pub(crate) fn header_notes<Info>(
                 let index = constant;
                 constant += 1;
                 let target = match (kind, metadata.constants.get(index)) {
-                    (ConstantDirective::Str(_), Some(Value::String(id))) => {
+                    (ConstantDirective::Str(_), Some(Constant::String(StringId(id)))) => {
                         Some(format!(" = strings[{id}]"))
                     }
-                    (ConstantDirective::Function(_), Some(Value::FunctionRef(id))) => {
+                    (ConstantDirective::Function(_), Some(Constant::Function(FunctionId(id)))) => {
                         Some(format!(" = functions[{id}]"))
                     }
                     _ => None,
