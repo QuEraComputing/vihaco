@@ -38,9 +38,9 @@ impl<S> ExecutionState<S> {
     /// # Errors
     /// Rejects an active invocation, invalid metadata/target, a wrong argument
     /// count, or allocation failure, preserving the preceding logical state.
-    pub fn start<I, V, Ty, Info>(
+    pub fn start<I, Info>(
         &mut self,
-        module: &LocalModule<I, V, Ty, Info>,
+        module: &LocalModule<I, Info>,
         arguments: &[Word],
     ) -> eyre::Result<()> {
         eyre::ensure!(

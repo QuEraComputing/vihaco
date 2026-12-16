@@ -9,8 +9,9 @@
 
 use std::collections::HashMap;
 
+use vihaco_abi::{Type, Value};
 use vihaco_module::module::{
-    ConstantDirective, ConstantValue, ProgramDirective, ProgramMetadata, Signature, Symbol,
+    ConstantDirective, ProgramDirective, ProgramMetadata, Signature, Symbol,
 };
 use vihaco_parser::{Print, print_quoted};
 
@@ -22,12 +23,12 @@ fn quoted(text: &str) -> String {
     }
 }
 
-fn type_name<Ty: Print>(ty: &Ty) -> String {
+fn type_name(ty: &Type) -> String {
     ty.to_source().unwrap_or_else(|_| "?".to_owned())
 }
 
 /// `fn name(a: u64, b: i64) -> u64`, with names resolved through `strings`.
-fn signature<Ty: Print>(name: &str, signature: &Signature<Ty>, strings: &[String]) -> String {
+fn signature(name: &str, signature: &Signature, strings: &[String]) -> String {
     let params: Vec<String> = signature
         .params
         .iter()
@@ -84,9 +85,9 @@ pub(crate) struct SectionInfo<'a> {
 
 impl<'a> SectionInfo<'a> {
     /// `strings` is the table after lowering (see [`lowered_strings`]).
-    pub fn new<V, Ty: Print, Info>(
+    pub fn new<Info>(
         symbols: &'a [Symbol],
-        metadata: Option<&'a ProgramMetadata<V, Ty, Info>>,
+        metadata: Option<&'a ProgramMetadata<Info>>,
         strings: &'a [String],
     ) -> Self {
         let mut addresses = HashMap::new();
@@ -165,9 +166,9 @@ impl<'a> SectionInfo<'a> {
 /// - `.entry`, `.file`: none.
 /// - `.const`: `constants[i]`, with `= strings[j]` for a string and
 ///   `= functions[j]` for a function reference.
-pub(crate) fn header_notes<V: ConstantValue, Ty: Clone, Info>(
-    directives: &[&ProgramDirective<V, Ty>],
-    metadata: &ProgramMetadata<V, Ty, Info>,
+pub(crate) fn header_notes<Info>(
+    directives: &[&ProgramDirective],
+    metadata: &ProgramMetadata<Info>,
     symbols: &[Symbol],
     instructions: usize,
 ) -> Vec<Vec<String>> {
@@ -199,15 +200,14 @@ pub(crate) fn header_notes<V: ConstantValue, Ty: Clone, Info>(
             ProgramDirective::Const(kind) => {
                 let index = constant;
                 constant += 1;
-                let value = metadata.constants.get(index);
-                let target = match kind {
-                    ConstantDirective::Str(_) => value
-                        .and_then(ConstantValue::string_index)
-                        .map(|id| format!(" = strings[{id}]")),
-                    ConstantDirective::Function(_) => value
-                        .and_then(ConstantValue::function_index)
-                        .map(|id| format!(" = functions[{id}]")),
-                    ConstantDirective::Value(_) => None,
+                let target = match (kind, metadata.constants.get(index)) {
+                    (ConstantDirective::Str(_), Some(Value::String(id))) => {
+                        Some(format!(" = strings[{id}]"))
+                    }
+                    (ConstantDirective::Function(_), Some(Value::FunctionRef(id))) => {
+                        Some(format!(" = functions[{id}]"))
+                    }
+                    _ => None,
                 };
                 vec![format!("constants[{index}]{}", target.unwrap_or_default())]
             }

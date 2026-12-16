@@ -142,7 +142,7 @@ lower_literal! {
 }
 
 // String interning belongs to module construction, before immutable loading.
-impl<I, V, Ty, Info> StringIntern for vihaco_module::module::LocalModule<I, V, Ty, Info> {
+impl<I, Info> StringIntern for vihaco_module::module::LocalModule<I, Info> {
     fn intern_string(&mut self, value: &str) -> eyre::Result<u32> {
         if let Some(index) = self.strings.iter().position(|existing| existing == value) {
             return Ok(u32::try_from(index)?);

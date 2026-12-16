@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 use super::*;
+use vihaco_abi::Value;
 use vihaco_module::loader::MetadataLoweringContext;
 use vihaco_module::module::{FunctionDecl, NoInfo, Signature, SourceSymbolInfo};
 
@@ -16,7 +17,7 @@ impl Lower<MetadataLoweringContext> for Literal {
     }
 }
 
-fn decl(name: u32, local_count: u32, file: u32) -> FunctionDecl<vihaco_abi::Type> {
+fn decl(name: u32, local_count: u32, file: u32) -> FunctionDecl {
     FunctionDecl {
         name,
         signature: Signature {

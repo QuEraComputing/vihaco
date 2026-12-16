@@ -15,7 +15,6 @@
 //! - `--disasm`: load the file, then disassemble the loaded program back to
 //!   SST and print it.
 
-use vihaco_abi::{Type, Value};
 use vihaco_bytecode::{NoContext, SSTFile};
 use vihaco_cpu::CPU;
 use vihaco_module::{
@@ -42,8 +41,8 @@ struct Machine {
 
 type Instruction = <Machine as HasInstructionSet>::Runtime;
 type SourceInstruction = <Machine as HasInstructionSet>::Syntax;
-type Program = LocalModule<Instruction, Value, Type, ExperimentInfo>;
-type ControllerImage = Image<Instruction, Value, Type, ExperimentInfo>;
+type Program = LocalModule<Instruction, ExperimentInfo>;
+type ControllerImage = Image<Instruction, ExperimentInfo>;
 
 // Each Step supplies runtime input and chooses how to handle execution effects.
 // Control/storage instructions mutate ExecutionState directly.
@@ -131,24 +130,21 @@ impl ExtraDirectives<HeaderDeclaration> for ExperimentInfo {
 #[syntax_class(metadata)]
 enum HeaderDeclaration {
     #[pattern = "$0"]
-    Standard(ProgramDirective<Value, Type>),
+    Standard(ProgramDirective),
     #[pattern = "experiment.description $0"]
     Description(String),
 }
 
 // Lets the disassembler write standard directives into this header.
-impl From<ProgramDirective<Value, Type>> for HeaderDeclaration {
-    fn from(directive: ProgramDirective<Value, Type>) -> Self {
+impl From<ProgramDirective> for HeaderDeclaration {
+    fn from(directive: ProgramDirective) -> Self {
         Self::Standard(directive)
     }
 }
 
 // Lets the checker and formatter find the standard directives.
 impl StandardDirective for HeaderDeclaration {
-    type Value = Value;
-    type Type = Type;
-
-    fn as_standard(&self) -> Option<&ProgramDirective<Value, Type>> {
+    fn as_standard(&self) -> Option<&ProgramDirective> {
         match self {
             Self::Standard(directive) => Some(directive),
             Self::Description(_) => None,
@@ -158,7 +154,7 @@ impl StandardDirective for HeaderDeclaration {
 
 #[derive(Default)]
 struct HeaderDeclarationsState {
-    program: ProgramHeader<Value, Type>,
+    program: ProgramHeader,
     description: Option<String>,
 }
 
@@ -192,7 +188,7 @@ impl HeaderDeclarationsState {
     /// Assemble the program tables, with the description as `extra` metadata.
     fn finish_program(
         self,
-    ) -> eyre::Result<vihaco_module::module::ProgramMetadata<Value, Type, ExperimentInfo>> {
+    ) -> eyre::Result<vihaco_module::module::ProgramMetadata<ExperimentInfo>> {
         let description = require_description(self.description)?;
         self.program.finish(ExperimentInfo { description })
     }
@@ -379,6 +375,7 @@ fn main() -> eyre::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vihaco_abi::Type;
 
     #[test]
     fn collected_declarations_and_lowered_bodies_form_an_executable_image() -> eyre::Result<()> {

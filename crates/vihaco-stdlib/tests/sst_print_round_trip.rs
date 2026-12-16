@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use vihaco_abi::{Raise, Type, Value};
+use vihaco_abi::Raise;
 use vihaco_bytecode::{NoContext, SSTFile};
 use vihaco_cpu::{StructLayout, cpu};
 use vihaco_module::module::ProgramDirective;
@@ -32,7 +32,7 @@ type SourceInstruction = <Machine as HasInstructionSet>::Syntax;
 #[syntax_class(metadata)]
 enum HeaderDeclaration {
     #[pattern = "$0"]
-    Standard(ProgramDirective<Value, Type>),
+    Standard(ProgramDirective),
     #[pattern = "experiment.description $0"]
     Description(String),
 }

@@ -493,9 +493,6 @@ mod declarations {
     }
 
     impl StandardDirective for Declaration {
-        type Value = vihaco_abi::Value;
-        type Type = vihaco_abi::Type;
-
         fn as_standard(&self) -> Option<&ProgramDirective> {
             match self {
                 Self::Standard(directive) => Some(directive),

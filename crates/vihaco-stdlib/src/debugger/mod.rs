@@ -258,7 +258,7 @@ pub trait BreakpointPatchableProgram<K> {
     ) -> IsBreakpointInstalled;
 }
 
-impl<I, V, Ty, Info> BreakpointPatchableProgram<u32> for LocalModule<I, V, Ty, Info>
+impl<I, Info> BreakpointPatchableProgram<u32> for LocalModule<I, Info>
 where
     I: HasBreakpointInstruction,
 {
@@ -318,7 +318,7 @@ mod tests {
     #[test]
     fn forgetting_breakpoints_cannot_restore_old_instructions_into_a_new_program() {
         let mut debugger = Debugger::<u32, Instruction>::default();
-        let mut original = LocalModule::<Instruction, (), ()> {
+        let mut original = LocalModule::<Instruction> {
             code: vec![Instruction::Value(11)],
             ..Default::default()
         };
@@ -331,7 +331,7 @@ mod tests {
         assert_eq!(debugger.breakpoints().len(), 0);
         assert!(debugger.paused.is_none());
 
-        let mut replacement = LocalModule::<Instruction, (), ()> {
+        let mut replacement = LocalModule::<Instruction> {
             code: vec![Instruction::Value(42)],
             ..Default::default()
         };
@@ -350,7 +350,7 @@ mod tests {
     #[test]
     fn invocation_reset_retains_saved_breakpoint_instructions() {
         let mut debugger = Debugger::<u32, Instruction>::default();
-        let mut program = LocalModule::<Instruction, (), ()> {
+        let mut program = LocalModule::<Instruction> {
             code: vec![Instruction::Value(11)],
             ..Default::default()
         };

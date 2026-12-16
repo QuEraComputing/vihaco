@@ -59,7 +59,7 @@ at compile time, so the example doesn't depend on your working directory.
 
 use vihaco::{
     Apply, BuildMessage, ReusableMessageRecipe, Execute, ExecutionState, HasInstructionSet, Image, Loadable, NoContext,
-    PopFromStack, PushToStack, SSTFile, Step, Type, Value, component, composite, dialect, field,
+    PopFromStack, PushToStack, SSTFile, Step, component, composite, dialect, field,
     loader::MetadataLoweringContext,
     module::{LocalModule, NoInfo, ProgramDirective, ProgramHeader},
     syntax::{HeaderDeclarations, ParsedModule, lower_code_with_metadata},
@@ -109,7 +109,7 @@ type Instruction = <Machine as HasInstructionSet>::Runtime;
 
 type SourceInstruction = <Machine as HasInstructionSet>::Syntax;
 
-type Program = LocalModule<Instruction, Value, Type>;
+type Program = LocalModule<Instruction>;
 
 impl<I, M> BuildMessage<field!(Machine::execution), I, Program, M> for Machine
 where
