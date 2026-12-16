@@ -9,6 +9,13 @@
 //! `StaticRouteDeclaration`, including field capabilities, closure, and cycles.
 //! For example, a label on a discarded builder may be spelled correctly but
 //! absent from the returned path. Only the latter check can detect that error.
+//!
+//! With `#[route(compile)]`, the same declaration also supplies an executable
+//! body. Follow it through `route_syntax` (builder expressions), `route_graph`
+//! (fragment occurrences, payload edges and prerequisites), then `route_flow`
+//! (scheduled calls). `route_emit` pairs the body with an inspection descriptor.
+//! The expansion retains the resolved builder as a witness so rustc checks the
+//! machine's actual trait implementations even when the body fuses two stages.
 
 use std::collections::BTreeMap;
 

@@ -12,8 +12,8 @@ use vihaco_module::module::{FunctionInfo, LocalModule, Signature};
 use vihaco_runtime::{
     Apply, Execute, HasInstructionSet, ReusableMessageRecipe, Step, composite, field,
     route::{
-        InlinePath, RouteDeclaration, apply_effect_at, execute_instruction_at, prepare_message_at,
-        step_graph,
+        SyncCompiledRouteDeclaration, apply_effect_at, execute_instruction_at, prepare_message_at,
+        route, step_graph,
     },
 };
 use vihaco_stdlib::{ExecutionState, Image, Loadable, program::program};
@@ -32,23 +32,10 @@ type Program = LocalModule<Instruction, Value, Type>;
 type ExecutionField = field!(Machine::execution);
 type CpuField = field!(Machine::cpu);
 
-fn control_route<I>()
--> impl RouteDeclaration<I, Machine, Program, Path: InlinePath<Machine, I, Program, Output = ()>>
-where
-    ExecutionState: Execute<I, Effect = (), Error = eyre::Report>,
-    <ExecutionState as Execute<I>>::Message:
-        ReusableMessageRecipe<Machine, ExecutionField, I, Program>,
-{
-    step_graph::<I>()
-        .begin(prepare_message_at::<
-            ExecutionField,
-            <ExecutionState as Execute<I>>::Message,
-        >())
-        .then(execute_instruction_at::<ExecutionField>())
-}
+use vihaco_stdlib::execution_state::control_route;
 
-fn cpu_route<I>()
--> impl RouteDeclaration<I, Machine, Program, Path: InlinePath<Machine, I, Program, Output = ()>>
+#[route(compile)]
+fn cpu_route<I>() -> impl RouteDeclaration<I, Machine, Program>
 where
     CPU: Execute<I, Error = eyre::Report>,
     <CPU as Execute<I>>::Message: ReusableMessageRecipe<Machine, CpuField, I, Program>,
@@ -68,9 +55,7 @@ where
         ReusableMessageRecipe<Machine, ExecutionField, I, Program>,
 {
     fn step(&mut self, instruction: &I, module: &Program) -> Result<()> {
-        control_route::<I>()
-            .finish()
-            .run_inline(self, instruction, module)
+        control_route::<_, ExecutionField, _, _, _>().bind_sync(instruction, module, &())(self)
     }
 }
 
@@ -81,9 +66,7 @@ where
     ExecutionState: Apply<<CPU as Execute<I>>::Effect, Effect = (), Error: Into<eyre::Report>>,
 {
     fn step(&mut self, instruction: &I, module: &Program) -> Result<()> {
-        cpu_route::<I>()
-            .finish()
-            .run_inline(self, instruction, module)
+        cpu_route::<I>().bind_sync(instruction, module, &())(self)
     }
 }
 
