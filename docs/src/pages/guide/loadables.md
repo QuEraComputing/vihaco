@@ -113,6 +113,22 @@ Build the replacement before trying to install it. Construction happens outside
 the Loadable, so a construction error won't roll back changes your custom loader
 made to its own context or devices.
 
+### Switching CPU type tables
+
+Type IDs belong to one section. If two images both use ID zero for different
+layouts, a CPU cannot distinguish them by ID alone. For a machine with one
+CPU, install an independent image with
+`loaded.replace_image_and_reset(image, |machine| &mut machine.cpu)?`.
+The owner checks that execution has halted before resetting the CPU. On
+success the old heap handles become stale. On failure the old image and
+heap remain usable. An invocation-only `reset()` keeps the heap.
+
+When using `Loadable::new`, ordinary `replace_image`, or a low-level runner,
+use a fresh CPU or explicitly reset every CPU that will switch tables before
+running the new image. Discard handles held outside the machine too. Fresh
+heaps can issue identical keys. Sharing a heap between independent images
+would require an additional identity scheme.
+
 ## Composition and independent programs
 
 A nested composite shares the enclosing image and invocation. An independently
