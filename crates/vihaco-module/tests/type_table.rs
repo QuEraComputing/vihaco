@@ -71,7 +71,7 @@ fn nominal_and_inline_arrays_have_separate_identities() -> eyre::Result<()> {
     assert_eq!(sig.params[0].ty, TypeId(1).into());
     assert_eq!(sig.params[1].ty, TypeId(3).into());
     assert_eq!(sig.ret, [TypeRef::Defined(TypeId(4))]);
-    assert!(header_directives(&module).is_err());
+    assert!(header_directives(&module).is_ok());
     Ok(())
 }
 
@@ -145,11 +145,11 @@ fn anonymous_cycles_and_duplicate_entries_are_rejected() -> eyre::Result<()> {
 }
 
 #[test]
-fn v2_struct_ordinals_survive_inline_arrays_and_round_trip() -> eyre::Result<()> {
+fn named_struct_ids_survive_inline_arrays_and_round_trip() -> eyre::Result<()> {
     let source = [
-        ".func @f(x: array array struct 1) -> struct 0, locals 1",
-        ".struct @Node(edges: array struct 1)",
-        ".struct @Edge(to: struct 0)",
+        ".func @f(x: array array @Edge) -> @Node, locals 1",
+        ".type @Node struct(edges: array @Edge)",
+        ".type @Edge struct(to: @Node)",
     ];
     let mut b = ModuleBuilder::new();
     for line in source {

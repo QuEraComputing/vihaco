@@ -120,7 +120,7 @@ const HEADER: &str = "\n  .file   \"f.sst\"\n.func @main( ) , locals 0\n   .func
                       .entry   @main\n";
 
 fn program(text: &str) -> String {
-    format!("sst v2\n.section main\n.header{HEADER}.text\n{text}")
+    format!("sst v3\n.section main\n.header{HEADER}.text\n{text}")
 }
 
 #[test]
@@ -129,7 +129,7 @@ fn messy_text_is_one_item_per_line() {
         "      @main:   t.call 0,   @helper\n t.print \"hi\"\n\
          \t\tt.br @done\n\n\n @done:t.halt\n@helper: t.push 21    \n\tt.halt",
     );
-    let expected = "sst v2
+    let expected = "sst v3
 
 .section main
 .header
@@ -169,7 +169,7 @@ fn crlf_input_formats_like_lf_input() {
 
 #[test]
 fn comments_everywhere_stay_with_their_items() {
-    let text = r#"sst v2 ; version line
+    let text = r#"sst v3 ; version line
 .section main   ; section directive
 .header ; header directive
   ; before file
@@ -189,7 +189,7 @@ fn comments_everywhere_stay_with_their_items() {
     t.halt ; on halt
   ; end of text
 "#;
-    let expected = r#"sst v2  ; version line
+    let expected = r#"sst v3  ; version line
 
 .section main  ; section directive
 .header  ; header directive
@@ -217,13 +217,13 @@ fn comments_everywhere_stay_with_their_items() {
 #[test]
 fn comments_outside_blocks_stay_above_the_next_directive() {
     let text = format!(
-        "; top\nsst v2\n; after version\n\n\n; second\n.section main\n; before header\n\
+        "; top\nsst v3\n; after version\n\n\n; second\n.section main\n; before header\n\
          .header{HEADER}.text\n@main: t.halt\n@helper: t.halt\n"
     );
     let formatted = assert_properties(&text);
     assert!(
         formatted.starts_with(
-            "; top\nsst v2\n\n; after version\n\n; second\n.section main\n; before header\n.header\n"
+            "; top\nsst v3\n\n; after version\n\n; second\n.section main\n; before header\n.header\n"
         ),
         "{formatted}"
     );
@@ -232,7 +232,7 @@ fn comments_outside_blocks_stay_above_the_next_directive() {
 #[test]
 fn comments_at_the_end_of_a_block_stay_in_it() {
     let text = format!(
-        "sst v2\n.section main\n.header{HEADER}\n; End of header.\n.text\n@main: t.halt\n@helper: t.halt\n\n\
+        "sst v3\n.section main\n.header{HEADER}\n; End of header.\n.text\n@main: t.halt\n@helper: t.halt\n\n\
          ; The second section.\n.section other\n.header{HEADER}.text\n; Code.\n@main: t.halt\n@helper: t.halt\n"
     );
     let formatted = assert_properties(&text);
@@ -307,7 +307,7 @@ fn multiline_functions_keep_inline_double_semicolon_comments() {
 
 #[test]
 fn constants_and_parameters_are_resolved() {
-    let text = r#"sst v2
+    let text = r#"sst v3
 .section main
 .header
 .file "f.sst"
@@ -394,13 +394,13 @@ fn the_global_block_is_kept_verbatim() {
         "  device   a { x }   \r\n\r\n  ; kept\r\n\r\n\r\n",
     ] {
         let text = format!(
-            "sst v2\n.global ; context\n{body}.section main\n.header{HEADER}\
+            "sst v3\n.global ; context\n{body}.section main\n.header{HEADER}\
              .text\n@main: t.halt\n@helper: t.halt\n"
         );
         let formatted = formatter.format(&source(&text)).unwrap();
         assert!(
             formatted.starts_with(&format!(
-                "sst v2\n\n.global  ; context\n{body}.section main\n"
+                "sst v3\n\n.global  ; context\n{body}.section main\n"
             )),
             "{formatted}"
         );

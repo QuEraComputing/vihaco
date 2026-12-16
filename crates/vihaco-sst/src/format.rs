@@ -804,10 +804,10 @@ fn collect<T>(
 
 /// The comments and structure of a file outside its sections' blocks.
 pub(crate) struct FileFrame {
-    /// Own-line comments before `sst v2`.
+    /// Own-line comments before `sst v3`.
     pub preamble: Vec<String>,
     pub version_comment: Option<String>,
-    /// Own-line comments between `sst v2` and the first `.global` or
+    /// Own-line comments between `sst v3` and the first `.global` or
     /// `.section`.
     pub loose: Vec<String>,
     /// The `.global` directive comment and raw body, if declared.
@@ -1128,8 +1128,8 @@ pub(crate) fn write_file(frame: &FileFrame, bodies: &[String]) -> String {
         }
     };
     push_lines(&frame.preamble, &mut output);
-    directive_line("sst v2", &frame.version_comment, &mut output);
-    // Loose comments after `sst v2` sit directly above the directive that
+    directive_line("sst v3", &frame.version_comment, &mut output);
+    // Loose comments after `sst v3` sit directly above the directive that
     // follows them.
     let mut loose = frame.loose.as_slice();
     if let Some((comment, body)) = &frame.global {

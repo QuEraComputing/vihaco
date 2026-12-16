@@ -77,14 +77,14 @@ application-specific header directives from the module's extra metadata.
 
 ## File and section structure
 
-SST is a line-based, assembly-style file. Emit `sst v2` first, then an optional
+SST is a line-based, assembly-style file. Emit `sst v3` first, then an optional
 `.global` block, then one or more named sections. Each block directive sits on
 its own line and opens a block that runs until the next block directive or the
 end of the file; there are no closing markers. This is a complete program for a
 machine with an `execution` device using the standard program dialect:
 
 ```text
-sst v2
+sst v3
 
 .section main
 .header
@@ -101,7 +101,7 @@ The block directives are:
 
 | Directive | Meaning |
 |---|---|
-| `sst v2` | Format version. Must be the first non-blank line. |
+| `sst v3` | Format version. Must be the first non-blank line. |
 | `.global` | Optional global context in a consumer-defined grammar. Must come before any `.section`; omit it for loaders using `NoContext`. |
 | `.section <name>` | Starts a new section. Names are required, unique within the file, and contain no whitespace. |
 | `.header` | The current section's header: one directive per line, such as `.func @main() -> u64, locals 0`. |
@@ -132,7 +132,7 @@ A bracket left open at the end of a block is reported where it was opened, as
 
 A comment runs from `;` to the end of the line. Comments may end any line,
 including block directive lines, and may stand on their own line anywhere in
-the file, even before `sst v2` or between `.section` and its first block. Inside a
+the file, even before `sst v3` or between `.section` and its first block. Inside a
 bracket-continued statement they may also end each continued line. A `;`
 inside a string literal is part of the string, so string literals cannot span
 lines (write `\n`). The `.global` block is consumer-defined and decides its own
@@ -220,13 +220,13 @@ or string table is written by hand:
 |---|---|
 | `.file "path"` | The source file of the `.func` directives that follow, until the next `.file`. A `.func` before any `.file` belongs to the empty file `""`. |
 | `.func @name(param: type, ...) -> ret, locals N` | Declares a function. The return is omitted (no results), one type (`-> u64`), or a parenthesized list (`-> (u64, bool)`). `locals N` is the total number of reserved local slots, including parameters, and must be at least the parameter count; the loader does not infer extra locals. The function table is in `.func` order, and each name must match a `@name:` symbol in `.text` and be unique. |
-| `.struct @name(field: type, ...)` | Declares a struct and its fields in slot order. Structs are indexed in declaration order. |
+| `.type @name definition` | Declares a scalar, struct or array with its own identity. |
 | `.entry @name` | Selects the entry function, by name. Optional; at most one. |
 | `.const <value>` | Appends to the constant pool; the pool is in `.const` order. `.const str "text"` is a string constant and `.const fn @name` a reference to a declared function. Heap references and undefined values cannot be constants. Other constants use `Scalar` literals such as `u64 42`, `i64 -1`, `bool true`, `f64 -0.5`, or `f64_bits` followed by a decimal `u64` (and `f32_bits` with a `u32`) to preserve exact floating-point bits, including NaNs. A table index such as `str 3` or `fn 0` is rejected. |
 | `.source_symbol <index> "<name>"` | A source-level symbol. Indices are unique; agree with the consumer on their meaning. |
 
 Directives may appear in any order; their relative order matters only within a
-kind (`.func`, `.struct`, and `.const` order, and which `.file` precedes a
+kind (`.func`, `.type`, and `.const` order, and which `.file` precedes a
 `.func`). The
 grammar leaves room for named constants (`.const @name <value>`) later.
 
@@ -240,8 +240,8 @@ parentheses.
 
 - **functions**: one per `.func`, in order; `.entry` and `.const fn` resolve to
   these indices.
-- **types**: one entry per `.struct` in declaration order. Anonymous arrays
-  follow the structs. The assembler visits fields first, then function
+- **types**: one entry per `.type` in declaration order. Anonymous arrays
+  follow the declarations. The assembler visits type bodies first, then function
   parameters and results, then instruction operands in address order. Inner
   arrays precede outer arrays. Each distinct element type gets one anonymous
   array entry.
@@ -250,7 +250,7 @@ parentheses.
 - **strings**: each distinct string once, at its first occurrence, in this
   order: function names in `.func` order; then parameter names, by function and
   then by position; then file names in `.func` order; then `.const str`
-  literals in `.const` order, then struct and field names in declaration order.
+  literals in `.const` order, then type and field names in declaration order.
   Lowering appends the string literals that
   `.text` instructions intern, in address order. The same file always yields
   the same table.
@@ -278,11 +278,19 @@ custom contexts.
 
 ### Structs and arrays
 
-Declare a layout with `.struct @Point(x: u64, y: u64)`. In a signature,
-`struct 0` means the first struct declared in the section. Struct fields may
-reference other declared structs, including their own type. Array types use
-`array <element type>`, such as `array f64` or `array struct 0`. A type may
-contain up to 32 nested array levels.
+```text
+.type @Duration u64
+.type @Point struct(x: u64, y: u64)
+.type @Path array @Point
+.type @Samples array @Point
+.func @draw(points: @Path), locals 1
+```
+
+Each declaration creates a distinct type in this section. Fields can refer
+to later declarations or their own type. Use `@Point` wherever that type is
+needed. References can also be primitive scalars, `str`, `fn` or inline arrays
+with up to 32 nested `array` prefixes. Every occurrence of `array @Point`
+shares one anonymous ID, distinct from both `@Path` and `@Samples`.
 
 The standard CPU dialect provides these instructions. Prefix each mnemonic
 with the CPU's device route and dialect, for example
@@ -290,7 +298,7 @@ with the CPU's device route and dialect, for example
 
 | Instruction | Operation |
 |---|---|
-| `struct_new @Point` | Consume the field values in declaration order and return a struct reference. A numeric struct index also works. |
+| `struct_new @Point` | Consume the field values in declaration order and return a struct reference. |
 | `get_field @Point.y` | Consume a struct reference and return the field value. |
 | `set_field @Point.y` | Consume a struct reference and a value and replace that field. |
 | `array_new T, N` | Consume N elements and return an array reference. |
@@ -300,10 +308,12 @@ with the CPU's device route and dialect, for example
 | `array_len` | Consume an array reference and return its length. |
 | `heap_dealloc` | Consume and free a reference to any heap object. |
 
-Field instructions also accept a struct index and field slot, such as
-`get_field 0, 1`. Array instructions accept named struct element types, such
-as `array_new struct @Point, 4`. The CPU checks struct and array tags at
-runtime and rejects references to deallocated objects.
+In these instructions `T` is the whole array type. With two point references
+on the stack, `array_new @Path, 2` creates a path. Push index zero and use
+`array_get @Path` to read the first point. Reading it with `array_get @Samples`
+fails at runtime. Using `array_get @Point` fails at load time because
+`@Point` denotes a struct. The CPU checks the container's kind and ID, bounds
+and reference lifetime. It cannot infer the type of an arbitrary stored word.
 
 ## Constants, strings, and symbol resolution
 
@@ -537,7 +547,7 @@ fn main() {
 For [`first-machine.sst`](/guide/first-machine) the result is:
 
 ```text
-sst v2
+sst v3
 
 .section main
 .header
@@ -609,7 +619,7 @@ the item. If a comment's position inside a declaration cannot be matched to the
 printed declaration, it is moved above the declaration. A multiline
 declaration with an inline `;;` comment keeps its line breaks so the
 comment remains a user comment. A comment outside
-every block (before `sst v2`, before the first `.global` or `.section`, or
+every block (before `sst v3`, before the first `.global` or `.section`, or
 between `.section` and its first block) stays directly above the directive
 that follows it.
 
@@ -716,7 +726,7 @@ struct Fpga {
 }
 
 fn main() {
-    let text = "sst v2\n\
+    let text = "sst v3\n\
         .section main\n.header\n.func @main() -> u64, locals 0\n.text\n@main:\n\
         execution::program::const_u64 1\ncalculator::arithmetic::add\n\
         .section fpga\n.header\n.func @play(), locals 0\n.text\n@play:\npulser::pulse::wait 10\n";

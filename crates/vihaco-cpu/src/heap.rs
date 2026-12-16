@@ -16,29 +16,29 @@
 //! kind of object it expects and is checked against the object's tag. Typed
 //! dialects have no dedicated heap-reference literal instruction.
 //!
-//! Every object records what it is: an array with a specific element type, or
+//! Every object records what it is: an array with a specific type ID, or
 //! a specific struct. Each access names what it expects and is checked against
 //! that tag before any element or field is touched.
 
 use crate::Word;
 use crate::layout::{FieldSlot, StructLayout};
 use slotmap::{DefaultKey, Key, KeyData, SlotMap};
-use vihaco_abi::Type;
+use vihaco_abi::TypeId;
 
 /// What a heap object is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum ObjectKind {
-    /// Created by `array_new` or `array_reserve`; elements of the given type,
+    /// Created by `array_new` or `array_reserve`; tagged by whole-array ID,
     /// accessed by index.
-    Array(Type),
+    Array(TypeId),
     /// Created by `struct_new`; a fixed set of fields, accessed by field slot.
-    Struct(u32),
+    Struct(TypeId),
 }
 
 impl std::fmt::Display for ObjectKind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ObjectKind::Array(elem) => write!(f, "array {elem}"),
+            ObjectKind::Array(array_id) => write!(f, "array {array_id}"),
             ObjectKind::Struct(id) => write!(f, "struct {id}"),
         }
     }
@@ -98,25 +98,33 @@ fn invalid(reference: HeapRef) -> eyre::Report {
 }
 
 impl Heap {
-    /// Allocate a full array of `elem` values; spare Vec capacity does not
+    /// Allocate a full array tagged with `array_id`; spare Vec capacity does not
     /// permit appending.
-    pub(crate) fn alloc_array(&mut self, elem: Type, values: impl Into<Vec<Word>>) -> HeapRef {
+    pub(crate) fn alloc_array(
+        &mut self,
+        array_id: TypeId,
+        values: impl Into<Vec<Word>>,
+    ) -> HeapRef {
         let values = values.into();
         let capacity = values.len();
         self.insert(HeapObject {
-            kind: ObjectKind::Array(elem),
+            kind: ObjectKind::Array(array_id),
             values,
             capacity,
         })
     }
 
-    /// Allocate an empty array of `elem` values with an exact, fixed element
+    /// Allocate an empty array tagged with `array_id` with an exact, fixed element
     /// limit. Returns an error if its storage cannot be allocated.
-    pub(crate) fn reserve_array(&mut self, elem: Type, capacity: usize) -> eyre::Result<HeapRef> {
+    pub(crate) fn reserve_array(
+        &mut self,
+        array_id: TypeId,
+        capacity: usize,
+    ) -> eyre::Result<HeapRef> {
         let mut values = Vec::new();
         values.try_reserve_exact(capacity)?;
         Ok(self.insert(HeapObject {
-            kind: ObjectKind::Array(elem),
+            kind: ObjectKind::Array(array_id),
             values,
             capacity,
         }))
@@ -145,16 +153,16 @@ impl Heap {
         }))
     }
 
-    /// Append to an `elem` array without reallocating or overwriting elements.
+    /// Append to the specified array without reallocating or overwriting elements.
     /// Returns an error for invalid, full, or wrongly typed objects.
     pub(crate) fn push(
         &mut self,
         reference: HeapRef,
-        elem: &Type,
+        array_id: TypeId,
         value: Word,
     ) -> eyre::Result<()> {
         let object = self.object_mut(reference)?;
-        check_array(reference, object, elem)?;
+        check_array(reference, object, array_id)?;
         eyre::ensure!(
             object.values.len() < object.capacity,
             "heap object {reference:#x} is full (capacity {})",
@@ -164,25 +172,30 @@ impl Heap {
         Ok(())
     }
 
-    /// Read element `index` of an `elem` array.
-    pub(crate) fn get(&self, reference: HeapRef, elem: &Type, index: u64) -> eyre::Result<Word> {
+    /// Read element `index` of the specified array.
+    pub(crate) fn get(
+        &self,
+        reference: HeapRef,
+        array_id: TypeId,
+        index: u64,
+    ) -> eyre::Result<Word> {
         let object = self.object(reference)?;
-        check_array(reference, object, elem)?;
+        check_array(reference, object, array_id)?;
         let slot = element(object, index)?;
         Ok(object.values[slot])
     }
 
-    /// Overwrite element `index` of an `elem` array. The index must be below
+    /// Overwrite element `index` of the specified array. The index must be below
     /// the current length; writes never extend an array.
     pub(crate) fn set(
         &mut self,
         reference: HeapRef,
-        elem: &Type,
+        array_id: TypeId,
         index: u64,
         value: Word,
     ) -> eyre::Result<()> {
         let object = self.object_mut(reference)?;
-        check_array(reference, object, elem)?;
+        check_array(reference, object, array_id)?;
         let slot = element(object, index)?;
         object.values[slot] = value;
         Ok(())
@@ -253,11 +266,11 @@ impl Heap {
     }
 }
 
-fn check_array(reference: HeapRef, object: &HeapObject, elem: &Type) -> eyre::Result<()> {
+fn check_array(reference: HeapRef, object: &HeapObject, array_id: TypeId) -> eyre::Result<()> {
     match &object.kind {
-        ObjectKind::Array(actual) if actual == elem => Ok(()),
+        ObjectKind::Array(actual) if *actual == array_id => Ok(()),
         kind => Err(eyre::eyre!(
-            "type error: heap object {reference:#x} is {kind}, expected array {elem}"
+            "type error: heap object {reference:#x} is {kind}, expected array {array_id}"
         )),
     }
 }
@@ -301,12 +314,15 @@ mod heap_tests {
     use super::*;
 
     const POINT: StructLayout = StructLayout {
-        struct_id: 0,
+        struct_id: TypeId(0),
         field_count: 2,
     };
 
     fn field(struct_id: u32, slot: u32) -> FieldSlot {
-        FieldSlot { struct_id, slot }
+        FieldSlot {
+            struct_id: TypeId(struct_id),
+            slot,
+        }
     }
 
     #[test]
@@ -314,61 +330,55 @@ mod heap_tests {
         let mut heap = Heap::default();
         let mut values = Vec::with_capacity(8);
         values.push(1);
-        let id = heap.alloc_array(Type::U64, values);
-        let err = heap.push(id, &Type::U64, 2).unwrap_err().to_string();
+        let id = heap.alloc_array(TypeId(0), values);
+        let err = heap.push(id, TypeId(0), 2).unwrap_err().to_string();
         assert!(err.contains("full"), "{err}");
-        assert_eq!(heap.get(id, &Type::U64, 0).unwrap(), 1);
+        assert_eq!(heap.get(id, TypeId(0), 0).unwrap(), 1);
     }
 
     #[test]
-    fn array_elements_are_accessed_only_through_their_element_type() {
+    fn array_elements_are_accessed_only_through_their_array_type() {
         let mut heap = Heap::default();
-        let floats = heap.alloc_array(Type::F64, vec![1, 2, 3]);
-        heap.set(floats, &Type::F64, 1, 5).unwrap();
-        assert_eq!(heap.get(floats, &Type::F64, 1).unwrap(), 5);
+        let floats = heap.alloc_array(TypeId(1), vec![1, 2, 3]);
+        heap.set(floats, TypeId(1), 1, 5).unwrap();
+        assert_eq!(heap.get(floats, TypeId(1), 1).unwrap(), 5);
         assert_eq!(heap.len(floats).unwrap(), 3);
 
         for err in [
-            heap.get(floats, &Type::U64, 0).unwrap_err(),
-            heap.set(floats, &Type::I64, 0, 1).unwrap_err(),
-            heap.push(floats, &Type::array(Type::F64), 1).unwrap_err(),
+            heap.get(floats, TypeId(0), 0).unwrap_err(),
+            heap.set(floats, TypeId(2), 0, 1).unwrap_err(),
+            heap.push(floats, TypeId(4), 1).unwrap_err(),
         ] {
             assert!(
-                err.to_string().contains("is array f64, expected array"),
+                err.to_string().contains("is array 1, expected array"),
                 "{err}"
             );
         }
-        let err = heap.get(floats, &Type::F64, 3).unwrap_err().to_string();
+        let err = heap.get(floats, TypeId(1), 3).unwrap_err().to_string();
         assert!(
             err.contains("array index 3 out of bounds (length 3)"),
             "{err}"
         );
-        assert!(heap.set(floats, &Type::F64, u64::MAX, 0).is_err());
+        assert!(heap.set(floats, TypeId(1), u64::MAX, 0).is_err());
 
-        // Nested element types must match exactly.
-        let nested = heap.alloc_array(Type::array(Type::U64), vec![floats]);
-        assert!(heap.get(nested, &Type::array(Type::U64), 0).is_ok());
-        let err = heap
-            .get(nested, &Type::array(Type::F64), 0)
-            .unwrap_err()
-            .to_string();
-        assert!(
-            err.contains("is array array u64, expected array array f64"),
-            "{err}"
-        );
+        // Two different nested array IDs must stay distinct.
+        let nested = heap.alloc_array(TypeId(3), vec![floats]);
+        assert!(heap.get(nested, TypeId(3), 0).is_ok());
+        let err = heap.get(nested, TypeId(4), 0).unwrap_err().to_string();
+        assert!(err.contains("is array 3, expected array 4"), "{err}");
     }
 
     #[test]
     fn reserved_arrays_accept_appends_up_to_capacity_then_writes_within_length() {
         let mut heap = Heap::default();
-        let id = heap.reserve_array(Type::I64, 2).unwrap();
-        assert!(heap.set(id, &Type::I64, 0, 1).is_err(), "set never extends");
-        heap.push(id, &Type::I64, 7).unwrap();
-        heap.set(id, &Type::I64, 0, 8).unwrap();
-        heap.push(id, &Type::I64, 9).unwrap();
-        assert!(heap.push(id, &Type::I64, 10).is_err());
+        let id = heap.reserve_array(TypeId(2), 2).unwrap();
+        assert!(heap.set(id, TypeId(2), 0, 1).is_err(), "set never extends");
+        heap.push(id, TypeId(2), 7).unwrap();
+        heap.set(id, TypeId(2), 0, 8).unwrap();
+        heap.push(id, TypeId(2), 9).unwrap();
+        assert!(heap.push(id, TypeId(2), 10).is_err());
         assert_eq!(heap.len(id).unwrap(), 2);
-        assert_eq!(heap.get(id, &Type::I64, 0).unwrap(), 8);
+        assert_eq!(heap.get(id, TypeId(2), 0).unwrap(), 8);
     }
 
     #[test]
@@ -388,16 +398,16 @@ mod heap_tests {
         assert!(err.contains("no field slot 2"), "{err}");
 
         // Struct objects are not arrays: no indexed access, length, or appends.
-        let err = heap.get(point, &Type::U64, 0).unwrap_err().to_string();
-        assert!(err.contains("is struct 0, expected array u64"), "{err}");
+        let err = heap.get(point, TypeId(0), 0).unwrap_err().to_string();
+        assert!(err.contains("is struct 0, expected array 0"), "{err}");
         let err = heap.len(point).unwrap_err().to_string();
         assert!(err.contains("is struct 0, expected an array"), "{err}");
-        assert!(heap.push(point, &Type::U64, 3).is_err());
+        assert!(heap.push(point, TypeId(0), 3).is_err());
 
         // Arrays are not structs, even when the index would be in bounds.
-        let array = heap.alloc_array(Type::U64, vec![1, 2]);
+        let array = heap.alloc_array(TypeId(0), vec![1, 2]);
         let err = heap.field(array, field(0, 0)).unwrap_err().to_string();
-        assert!(err.contains("is array u64, expected struct 0"), "{err}");
+        assert!(err.contains("is array 0, expected struct 0"), "{err}");
         assert!(heap.set_field(array, field(0, 0), 1).is_err());
 
         heap.dealloc(point).unwrap();
@@ -413,7 +423,7 @@ mod heap_tests {
         assert!(err.contains("has 2 fields, but 1 values"), "{err}");
         assert!(heap.alloc_struct(POINT, vec![1, 2, 3]).is_err());
         let empty = StructLayout {
-            struct_id: 3,
+            struct_id: TypeId(3),
             field_count: 0,
         };
         let unit = heap.alloc_struct(empty, Vec::new()).unwrap();
@@ -439,12 +449,12 @@ mod heap_tests {
     #[test]
     fn double_free_and_forged_references_are_rejected() {
         let mut heap = Heap::default();
-        let array = heap.alloc_array(Type::U64, vec![1]);
+        let array = heap.alloc_array(TypeId(0), vec![1]);
         heap.dealloc(array).unwrap();
         let err = heap.dealloc(array).unwrap_err().to_string();
         assert!(err.contains("invalid or has been deallocated"), "{err}");
         // Small literal numbers are not valid references.
-        let live = heap.alloc_array(Type::U64, vec![1]);
+        let live = heap.alloc_array(TypeId(0), vec![1]);
         for forged in [0, 1, live as u32 as u64, u64::MAX] {
             assert!(heap.len(forged).is_err(), "{forged:#x}");
         }
@@ -460,17 +470,17 @@ mod heap_tests {
         const FIRST: HeapRef = 1 << 32 | 1;
         let mut a = Heap::default();
         let mut b = Heap::default();
-        assert_eq!(a.alloc_array(Type::U64, vec![7]), FIRST);
+        assert_eq!(a.alloc_array(TypeId(0), vec![7]), FIRST);
         assert_eq!(b.alloc_struct(POINT, vec![1, 2]).unwrap(), FIRST);
-        assert_eq!(a.get(FIRST, &Type::U64, 0).unwrap(), 7);
+        assert_eq!(a.get(FIRST, TypeId(0), 0).unwrap(), 7);
         // The same predicted word must still name the right kind of object.
         assert!(a.field(FIRST, field(0, 0)).is_err());
-        assert!(b.get(FIRST, &Type::U64, 0).is_err());
+        assert!(b.get(FIRST, TypeId(0), 0).is_err());
         // Once freed, the predicted word is stale like any other reference.
         a.dealloc(FIRST).unwrap();
-        let next = a.alloc_array(Type::U64, vec![8]);
+        let next = a.alloc_array(TypeId(0), vec![8]);
         assert_ne!(next, FIRST);
-        assert!(a.get(FIRST, &Type::U64, 0).is_err());
+        assert!(a.get(FIRST, TypeId(0), 0).is_err());
     }
 
     #[test]
@@ -478,38 +488,38 @@ mod heap_tests {
         // The first object in a fresh heap has the lowest version; a forged
         // word holding only its slot index must still be rejected.
         let mut heap = Heap::default();
-        let first = heap.alloc_array(Type::U64, vec![7]);
+        let first = heap.alloc_array(TypeId(0), vec![7]);
         let slot_only = first & 0xffff_ffff;
         assert_ne!(first, slot_only);
         assert!(heap.len(slot_only).is_err());
-        assert!(heap.get(slot_only, &Type::U64, 0).is_err());
+        assert!(heap.get(slot_only, TypeId(0), 0).is_err());
         assert!(heap.dealloc(slot_only).is_err());
-        assert_eq!(heap.get(first, &Type::U64, 0).unwrap(), 7);
+        assert_eq!(heap.get(first, TypeId(0), 0).unwrap(), 7);
     }
 
     #[test]
     fn references_from_before_a_clear_stay_invalid() {
         let mut heap = Heap::default();
-        let old = heap.alloc_array(Type::U64, vec![1]);
+        let old = heap.alloc_array(TypeId(0), vec![1]);
         heap.clear();
-        let new = heap.alloc_array(Type::U64, vec![2]);
+        let new = heap.alloc_array(TypeId(0), vec![2]);
         assert!(heap.len(old).is_err());
-        assert_eq!(heap.get(new, &Type::U64, 0).unwrap(), 2);
+        assert_eq!(heap.get(new, TypeId(0), 0).unwrap(), 2);
     }
 
     #[test]
     fn cloned_heap_preserves_append_capacity_without_reallocation() {
         let mut heap = Heap::default();
-        let id = heap.reserve_array(Type::U64, 3).unwrap();
-        heap.push(id, &Type::U64, 1).unwrap();
+        let id = heap.reserve_array(TypeId(0), 3).unwrap();
+        heap.push(id, TypeId(0), 1).unwrap();
         let mut cloned = heap.clone();
         for heap in [&mut heap, &mut cloned] {
             let storage = heap.objects[key(id).unwrap()].values.as_ptr();
-            heap.push(id, &Type::U64, 2).unwrap();
-            heap.push(id, &Type::U64, 3).unwrap();
+            heap.push(id, TypeId(0), 2).unwrap();
+            heap.push(id, TypeId(0), 3).unwrap();
             assert_eq!(heap.objects[key(id).unwrap()].values.as_ptr(), storage);
             assert_eq!(heap.len(id).unwrap(), 3);
-            assert!(heap.push(id, &Type::U64, 4).is_err());
+            assert!(heap.push(id, TypeId(0), 4).is_err());
         }
     }
 
@@ -517,11 +527,11 @@ mod heap_tests {
     fn cloned_heap_preserves_object_kinds_and_references() {
         let mut heap = Heap::default();
         let point = heap.alloc_struct(POINT, vec![1, 2]).unwrap();
-        let floats = heap.alloc_array(Type::F64, vec![9]);
+        let floats = heap.alloc_array(TypeId(1), vec![9]);
         let cloned = heap.clone();
         assert_eq!(cloned.field(point, field(0, 1)).unwrap(), 2);
         assert!(cloned.len(point).is_err());
-        assert_eq!(cloned.get(floats, &Type::F64, 0).unwrap(), 9);
-        assert!(cloned.get(floats, &Type::U64, 0).is_err());
+        assert_eq!(cloned.get(floats, TypeId(1), 0).unwrap(), 9);
+        assert!(cloned.get(floats, TypeId(0), 0).is_err());
     }
 }
