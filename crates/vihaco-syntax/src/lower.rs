@@ -6,7 +6,7 @@
 use crate::{ParsedModule, Symbol};
 use eyre::WrapErr;
 use vihaco_abi::Lower;
-use vihaco_module::loader::InternedStrings;
+use vihaco_module::loader::InternedTables;
 use vihaco_module::module::{LocalModule, ProgramMetadata};
 
 /// Describe an address relative to the nearest preceding symbol, e.g. `@main+3`.
@@ -58,9 +58,9 @@ where
 /// itself; neither is moved or cloned by this function.
 ///
 /// Function declarations, the symbol table, and table bounds are validated
-/// before lowering starts. Lowering may intern string literals in the
-/// context; store the context's completed string table in the metadata
-/// (`metadata.strings = context.into_strings()` for
+/// before lowering starts. Lowering may intern string literals and array
+/// types. Transfer both tables to the metadata
+/// (`context.finish(&mut metadata)` for
 /// `MetadataLoweringContext`) and assemble the returned code with
 /// [`ProgramMetadata::into_module`], which also checks standard value
 /// references.
@@ -77,7 +77,6 @@ pub fn lower_code_with_metadata<I, Info, C>(
 where
     I: Lower<C>,
 {
-    metadata.validate_struct_types()?;
     metadata.validate(symbols, code.len())?;
     lower_code(code, symbols, context)
 }
@@ -85,8 +84,8 @@ where
 impl<I, H> ParsedModule<I, H> {
     /// Validate declarations, symbols, and tables, lower instructions with the
     /// supplied context, and assemble a module without inventing or reordering
-    /// metadata. The module's string table is the context's: the metadata's
-    /// strings followed by those interned during lowering.
+    /// metadata. Append newly interned strings and anonymous array types in
+    /// first-use order.
     ///
     /// The consumer extracts the metadata from its chosen header schema and
     /// prepares section-wide context capabilities (for example
@@ -103,13 +102,12 @@ impl<I, H> ParsedModule<I, H> {
     ) -> eyre::Result<LocalModule<I::Runtime, Info>>
     where
         I: Lower<C>,
-        C: InternedStrings,
+        C: InternedTables,
     {
-        metadata.validate_struct_types()?;
         metadata.validate(&self.symbols, self.code.len())?;
         let code = lower_code(self.code, &self.symbols, context)?;
         let mut metadata = metadata;
-        metadata.strings = context.take_strings();
+        context.finish_tables(&mut metadata);
         metadata.into_module(code, self.symbols)
     }
 }

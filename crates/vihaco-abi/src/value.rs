@@ -20,7 +20,7 @@ pub enum Type {
     F32,
     FunctionRef,
     HeapRef,
-    /// A heap reference to a struct, by index into the module's struct table.
+    /// A heap reference to a struct, by index into the module's type table.
     /// At runtime the value is an ordinary heap reference.
     Struct(u32),
     /// A heap reference to an array whose elements all have the given type.
@@ -158,7 +158,7 @@ impl Type {
         )
     }
 
-    /// Visit every struct-table index this type refers to, including struct
+    /// Visit every type-table index this type refers to, including struct
     /// types nested inside array element types.
     pub fn visit_struct_refs(&self, visit: &mut dyn FnMut(u32)) {
         match self {

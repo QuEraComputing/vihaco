@@ -4,10 +4,10 @@
 //! Struct and type operands for the struct and array instructions, and their lowering.
 //!
 //! Structs are written by name (`struct_new @Point`, `get_field @Point.y`) or
-//! by struct-table index (`struct_new 0`, `get_field 0, 1`). Array element
+//! by type-table index (`struct_new 0`, `get_field 0, 1`). Array element
 //! types are ordinary types, where a struct may also be named:
 //! `array_new struct @Point, 4`, `array_get array f64`. Every form is resolved
-//! against the section's struct table through [`StructLookup`] when the
+//! against the section's type table through [`StructLookup`] when the
 //! program is lowered, so the [`StructLayout`], [`FieldSlot`], and element
 //! [`Type`] stored in the runtime instruction always agree with the table. The
 //! CPU then checks each heap object against them at runtime.
@@ -83,7 +83,7 @@ impl TypeOperand {
     }
 }
 
-/// A struct, by struct-table index or `@Struct` name.
+/// A struct, by type-table index or `@Struct` name.
 #[derive(vihaco_parser_derive::Parse, Clone, Debug, PartialEq)]
 #[syntax_class(value)]
 pub enum StructOperand {
@@ -103,17 +103,29 @@ pub enum FieldOperand {
     Symbol(Ident),
 }
 
-/// Resolve structs and fields against the section's struct table.
+/// Resolve structs and fields against the section's type table.
 pub trait StructLookup {
-    /// The struct-table index of the struct named `name`.
+    /// Record the type of a v2 array instruction in metadata-backed contexts.
+    /// Standalone contexts can keep using the element operand directly.
+    fn record_array(&mut self, _element: &Type) -> eyre::Result<()> {
+        Ok(())
+    }
+
+    /// The type-table index of the struct named `name`.
     fn struct_index(&self, name: &str) -> eyre::Result<u32>;
-    /// The number of fields of struct-table entry `struct_index`.
+    /// The number of fields of type-table entry `struct_index`.
     fn struct_field_count(&self, struct_index: u32) -> eyre::Result<u32>;
-    /// The slot index of `field` within struct-table entry `struct_index`.
+    /// The slot index of `field` within type-table entry `struct_index`.
     fn field_index(&self, struct_index: u32, field: &str) -> eyre::Result<u32>;
 }
 
 impl StructLookup for MetadataLoweringContext {
+    fn record_array(&mut self, element: &Type) -> eyre::Result<()> {
+        let expr = vihaco_module::module::TypeExpr::from(element.clone()).array();
+        self.resolve_type(&expr)?;
+        Ok(())
+    }
+
     fn struct_index(&self, name: &str) -> eyre::Result<u32> {
         MetadataLoweringContext::struct_index(self, name)
     }
@@ -191,7 +203,7 @@ impl<C: StructLookup + ?Sized> Lower<C> for cpu::SetField<Syntax> {
 }
 
 /// Resolve struct names in a type, and check that every struct type it refers
-/// to (named or numeric) exists in the struct table.
+/// to (named or numeric) exists in the type table.
 fn resolve_type<C: StructLookup + ?Sized>(operand: TypeOperand, context: &C) -> eyre::Result<Type> {
     let ty = match operand {
         TypeOperand::Resolved(ty) => ty,
@@ -212,7 +224,7 @@ fn resolve_type<C: StructLookup + ?Sized>(operand: TypeOperand, context: &C) -> 
 /// type may nest one level less.
 fn resolve_element_type<C: StructLookup + ?Sized>(
     operand: TypeOperand,
-    context: &C,
+    context: &mut C,
 ) -> eyre::Result<Type> {
     let elem = resolve_type(operand, context)?;
     let depth = elem.array_depth();
@@ -222,6 +234,7 @@ fn resolve_element_type<C: StructLookup + ?Sized>(
         depth + 1,
         Type::MAX_ARRAY_DEPTH
     );
+    context.record_array(&elem)?;
     Ok(elem)
 }
 
@@ -313,7 +326,7 @@ mod tests {
                 0 => Ok(2),
                 1 => Ok(0),
                 _ => Err(eyre::eyre!(
-                    "struct {struct_index} is outside the struct table"
+                    "struct {struct_index} does not name a declared struct"
                 )),
             }
         }

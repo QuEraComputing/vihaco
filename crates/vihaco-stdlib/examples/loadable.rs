@@ -231,7 +231,7 @@ impl Runtime {
         // Lowering interns string literals after the header's strings.
         let mut context = MetadataLoweringContext::new(&metadata, &symbols)?;
         let code = lower_code_with_metadata(code, &symbols, &metadata, &mut context)?;
-        metadata.strings = context.into_strings();
+        context.finish(&mut metadata);
         let module = metadata.into_module(code, symbols)?;
 
         // 5. Wrap the completed module and pair it with a fresh execution machine.
@@ -375,7 +375,7 @@ fn main() -> eyre::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vihaco_abi::Type;
+    use vihaco_abi::ScalarType;
 
     #[test]
     fn collected_declarations_and_lowered_bodies_form_an_executable_image() -> eyre::Result<()> {
@@ -552,7 +552,7 @@ mod tests {
             builder.declare(ProgramDirective::Function(FunctionDirective {
                 name: name.into(),
                 params: vec![],
-                ret: vec![Type::U64],
+                ret: vec![ScalarType::U64.into()],
                 locals: 0,
             }));
         }

@@ -393,9 +393,7 @@ where
         let anchor = section.block_anchor(section.header());
         let symbols: Vec<Symbol> = text.symbols.iter().map(|s| s.value.clone()).collect();
         if out.error_count() == start_errors
-            && let Err(error) = program
-                .validate(&symbols, text.code.len())
-                .and_then(|()| program.validate_struct_types())
+            && let Err(error) = program.validate(&symbols, text.code.len())
         {
             // A rule this checker does not model; report the loader's message.
             out.error(anchor, format!("{error:#}"), "in this header");

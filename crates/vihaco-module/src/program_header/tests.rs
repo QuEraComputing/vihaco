@@ -220,11 +220,11 @@ fn module_assembly_checks_struct_references_inside_arrays() {
     let mut metadata = header(&[".struct @Node(children: array struct 0)"])
         .finish(NoInfo)
         .unwrap();
-    metadata.validate_struct_types().unwrap();
-    metadata.structs[0].fields[0].ty = Type::array(Type::Struct(1));
+    metadata.validate_types().unwrap();
+    metadata.types[1].kind = TypeKind::Array(vihaco_abi::TypeRef::Defined(vihaco_abi::TypeId(99)));
     let error = metadata.into_module::<()>(vec![], vec![]).unwrap_err();
     assert_eq!(
         error.to_string(),
-        "metadata.structs[0].fields[0].ty: index 1 is outside table of length 1"
+        "type index 99 is outside table of length 1"
     );
 }

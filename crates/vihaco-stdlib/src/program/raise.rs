@@ -127,7 +127,7 @@ mod tests {
             file: 0,
         };
         ProgramMetadata {
-            structs: vec![],
+            types: vec![],
             strings: vec!["helper".into(), "main".into(), "hello".into()],
             functions: vec![function(0), function(1)],
             constants: vec![],
@@ -159,7 +159,7 @@ mod tests {
             file: 0,
         };
         LocalModule {
-            structs: vec![],
+            types: vec![],
             code: vec![(); 6],
             functions: vec![function(0, 5, 6), function(1, 0, 5)],
             symbols: symbols(),
