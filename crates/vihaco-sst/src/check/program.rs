@@ -9,8 +9,8 @@ use vihaco_abi::Lower;
 use vihaco_bytecode::{NoContext, SSTGlobalContext};
 use vihaco_module::loader::MetadataLoweringContext;
 use vihaco_module::module::{
-    ConstantValue, Focus, HeaderError, NoInfo, ProgramDirective, ProgramHeader, ProgramMetadata,
-    StandardDirective, StructTypeRef, Symbol,
+    Focus, HeaderError, NoInfo, ProgramDirective, ProgramHeader, ProgramMetadata,
+    StandardDirective, Symbol,
 };
 use vihaco_parser::Parse;
 use vihaco_runtime::HasInstructionSet;
@@ -27,28 +27,22 @@ use crate::source::{SourceFile, Span};
 /// A section's assembled program metadata, with the file span of each
 /// function's `.func` directive (in table order) for locating problems.
 #[derive(Debug, Clone, PartialEq)]
-pub struct CheckedMetadata<V, Ty> {
-    pub metadata: ProgramMetadata<V, Ty>,
+pub struct CheckedMetadata {
+    pub metadata: ProgramMetadata,
     pub functions: Vec<Span>,
 }
 
 /// How a [`ProgramChecker`] parses a section header and assembles its
 /// metadata.
 pub trait CheckHeader: Sized {
-    type Value;
-    type Type;
-
     /// Parse the section's `.header` block, reporting syntax errors. Return
     /// `None` if the header is unusable.
     fn parse(section: &Section<'_>, out: &mut Diagnostics<'_>) -> Option<Self>;
 
     /// Assemble the section's program metadata, reporting every header-level
     /// problem. Return `None` if the metadata cannot be assembled.
-    fn metadata(
-        &self,
-        section: &Section<'_>,
-        out: &mut Diagnostics<'_>,
-    ) -> Option<CheckedMetadata<Self::Value, Self::Type>>;
+    fn metadata(&self, section: &Section<'_>, out: &mut Diagnostics<'_>)
+    -> Option<CheckedMetadata>;
 }
 
 /// Located header declarations, one per line: the grammar of
@@ -68,12 +62,7 @@ impl<D> CheckHeader for Declarations<D>
 where
     for<'src> D: Parse<'src>,
     D: StandardDirective + 'static,
-    D::Value: ConstantValue + Clone,
-    D::Type: Clone,
 {
-    type Value = D::Value;
-    type Type = D::Type;
-
     fn parse(section: &Section<'_>, out: &mut Diagnostics<'_>) -> Option<Self> {
         Some(Declarations(parse_declarations_recovering(
             section.header(),
@@ -85,9 +74,8 @@ where
         &self,
         _section: &Section<'_>,
         out: &mut Diagnostics<'_>,
-    ) -> Option<CheckedMetadata<D::Value, D::Type>> {
-        type Located<'d, V, Ty> = (Span, &'d ProgramDirective<V, Ty>);
-        let standard: Vec<Located<'_, D::Value, D::Type>> = self
+    ) -> Option<CheckedMetadata> {
+        let standard: Vec<(Span, &ProgramDirective)> = self
             .0
             .iter()
             .filter_map(|declaration| {
@@ -137,12 +125,12 @@ where
 
 /// Lowers a section's instructions during checking, reporting failures per
 /// instruction. Nothing is executed and the lowered code is discarded.
-pub trait Lowering<I, V, Ty> {
+pub trait Lowering<I> {
     /// Lower every instruction in `code`, returning the index and error of
     /// each one that failed. An outer error means no context could be built.
     fn lower_all(
         &mut self,
-        metadata: &ProgramMetadata<V, Ty>,
+        metadata: &ProgramMetadata,
         symbols: &[Symbol],
         code: Vec<I>,
     ) -> eyre::Result<Vec<(usize, eyre::Report)>>;
@@ -159,10 +147,10 @@ fn lower_each<I: Lower<C>, C>(code: Vec<I>, context: &mut C) -> Vec<(usize, eyre
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoLowering;
 
-impl<I, V, Ty> Lowering<I, V, Ty> for NoLowering {
+impl<I> Lowering<I> for NoLowering {
     fn lower_all(
         &mut self,
-        _: &ProgramMetadata<V, Ty>,
+        _: &ProgramMetadata,
         _: &[Symbol],
         _: Vec<I>,
     ) -> eyre::Result<Vec<(usize, eyre::Report)>> {
@@ -175,13 +163,13 @@ impl<I, V, Ty> Lowering<I, V, Ty> for NoLowering {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct MetadataLowering;
 
-impl<I, V, Ty> Lowering<I, V, Ty> for MetadataLowering
+impl<I> Lowering<I> for MetadataLowering
 where
     I: Lower<MetadataLoweringContext>,
 {
     fn lower_all(
         &mut self,
-        metadata: &ProgramMetadata<V, Ty>,
+        metadata: &ProgramMetadata,
         symbols: &[Symbol],
         code: Vec<I>,
     ) -> eyre::Result<Vec<(usize, eyre::Report)>> {
@@ -206,14 +194,14 @@ impl<F, C> ContextLowering<F, C> {
     }
 }
 
-impl<I, V, Ty, F, C> Lowering<I, V, Ty> for ContextLowering<F, C>
+impl<I, F, C> Lowering<I> for ContextLowering<F, C>
 where
-    F: FnMut(&ProgramMetadata<V, Ty>, &[Symbol]) -> eyre::Result<C>,
+    F: FnMut(&ProgramMetadata, &[Symbol]) -> eyre::Result<C>,
     I: Lower<C>,
 {
     fn lower_all(
         &mut self,
-        metadata: &ProgramMetadata<V, Ty>,
+        metadata: &ProgramMetadata,
         symbols: &[Symbol],
         code: Vec<I>,
     ) -> eyre::Result<Vec<(usize, eyre::Report)>> {
@@ -365,8 +353,7 @@ where
     for<'src> M::Syntax: Parse<'src>,
     M::Syntax: 'static,
     H: CheckHeader,
-    H::Type: Clone + StructTypeRef,
-    L: Lowering<M::Syntax, H::Value, H::Type>,
+    L: Lowering<M::Syntax>,
     C: SSTGlobalContext,
 {
     fn check_global(&mut self, global: &super::Block<'_>, out: &mut Diagnostics<'_>) {
@@ -478,7 +465,6 @@ where
     for<'src> M::Syntax: Parse<'src>,
     M::Syntax: Lower<MetadataLoweringContext> + 'static,
     H: CheckHeader,
-    H::Type: Clone + StructTypeRef,
 {
     ProgramChecker::<M>::new().with_header::<H>().check(source)
 }

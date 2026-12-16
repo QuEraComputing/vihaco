@@ -724,7 +724,7 @@ use vihaco_stdlib::{
 #     execution: vihaco_stdlib::ExecutionState,
 # }
 # type Instruction = <Machine as HasInstructionSet>::Runtime;
-# type Program = LocalModule<Instruction, (), ()>;
+# type Program = LocalModule<Instruction>;
 # impl<I, M> BuildMessage<field!(Machine::execution), I, Program, M> for Machine
 # where
 #     ExecutionState: Execute<I, Message = M>,
@@ -747,14 +747,14 @@ use vihaco_stdlib::{
 #     }
 # }
 
-fn resume_for<M, I, V, Ty, Info, S>(
-    module: &LocalModule<I, V, Ty, Info>,
+fn resume_for<M, I, Info, S>(
+    module: &LocalModule<I, Info>,
     machine: &mut M,
     budget: usize,
 ) -> eyre::Result<()>
 where
     M: HasProgram<Program = ExecutionState<S>>
-        + Dispatch<LocalModule<I, V, Ty, Info>, Instruction = I>,
+        + Dispatch<LocalModule<I, Info>, Instruction = I>,
 {
     run(
         machine,

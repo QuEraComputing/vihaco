@@ -5,9 +5,9 @@
 
 use crate::{ParsedModule, Symbol};
 use eyre::WrapErr;
-use vihaco_abi::{Lower, Value};
+use vihaco_abi::Lower;
 use vihaco_module::loader::InternedStrings;
-use vihaco_module::module::{LocalModule, ProgramMetadata, StructTypeRef};
+use vihaco_module::module::{LocalModule, ProgramMetadata};
 
 /// Describe an address relative to the nearest preceding symbol, e.g. `@main+3`.
 fn locate(symbols: &[Symbol], address: usize) -> String {
@@ -68,14 +68,13 @@ where
 /// # Errors
 /// Returns declaration, symbol, table, or instruction-lowering errors. No
 /// partial code is returned; earlier context mutations are not rolled back.
-pub fn lower_code_with_metadata<I, Ty, V, Info, C>(
+pub fn lower_code_with_metadata<I, Info, C>(
     code: Vec<I>,
     symbols: &[Symbol],
-    metadata: &ProgramMetadata<V, Ty, Info>,
+    metadata: &ProgramMetadata<Info>,
     context: &mut C,
 ) -> eyre::Result<Vec<I::Runtime>>
 where
-    Ty: Clone + StructTypeRef,
     I: Lower<C>,
 {
     metadata.validate_struct_types()?;
@@ -97,11 +96,11 @@ impl<I, H> ParsedModule<I, H> {
     /// # Errors
     /// Returns declaration, symbol, table, or lowering errors. Context
     /// mutations before an error are retained; no partial module is returned.
-    pub fn lower_with_metadata<C, Ty: Clone + StructTypeRef, Info>(
+    pub fn lower_with_metadata<C, Info>(
         self,
-        metadata: ProgramMetadata<Value, Ty, Info>,
+        metadata: ProgramMetadata<Info>,
         context: &mut C,
-    ) -> eyre::Result<LocalModule<I::Runtime, Value, Ty, Info>>
+    ) -> eyre::Result<LocalModule<I::Runtime, Info>>
     where
         I: Lower<C>,
         C: InternedStrings,

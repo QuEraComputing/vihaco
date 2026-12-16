@@ -85,8 +85,8 @@ pub(crate) fn check_duplicate_symbols(symbols: &[Spanned<Symbol>], out: &mut Dia
 
 /// Report `.func` directives whose name has no `@name:` definition.
 /// `functions` holds the file span of each function's `.func` directive.
-pub(crate) fn check_bindings<V, Ty, Info>(
-    metadata: &ProgramMetadata<V, Ty, Info>,
+pub(crate) fn check_bindings<Info>(
+    metadata: &ProgramMetadata<Info>,
     functions: &[Span],
     symbols: &[Spanned<Symbol>],
     out: &mut Diagnostics<'_>,

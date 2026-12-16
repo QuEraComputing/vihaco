@@ -17,9 +17,15 @@ There are three types involved in owning a program:
 
 | Type | What it holds |
 |---|---|
-| `LocalModule<I, V, Ty, Info>` | Runtime code, functions, symbols, constants, strings, entry selection, source symbols, and application metadata |
-| `Image<I, V, Ty, Info>` | The module as owned program data |
-| `Loadable<Image<I, V, Ty, Info>, M>` | The image paired with composite `M`, with methods to run and manage it |
+| `LocalModule<I, Info>` | Runtime code, functions, structs, symbols, constants, strings, entry selection, source symbols, and application metadata |
+| `Image<I, Info>` | The module as owned program data |
+| `Loadable<Image<I, Info>, M>` | The image paired with composite `M`, with methods to run and manage it |
+
+For a machine with instruction set `I`, use `LocalModule<I>` and `Image<I>`.
+Both default to `NoInfo`. If the header carries application metadata such as
+`ExperimentInfo`, use `LocalModule<I, ExperimentInfo>` and
+`Image<I, ExperimentInfo>`. Constants always use `vihaco::Value`. Function
+signatures and struct fields use `vihaco::Type`.
 
 First build a valid module by parsing and lowering source or decoding a binary
 program. Then wrap it in `Image::new(module)` and pair it with a machine using

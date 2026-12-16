@@ -70,119 +70,58 @@ fn parenthesized<'src, T>(
         .delimited_by(just('(').then(trivia()), just(')'))
 }
 
-/// A value that can live in the constant pool of a standard header.
-///
-/// `.const str "text"` and `.const fn @name` are assembled through
-/// [`string`](Self::string) and [`function`](Self::function); a value model
-/// without string or function constants returns `None` and such directives
-/// are rejected. [`string_index`](Self::string_index) and
-/// [`function_index`](Self::function_index) report the table references of
-/// a value, so that a hand-written index such as `.const str 3` is rejected
-/// and tools can explain constants.
-pub trait ConstantValue: Sized {
-    /// The constant for `strings[index]`.
-    fn string(index: u32) -> Option<Self> {
-        let _ = index;
-        None
-    }
-
-    /// The constant for `functions[index]`.
-    fn function(index: u32) -> Option<Self> {
-        let _ = index;
-        None
-    }
-
-    /// The `strings` index this constant refers to, if any.
-    fn string_index(&self) -> Option<u32> {
-        None
-    }
-
-    /// The `functions` index this constant refers to, if any.
-    fn function_index(&self) -> Option<u32> {
-        None
-    }
-}
-
-impl ConstantValue for Value {
-    fn string(index: u32) -> Option<Self> {
-        Some(Value::String(index))
-    }
-
-    fn function(index: u32) -> Option<Self> {
-        Some(Value::FunctionRef(index))
-    }
-
-    fn string_index(&self) -> Option<u32> {
-        match self {
-            Value::String(index) => Some(*index),
-            _ => None,
-        }
-    }
-
-    fn function_index(&self) -> Option<u32> {
-        match self {
-            Value::FunctionRef(index) => Some(*index),
-            _ => None,
-        }
-    }
-}
-
 /// `.func @name(param: type, ...) -> ret, locals N`.
 #[derive(Debug, Clone, PartialEq)]
-pub struct FunctionDirective<Ty = Type> {
+pub struct FunctionDirective {
     /// The function's name, without `@`. It must match an `@name:` symbol in
     /// `.text`.
     pub name: String,
     /// Parameter names and types, in order.
-    pub params: Vec<(String, Ty)>,
+    pub params: Vec<(String, Type)>,
     /// Return types: none (`-> ...` omitted), one (`-> u64`), or several
     /// (`-> (u64, bool)`).
-    pub ret: Vec<Ty>,
+    pub ret: Vec<Type>,
     /// Reserved local slots, including parameters.
     pub locals: u32,
 }
 
 /// `.struct @name(field: type, ...)` declares a heap layout.
 #[derive(Debug, Clone, PartialEq)]
-pub struct StructDirective<Ty = Type> {
+pub struct StructDirective {
     pub name: String,
-    pub fields: Vec<(String, Ty)>,
+    pub fields: Vec<(String, Type)>,
 }
 
 /// The value of a `.const` directive.
 #[derive(Debug, Clone, PartialEq)]
-pub enum ConstantDirective<V = Value> {
+pub enum ConstantDirective {
     /// `.const str "text"`: a string constant, interned in the string table.
     Str(String),
     /// `.const fn @name`: a reference to the function declared by
     /// `.func @name`.
     Function(String),
-    /// `.const <value>` in the value type's own syntax, such as `u64 42`.
-    Value(V),
+    /// `.const <value>` in the syntax of [`Value`], such as `u64 42`.
+    Value(Value),
 }
 
 /// One standard header directive.
 #[derive(Debug, Clone, PartialEq)]
-pub enum ProgramDirective<V = Value, Ty = Type> {
+pub enum ProgramDirective {
     /// `.file "path"`: the file of the `.func` directives that follow.
     File(String),
     /// `.func @name(...) -> ..., locals N`: a function declaration.
-    Function(FunctionDirective<Ty>),
+    Function(FunctionDirective),
     /// `.struct @name(field: type, ...)`: a struct declaration.
-    Struct(StructDirective<Ty>),
+    Struct(StructDirective),
     /// `.entry @name`: the entry function.
     Entry(String),
     /// `.const <value>`: the next constant-pool entry.
-    Const(ConstantDirective<V>),
+    Const(ConstantDirective),
     /// `.source_symbol <index> "<name>"`: a source-level symbol.
     SourceSymbol(SourceSymbolInfo),
 }
 
-impl<'src, V, Ty> Parse<'src> for ProgramDirective<V, Ty>
-where
-    V: Parse<'src> + 'src,
-    Ty: Parse<'src> + 'src,
-{
+impl<'src> Parse<'src> for ProgramDirective {
     fn parser() -> impl Parser<'src, &'src str, Self, E<'src>> {
         let space = one_of(" \t").repeated().at_least(1);
         let gap = one_of(" \t").repeated();
@@ -193,14 +132,14 @@ where
             .ignore_then(QuotedString::parser())
             .map(|path| ProgramDirective::File(path.into_inner()));
 
-        let ty = || Ty::parser().padded_by(trivia());
+        let ty = || Type::parser().padded_by(trivia());
         let param = || name().padded_by(trivia()).then_ignore(just(':')).then(ty());
         let ret = gap
             .ignore_then(just("->"))
             .ignore_then(gap)
             .ignore_then(choice((
                 parenthesized(ty()),
-                Ty::parser().map(|ty| vec![ty]),
+                Type::parser().map(|ty| vec![ty]),
             )))
             .or_not()
             .map(Option::unwrap_or_default);
@@ -239,7 +178,7 @@ where
                 keyword("fn")
                     .ignore_then(symbol)
                     .map(ConstantDirective::Function),
-                V::parser().map(ConstantDirective::Value),
+                Value::parser().map(ConstantDirective::Value),
             )))
             .map(ProgramDirective::Const);
 
@@ -258,7 +197,7 @@ where
     }
 }
 
-impl<V: Print, Ty: Print> Print for ProgramDirective<V, Ty> {
+impl Print for ProgramDirective {
     fn print(&self, out: &mut dyn fmt::Write) -> fmt::Result {
         match self {
             ProgramDirective::File(path) => {
@@ -326,16 +265,7 @@ impl<V: Print, Ty: Print> Print for ProgramDirective<V, Ty> {
                         out.write_str("fn @")?;
                         print_name(name, out)
                     }
-                    ConstantDirective::Value(value) => {
-                        let mut text = String::new();
-                        value.print(&mut text)?;
-                        // A value spelled like the string or function forms
-                        // would be read back as them.
-                        if text.starts_with("str \"") || text.starts_with("fn @") {
-                            return Err(fmt::Error);
-                        }
-                        out.write_str(&text)
-                    }
+                    ConstantDirective::Value(value) => value.print(out),
                 }
             }
             ProgramDirective::SourceSymbol(symbol) => {
@@ -362,9 +292,6 @@ impl<V: Print, Ty: Print> Print for ProgramDirective<V, Ty> {
 /// }
 ///
 /// impl StandardDirective for Declaration {
-///     type Value = vihaco_abi::Value;
-///     type Type = vihaco_abi::Type;
-///
 ///     fn as_standard(&self) -> Option<&ProgramDirective> {
 ///         match self {
 ///             Self::Standard(directive) => Some(directive),
@@ -374,17 +301,11 @@ impl<V: Print, Ty: Print> Print for ProgramDirective<V, Ty> {
 /// }
 /// ```
 pub trait StandardDirective {
-    type Value;
-    type Type;
-
-    fn as_standard(&self) -> Option<&ProgramDirective<Self::Value, Self::Type>>;
+    fn as_standard(&self) -> Option<&ProgramDirective>;
 }
 
-impl<V, Ty> StandardDirective for ProgramDirective<V, Ty> {
-    type Value = V;
-    type Type = Ty;
-
-    fn as_standard(&self) -> Option<&ProgramDirective<V, Ty>> {
+impl StandardDirective for ProgramDirective {
+    fn as_standard(&self) -> Option<&ProgramDirective> {
         Some(self)
     }
 }
@@ -439,7 +360,7 @@ impl std::error::Error for HeaderError {}
 ///   `.func @name`. It is optional and may appear at most once.
 /// - **constants**: one per `.const`, in `.const` order. `.const str "text"`
 ///   is a string constant and `.const fn @name` a function reference; other
-///   values use the value type's own syntax, such as `u64 42`.
+///   values use the syntax of [`Value`], such as `u64 42`.
 /// - **source symbols**: one per `.source_symbol <index> "<name>"`; indices
 ///   are unique.
 /// - **strings**: each distinct string once, at its first occurrence, in this
@@ -470,29 +391,21 @@ impl std::error::Error for HeaderError {}
 /// assert_eq!(metadata.strings, ["main", "a.sst"]);
 /// assert_eq!(metadata.main_function, Some(0));
 /// ```
-#[derive(Debug, Clone, PartialEq)]
-pub struct ProgramHeader<V = Value, Ty = Type> {
-    directives: Vec<ProgramDirective<V, Ty>>,
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ProgramHeader {
+    directives: Vec<ProgramDirective>,
 }
 
-impl<V, Ty> Default for ProgramHeader<V, Ty> {
-    fn default() -> Self {
-        Self {
-            directives: Vec::new(),
-        }
-    }
-}
-
-impl<V, Ty> FromIterator<ProgramDirective<V, Ty>> for ProgramHeader<V, Ty> {
-    fn from_iter<T: IntoIterator<Item = ProgramDirective<V, Ty>>>(iter: T) -> Self {
+impl FromIterator<ProgramDirective> for ProgramHeader {
+    fn from_iter<T: IntoIterator<Item = ProgramDirective>>(iter: T) -> Self {
         Self {
             directives: iter.into_iter().collect(),
         }
     }
 }
 
-impl<V, Ty> Extend<ProgramDirective<V, Ty>> for ProgramHeader<V, Ty> {
-    fn extend<T: IntoIterator<Item = ProgramDirective<V, Ty>>>(&mut self, iter: T) {
+impl Extend<ProgramDirective> for ProgramHeader {
+    fn extend<T: IntoIterator<Item = ProgramDirective>>(&mut self, iter: T) {
         self.directives.extend(iter);
     }
 }
@@ -516,18 +429,18 @@ impl Interner {
     }
 }
 
-impl<V, Ty> ProgramHeader<V, Ty> {
+impl ProgramHeader {
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Append the next directive.
-    pub fn push(&mut self, directive: ProgramDirective<V, Ty>) {
+    pub fn push(&mut self, directive: ProgramDirective) {
         self.directives.push(directive);
     }
 
     /// The directives pushed so far, in order.
-    pub fn directives(&self) -> &[ProgramDirective<V, Ty>] {
+    pub fn directives(&self) -> &[ProgramDirective] {
         &self.directives
     }
 
@@ -536,17 +449,10 @@ impl<V, Ty> ProgramHeader<V, Ty> {
     /// Problems are duplicate `.func` names, `locals` smaller than the
     /// parameter count, more than one `.entry`, an `.entry` or `.const fn`
     /// naming no `.func`, a constant written as a table index (`.const str 3`
-    /// or `.const fn 0`), string or function constants the value model cannot
-    /// represent, and duplicate `.source_symbol` indices. Whether each
+    /// or `.const fn 0`), and duplicate `.source_symbol` indices. Whether each
     /// function has an `@name:` symbol is checked when the metadata is bound
     /// to `.text` ([`ProgramMetadata::validate`]).
-    pub fn assemble<Info>(
-        self,
-        extra: Info,
-    ) -> Result<ProgramMetadata<V, Ty, Info>, Vec<HeaderError>>
-    where
-        V: ConstantValue,
-    {
+    pub fn assemble<Info>(self, extra: Info) -> Result<ProgramMetadata<Info>, Vec<HeaderError>> {
         let mut errors = Vec::new();
         let error = |directive, focus, message: String, label: &str| HeaderError {
             directive,
@@ -654,45 +560,26 @@ impl<V, Ty> ProgramHeader<V, Ty> {
         let mut pool = Vec::with_capacity(constants.len());
         for (position, constant) in constants {
             let value = match constant {
-                ConstantDirective::Str(text) => {
-                    let index = strings.intern(&text);
-                    V::string(index).ok_or((
-                        Focus::Argument,
-                        "this value model has no string constants".to_owned(),
-                        "not representable",
-                    ))
-                }
+                ConstantDirective::Str(text) => Ok(Value::String(strings.intern(&text))),
                 ConstantDirective::Function(name) => match by_name.get(name.as_str()) {
-                    Some(&(_, index)) => V::function(index).ok_or((
-                        Focus::Argument,
-                        "this value model has no function constants".to_owned(),
-                        "not representable",
-                    )),
+                    Some(&(_, index)) => Ok(Value::FunctionRef(index)),
                     None => Err((
                         Focus::Symbol,
                         format!("`.const fn @{name}` names no `.func` directive"),
                         "no such function",
                     )),
                 },
-                ConstantDirective::Value(value) => {
-                    if value.string_index().is_some() {
-                        Err((
-                            Focus::Argument,
-                            "string constants name their text: write `.const str \"...\"`"
-                                .to_owned(),
-                            "table index written by hand",
-                        ))
-                    } else if value.function_index().is_some() {
-                        Err((
-                            Focus::Argument,
-                            "function constants name their function: write `.const fn @name`"
-                                .to_owned(),
-                            "table index written by hand",
-                        ))
-                    } else {
-                        Ok(value)
-                    }
-                }
+                ConstantDirective::Value(Value::String(_)) => Err((
+                    Focus::Argument,
+                    "string constants name their text: write `.const str \"...\"`".to_owned(),
+                    "table index written by hand",
+                )),
+                ConstantDirective::Value(Value::FunctionRef(_)) => Err((
+                    Focus::Argument,
+                    "function constants name their function: write `.const fn @name`".to_owned(),
+                    "table index written by hand",
+                )),
+                ConstantDirective::Value(value) => Ok(value),
             };
             match value {
                 Ok(value) => pool.push(value),
@@ -785,10 +672,7 @@ impl<V, Ty> ProgramHeader<V, Ty> {
     }
 
     /// [`assemble`](Self::assemble), failing with the first problem.
-    pub fn finish<Info>(self, extra: Info) -> eyre::Result<ProgramMetadata<V, Ty, Info>>
-    where
-        V: ConstantValue,
-    {
+    pub fn finish<Info>(self, extra: Info) -> eyre::Result<ProgramMetadata<Info>> {
         self.assemble(extra).map_err(|errors| {
             let more = match errors.len() - 1 {
                 0 => String::new(),

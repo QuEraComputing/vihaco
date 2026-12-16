@@ -113,9 +113,9 @@ impl CompositeMetadata {
         self.device_by_name(name).map(|device| device.code)
     }
 
-    pub fn validate_source_symbols<I, V, Ty, Info>(
+    pub fn validate_source_symbols<I, Info>(
         &self,
-        module: &vihaco_module::module::LocalModule<I, V, Ty, Info>,
+        module: &vihaco_module::module::LocalModule<I, Info>,
     ) -> Result<()> {
         let unresolved: Vec<String> = module
             .source_symbols

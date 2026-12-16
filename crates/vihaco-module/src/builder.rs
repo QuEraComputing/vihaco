@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 use eyre::{Result, WrapErr};
-use vihaco_abi::{Lower, Type, Value};
+use vihaco_abi::Lower;
 
 use crate::loader::MetadataLoweringContext;
-use crate::module::{ConstantValue, LocalModule, ProgramDirective, ProgramHeader, Symbol};
+use crate::module::{LocalModule, ProgramDirective, ProgramHeader, Symbol};
 
 type ResolveInstruction<'a, I> = Box<dyn FnOnce(&mut MetadataLoweringContext) -> Result<I> + 'a>;
 
@@ -19,13 +19,13 @@ enum PendingInstruction<'a, I> {
 /// Labels bind to the next instruction address. Deferred instructions resolve
 /// against the complete symbol and function tables when the module is finished.
 #[must_use = "call finish to assemble the module"]
-pub struct ModuleBuilder<'a, I, V = Value, Ty = Type> {
-    header: ProgramHeader<V, Ty>,
+pub struct ModuleBuilder<'a, I> {
+    header: ProgramHeader,
     symbols: Vec<Symbol>,
     code: Vec<PendingInstruction<'a, I>>,
 }
 
-impl<I, V, Ty> Default for ModuleBuilder<'_, I, V, Ty> {
+impl<I> Default for ModuleBuilder<'_, I> {
     fn default() -> Self {
         Self {
             header: ProgramHeader::new(),
@@ -35,7 +35,7 @@ impl<I, V, Ty> Default for ModuleBuilder<'_, I, V, Ty> {
     }
 }
 
-impl<'a, I, V, Ty> ModuleBuilder<'a, I, V, Ty> {
+impl<'a, I> ModuleBuilder<'a, I> {
     /// Start an empty section.
     pub fn new() -> Self {
         Self::default()
@@ -43,7 +43,7 @@ impl<'a, I, V, Ty> ModuleBuilder<'a, I, V, Ty> {
 
     /// Append a program declaration. Declaration order determines function
     /// and constant indices and associates each function with its source file.
-    pub fn declare(&mut self, directive: ProgramDirective<V, Ty>) {
+    pub fn declare(&mut self, directive: ProgramDirective) {
         self.header.push(directive);
     }
 
@@ -98,11 +98,7 @@ impl<'a, I, V, Ty> ModuleBuilder<'a, I, V, Ty> {
     ///
     /// Returns an error for invalid declarations, symbols or metadata
     /// references, or for an instruction that fails to resolve.
-    pub fn finish<Info>(self, extra: Info) -> Result<LocalModule<I, V, Ty, Info>>
-    where
-        V: ConstantValue,
-        Ty: Clone + crate::module::StructTypeRef,
-    {
+    pub fn finish<Info>(self, extra: Info) -> Result<LocalModule<I, Info>> {
         let mut metadata = self.header.finish(extra)?;
         let mut context = MetadataLoweringContext::new(&metadata, &self.symbols)?;
         let code = self
@@ -116,7 +112,7 @@ impl<'a, I, V, Ty> ModuleBuilder<'a, I, V, Ty> {
             })
             .collect::<Result<Vec<_>>>()?;
         metadata.strings = context.into_strings();
-        metadata.assemble_module(code, self.symbols)
+        metadata.into_module(code, self.symbols)
     }
 }
 
@@ -124,6 +120,7 @@ impl<'a, I, V, Ty> ModuleBuilder<'a, I, V, Ty> {
 mod tests {
     use super::*;
     use crate::module::{ConstantDirective, FunctionDirective, NoInfo};
+    use vihaco_abi::Value;
 
     #[test]
     fn resolves_forward_references_and_preserves_table_indices() -> Result<()> {

@@ -55,7 +55,7 @@ fn directives_parse_and_print_canonically() {
         ".source_symbol \"x\" 1",
     ] {
         assert!(
-            ProgramDirective::<Value, Type>::parser()
+            ProgramDirective::parser()
                 .then_ignore(end())
                 .parse(bad)
                 .has_errors(),
@@ -192,7 +192,37 @@ fn every_problem_is_reported_with_its_directive() {
 
 #[test]
 fn an_empty_header_has_empty_tables() {
-    let metadata = ProgramHeader::<Value, Type>::new().finish(NoInfo).unwrap();
+    let metadata = ProgramHeader::new().finish(NoInfo).unwrap();
     assert!(metadata.strings.is_empty() && metadata.functions.is_empty());
     assert_eq!(metadata.main_function, None);
+}
+
+#[test]
+fn module_assembly_checks_constant_references_in_supplied_metadata() {
+    for (value, table) in [
+        (Value::String(0), "string"),
+        (Value::FunctionRef(0), "function"),
+    ] {
+        let mut metadata = ProgramHeader::new().finish(NoInfo).unwrap();
+        metadata.constants.push(value);
+        let error = metadata.into_module::<()>(vec![], vec![]).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            format!("metadata.constants[0] {table}: index 0 is outside table of length 0")
+        );
+    }
+}
+
+#[test]
+fn module_assembly_checks_struct_references_inside_arrays() {
+    let mut metadata = header(&[".struct @Node(children: array struct 0)"])
+        .finish(NoInfo)
+        .unwrap();
+    metadata.validate_struct_types().unwrap();
+    metadata.structs[0].fields[0].ty = Type::array(Type::Struct(1));
+    let error = metadata.into_module::<()>(vec![], vec![]).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "metadata.structs[0].fields[0].ty: index 1 is outside table of length 1"
+    );
 }
