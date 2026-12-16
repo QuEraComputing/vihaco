@@ -46,8 +46,8 @@ pub(crate) fn expand(attribute: TokenStream, item: TokenStream) -> Result<TokenS
             "apply #[route(compile)] to the route function",
         )),
         Item::Fn(mut route) => {
-            expand_function(&mut route, &BTreeMap::new(), compile)?;
-            Ok(quote!(#route))
+            let body = expand_function(&mut route, &BTreeMap::new(), compile)?;
+            Ok(quote!(#route #body))
         }
         item => Err(syn::Error::new_spanned(
             item,
@@ -84,6 +84,7 @@ fn expand_module(mut module: ItemMod) -> Result<TokenStream> {
             other => retained.push(other),
         }
     }
+    let mut bodies = Vec::new();
     for item in &mut retained {
         if let Item::Fn(f) = item
             && let Some(index) = f.attrs.iter().position(|a| a.path().is_ident("route"))
@@ -95,9 +96,10 @@ fn expand_module(mut module: ItemMod) -> Result<TokenStream> {
                     false
                 }
             };
-            expand_function(f, &fragments, compile)?;
+            bodies.push(Item::Verbatim(expand_function(f, &fragments, compile)?));
         }
     }
+    retained.extend(bodies);
     *items = retained;
     Ok(quote!(#module))
 }
@@ -139,39 +141,54 @@ fn expand_function(
     route: &mut ItemFn,
     fragments: &BTreeMap<String, Box<Block>>,
     compile: bool,
-) -> Result<()> {
+) -> Result<TokenStream> {
     let root = resolve_root(&route.attrs)?;
     strip_vihaco_attrs(&mut route.attrs);
     if compile {
         let parsed = route_syntax::declaration(&route.block, fragments)?;
         let resolved = crate::route_graph::resolve(&parsed, fragments, &root)?;
         let flow = crate::route_flow::lower(&resolved.graph)?.optimize(&resolved.graph);
-        let synchronous = flow.is_synchronous();
-        let declaration = if synchronous {
-            "SyncCompiledRouteDeclaration"
-        } else {
-            "AsyncCompiledRouteDeclaration"
-        };
-        require_static_declaration(&mut route.sig.output, &root, declaration)?;
-        let body = flow.body(&root);
+        require_static_declaration(
+            &mut route.sig.output,
+            &root,
+            "AsyncCompiledRouteDeclaration",
+        )?;
         let types = signature(&route.sig.output)?;
         let topology = crate::route_emit::descriptor(&root, &resolved.graph)?;
-        let (marker, value) = crate::route_emit::marker(
+        let marker = format_ident!("__VihacoRouteBody_{}", route.sig.ident);
+        let (declaration, value) = crate::route_emit::marker(
             &root,
-            &route.sig.generics,
+            route,
+            &marker,
             types,
             topology,
-            body,
-            synchronous,
-        );
+            &flow,
+            &resolved.graph,
+        )?;
+        // Naming the body in the associated type preserves its policy-dependent
+        // impls in downstream crates. The author still returns an opaque factory.
+        let (_, params, _) = route.sig.generics.split_for_impl();
+        if let ReturnType::Type(_, ty) = &mut route.sig.output
+            && let Type::ImplTrait(opaque) = &mut **ty
+        {
+            for bound in &mut opaque.bounds {
+                if let TypeParamBound::Trait(tr) = bound
+                    && let Some(segment) = tr.path.segments.last_mut()
+                    && segment.ident == "AsyncCompiledRouteDeclaration"
+                    && let syn::PathArguments::AngleBracketed(arguments) = &mut segment.arguments
+                {
+                    arguments.args.push(parse_quote!(Body = #marker #params));
+                    break;
+                }
+            }
+        }
         let witness = resolved.witness;
         let aliases = resolved.aliases;
         *route.block = parse_quote!({
             #(#aliases)*
-            #marker
             #root::runtime::route::Compiled::new(#witness, #value)
         });
-        return Ok(());
+        return Ok(declaration);
     }
 
     require_static_declaration(&mut route.sig.output, &root, "StaticRouteDeclaration")?;
@@ -191,7 +208,7 @@ fn expand_function(
         key = quote!(#root::runtime::route::KeyNext<#binding>);
     }
     route.block.stmts.splice(..0, bindings);
-    Ok(())
+    Ok(TokenStream::new())
 }
 
 // Read the instruction, machine and context directly from the bound just
@@ -204,8 +221,6 @@ fn signature(output: &ReturnType) -> Result<(&Type, &Type, &Type)> {
         for bound in &opaque.bounds {
             if let TypeParamBound::Trait(tr) = bound
                 && let Some(segment) = tr.path.segments.last()
-                && (segment.ident == "AsyncCompiledRouteDeclaration"
-                    || segment.ident == "SyncCompiledRouteDeclaration")
                 && let syn::PathArguments::AngleBracketed(params) = &segment.arguments
             {
                 let mut params = params.args.iter();
