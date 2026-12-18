@@ -21,7 +21,7 @@ If you do not agree to those terms, please do not open a pull request.
 
 ## Where to start
 
-- **Docs & guides** — <https://queracomputing.github.io/vihaco/> (or run
+- **Docs & guides** — [Vihaco 0.8.1 on Bloqade](https://bloqade.quera.com/tools/vihaco/) (or run
   `cd docs && npm install && npm run dev` to read them locally). Start with the
   quick start, then the guides: defining instructions, parser integration,
   messages, components, observers, and composites.
