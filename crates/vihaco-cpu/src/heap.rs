@@ -164,6 +164,12 @@ impl Heap {
         Ok(())
     }
 
+    pub(crate) fn array_slice(&self, reference: HeapRef, elem: &Type) -> eyre::Result<&[Word]> {
+        let object = self.object(reference)?;
+        check_array(reference, object, elem)?;
+        Ok(&object.values)
+    }
+
     /// Read element `index` of an `elem` array.
     pub(crate) fn get(&self, reference: HeapRef, elem: &Type, index: u64) -> eyre::Result<Word> {
         let object = self.object(reference)?;

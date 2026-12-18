@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The vihaco Authors
 // SPDX-License-Identifier: MIT
 
-use vihaco_abi::{traits::Reset, word::*};
+use vihaco_abi::{Type, traits::Reset, word::*};
 use vihaco_cpu::CPU;
 use vihaco_module::module::LocalModule;
 use vihaco_module::module::{FunctionInfo, Signature};
@@ -420,6 +420,94 @@ fn execution_failures_preserve_consumption_and_faulting_pc() {
     assert_eq!(vm.program.stack(), &[0, 999]); // Invalid reference remains unconsumed.
 }
 
+fn machine_with_array_param(code: &[&str]) -> (Program, Machine) {
+    let (mut module, vm) = machine(code);
+    module.functions[0].signature.params = vec![vihaco_module::module::Parameter {
+        name: 0,
+        ty: Type::array(Type::U64),
+    }];
+    (module, vm)
+}
+
+#[test]
+fn instructions_can_read_and_free_a_moved_array() {
+    let (module, mut vm) = machine_with_array_param(&[
+        "program::program::load_u64 0",
+        "program::program::const_u64 0",
+        "cpu::cpu::array_get u64",
+        "program::program::load_u64 0",
+        "program::program::const_u64 1",
+        "cpu::cpu::array_get u64",
+        "program::program::load_u64 0",
+        "cpu::cpu::heap_dealloc",
+        "program::program::ret 2",
+    ]);
+    let id = vm.cpu.alloc_array(Type::U64, vec![19, 7]);
+    execute(&module, &mut vm, &[id]).unwrap();
+    assert_eq!(vm.program.stack(), &[19, 7]);
+    assert!(vm.cpu.array_slice(id, &Type::U64).is_err());
+    assert!(vm.cpu.dealloc(id).is_err());
+}
+
+#[test]
+fn moved_arrays_allow_updates_but_not_pushes_into_spare_capacity() {
+    let (module, mut vm) = machine_with_array_param(&[
+        "program::program::load_u64 0",
+        "program::program::const_u64 0",
+        "program::program::const_u64 42",
+        "cpu::cpu::array_set u64",
+        "program::program::load_u64 0",
+        "program::program::const_u64 7",
+        "cpu::cpu::array_push u64",
+    ]);
+    let mut words = Vec::with_capacity(2);
+    words.push(1);
+    let id = vm.cpu.alloc_array(Type::U64, words);
+    let error = execute(&module, &mut vm, &[id]).unwrap_err();
+    assert!(error.to_string().contains("is full"), "{error:#}");
+    assert_eq!(vm.cpu.array_slice(id, &Type::U64).unwrap(), &[42]);
+}
+
+#[test]
+fn host_can_borrow_and_free_instruction_allocations() {
+    let (module, mut vm) = machine(&[
+        "program::program::const_u64 3",
+        "cpu::cpu::array_reserve u64",
+        "program::program::const_u64 7",
+        "cpu::cpu::array_push u64",
+        "program::program::const_u64 9",
+        "cpu::cpu::array_push u64",
+        "program::program::const_u64 2",
+        "cpu::cpu::array_reserve u64",
+        "program::program::const_u64 1",
+        "cpu::cpu::struct_new 1",
+        "program::program::ret 3",
+    ]);
+    execute(&module, &mut vm, &[]).unwrap();
+    let [array, empty, object] = vm.program.stack()[..] else {
+        panic!("expected three heap references");
+    };
+    assert_eq!(vm.cpu.array_slice(array, &Type::U64).unwrap(), &[7, 9]);
+    assert!(vm.cpu.array_slice(empty, &Type::U64).unwrap().is_empty());
+    assert!(vm.cpu.array_slice(empty, &Type::F64).is_err());
+    assert!(vm.cpu.array_slice(object, &Type::U64).is_err());
+    vm.cpu.dealloc(object).unwrap();
+    vm.cpu.dealloc(array).unwrap();
+
+    let (read, _) = machine_with_array_param(&[
+        "program::program::load_u64 0",
+        "program::program::const_u64 0",
+        "cpu::cpu::array_get u64",
+    ]);
+    vm.program.reset();
+    let error = execute(&read, &mut vm, &[array]).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("invalid or has been deallocated")
+    );
+}
+
 #[test]
 fn heap_transfers_use_program_operands_and_preserve_device_state() {
     let (mut module, mut vm) = machine(&[
@@ -444,17 +532,13 @@ fn heap_transfers_use_program_operands_and_preserve_device_state() {
     ] {
         assert!(Source::parser().parse(literal).into_result().is_err());
     }
-    let (readback, _) = machine(&[
+    let (readback, _) = machine_with_array_param(&[
         "program::program::load_u64 0",
         "program::program::const_u64 0",
         "cpu::cpu::array_get u64",
         "program::program::ret 1",
     ]);
     module = readback;
-    module.functions[0].signature.params = vec![vihaco_module::module::Parameter {
-        name: 0,
-        ty: vihaco_abi::Type::array(vihaco_abi::Type::U64),
-    }];
     vm.program.reset();
     execute(&module, &mut vm, &[reference]).unwrap();
     assert_eq!(vm.program.stack(), &[7]); // Existing device heap survives program reset/restart.
