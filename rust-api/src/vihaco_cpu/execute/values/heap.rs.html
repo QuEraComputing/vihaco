@@ -21,9 +21,9 @@
 <a href=#21 id=21 data-nosnippet>21</a>    ) -&gt; eyre::Result&lt;<span class="self">Self</span>::Effect&gt; {
 <a href=#22 id=22 data-nosnippet>22</a>        <span class="comment">// The heap object outlives this message and owns a separate allocation.
 <a href=#23 id=23 data-nosnippet>23</a>        </span><span class="kw">let </span>values: Vec&lt;Word&gt; = values.into_iter().collect();
-<a href=#24 id=24 data-nosnippet>24</a>        <span class="prelude-val">Ok</span>(PushToStack((<span class="self">self
-<a href=#25 id=25 data-nosnippet>25</a>            </span>.heap
-<a href=#26 id=26 data-nosnippet>26</a>            .alloc_array(instruction.<span class="number">0</span>.clone(), values),)))
+<a href=#24 id=24 data-nosnippet>24</a>        <span class="prelude-val">Ok</span>(PushToStack((
+<a href=#25 id=25 data-nosnippet>25</a>            <span class="self">self</span>.alloc_array(instruction.<span class="number">0</span>.clone(), values),
+<a href=#26 id=26 data-nosnippet>26</a>        )))
 <a href=#27 id=27 data-nosnippet>27</a>    }
 <a href=#28 id=28 data-nosnippet>28</a>}
 <a href=#29 id=29 data-nosnippet>29</a>
@@ -63,7 +63,7 @@
 <a href=#63 id=63 data-nosnippet>63</a>        <span class="kw">_</span>: <span class="kw-2">&amp;</span>cpu::HeapDealloc,
 <a href=#64 id=64 data-nosnippet>64</a>        PopFromStack((id,)): <span class="self">Self</span>::Message,
 <a href=#65 id=65 data-nosnippet>65</a>    ) -&gt; eyre::Result&lt;<span class="self">Self</span>::Effect&gt; {
-<a href=#66 id=66 data-nosnippet>66</a>        <span class="self">self</span>.heap.dealloc(id)<span class="question-mark">?</span>;
+<a href=#66 id=66 data-nosnippet>66</a>        <span class="self">self</span>.dealloc(id)<span class="question-mark">?</span>;
 <a href=#67 id=67 data-nosnippet>67</a>        <span class="prelude-val">Ok</span>(PushToStack(()))
 <a href=#68 id=68 data-nosnippet>68</a>    }
 <a href=#69 id=69 data-nosnippet>69</a>}
