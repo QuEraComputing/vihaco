@@ -18,6 +18,12 @@ below the `## [Unreleased]` heading, so do not remove or reword that line.
 
 ## [Unreleased]
 
+## [0.9.1](https://github.com/QuEraComputing/vihaco/compare/v0.9.0...v0.9.1) - 2026-12-18
+
+### Added
+
+- expose bulk array allocation, checked reads and deallocation on CPU ([#249](https://github.com/QuEraComputing/vihaco/pull/249))
+
 ## [0.9.0](https://github.com/QuEraComputing/vihaco/compare/v0.8.1...v0.9.0) - 2026-12-07
 
 ### Added
