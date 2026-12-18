@@ -21,9 +21,9 @@ impl Execute<cpu::ArrayNew> for CPU {
     ) -> eyre::Result<Self::Effect> {
         // The heap object outlives this message and owns a separate allocation.
         let values: Vec<Word> = values.into_iter().collect();
-        Ok(PushToStack((self
-            .heap
-            .alloc_array(instruction.0.clone(), values),)))
+        Ok(PushToStack((
+            self.alloc_array(instruction.0.clone(), values),
+        )))
     }
 }
 
@@ -63,7 +63,7 @@ impl Execute<cpu::HeapDealloc> for CPU {
         _: &cpu::HeapDealloc,
         PopFromStack((id,)): Self::Message,
     ) -> eyre::Result<Self::Effect> {
-        self.heap.dealloc(id)?;
+        self.dealloc(id)?;
         Ok(PushToStack(()))
     }
 }
