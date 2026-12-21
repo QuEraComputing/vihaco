@@ -361,6 +361,7 @@ pub trait ResolveOrigins<Incoming> {
 }
 
 pub struct SingleExit;
+
 pub struct TerminalDelivery;
 
 impl<N, A, Execution, Flow, S, Incoming> ResolveOrigins<Incoming> for Node<N, A, Execution, Flow, S>

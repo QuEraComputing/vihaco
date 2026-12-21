@@ -79,6 +79,7 @@ mod sealed {
 // Cons and End encode lists in associated types. A row list is the key
 // lookup table. A list of bare keys describes outstanding prerequisites.
 struct End;
+
 struct Cons<Head, Tail>(PhantomData<fn() -> (Head, Tail)>);
 
 trait Append<Tail> {
@@ -113,6 +114,7 @@ impl<K, Tail: WithPrerequisites<Incoming>, Incoming> WithPrerequisites<Incoming>
 // that stage. Following the rows therefore detects cycles involving both sorts
 // of edge, including cycles through unkeyed nodes and synthetic joins.
 struct Row<K, Dependencies>(PhantomData<fn() -> (K, Dependencies)>);
+
 // Rows accumulate across the entire declaration. Prerequisites describe only
 // the payload exiting the current path and become the next path's Incoming.
 struct Trace<Rows, Prerequisites>(PhantomData<fn() -> (Rows, Prerequisites)>);
@@ -277,6 +279,7 @@ where
 }
 
 struct Same;
+
 struct Different;
 
 // Comparing zero and successor shapes gives disjoint trait implementations
@@ -302,6 +305,7 @@ impl<L: Compare<R>, R> Compare<KeyNext<R>> for KeyNext<L> {
 }
 
 struct Missing;
+
 struct Found<Dependencies>(PhantomData<fn() -> Dependencies>);
 
 // Used for both the full key table and the current DFS stack. Unkeyed rows
@@ -340,6 +344,7 @@ impl<K, D, Tail: Lookup<K>> Resolve<K, D, Tail> for Different {
 // Check duplicate declarations before the DFS. A repeated key would otherwise
 // make two distinct operations look like the same vertex in a cycle.
 struct Unique;
+
 struct Duplicate;
 
 trait KeyUniqueness {

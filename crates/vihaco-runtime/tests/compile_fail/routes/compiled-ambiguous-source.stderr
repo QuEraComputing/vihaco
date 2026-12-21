@@ -1,0 +1,5 @@
+error: effect handler needs a single source field
+  --> tests/compile_fail/routes/compiled-ambiguous-source.rs:17:15
+   |
+17 |         .then(handle_effect_at::<SinkField>())
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
