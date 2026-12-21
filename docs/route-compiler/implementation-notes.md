@@ -366,6 +366,46 @@ for generated and handwritten, with a paired geometric mean ratio of 1.0002
 and a 95% bootstrap interval of 0.9848 to 1.0174.
 An independent run of the final script measured 988 and 983 ns, ratio
 1.0098 (95% interval 0.9861 to 1.0433). Both intervals include parity.
+
+## PR 5, step 1 — Virtual deadlines and causal stamps
+
+The stdlib simulator owns a shared virtual clock. Each timer registers its
+waker on first poll, releases its slot on cancellation, and becomes ready
+at its virtual deadline. Each participant owns a separate logical clock
+and can attach a Lamport timestamp to a message. Receiving advances beyond
+both the local and sent timestamp. Overflow is reported before mutation.
+
+The basic timer driver and clock implementation come from the prototype.
+Tests exercise equal-time delivery, cancellation followed by another timer,
+and observing an older message after receiving a newer stamp.
+
+## PR 5, step 2 — Select one action per step
+
+Each task has its own wake notification and earliest eligible poll tick.
+The simulator collects device deliveries, timers and runnable tasks, finds
+the earliest eligible tick, and offers only that tick's candidates to the
+policy. Its default orders device events before timers, followed by tasks
+in round-robin order. After one action, the caller can inspect or update
+the world before the simulator collects candidates again.
+
+Tests advance one equal-time timer at a time, impose a lower bound on a
+runnable task, and select a task between same-tick device deliveries.
+
+## PR 5, step 3 — Drive the two SST streams independently
+
+The requester and worker now have individual task wakers. Device samples
+and playback completion are separate eligible deliveries. The simulator
+can drain the device after both streams halt. The requester stamps an
+accepted claim, the device merges it when producing samples, and the
+worker and requester merge stamps when consuming mailbox values. Stamps
+are recorded at the actual receive, before the route handles the value.
+
+The step-by-step receive test parks the requester before issue, sends
+a reply, then observes issue, read and retirement in a single poll. The
+following halt consumes a separate turn. Repeated simulated replays match
+in timestamps and event order. The PR 4 release fixture's `--traces` mode
+compared generated and handwritten stock playback, branch, call and fault
+outcomes on the new scheduler. Dedicated-thread Tokio playback also passes.
 ## PR 2 revision — Bind synchronous routes directly
 
 The compiler classifies the optimized operations, including waits folded into a producer. Eligible factories expose synchronous binding through their opaque declaration, and all factories support asynchronous binding. The first implementation accepts the immediate unit policy. See the [compiler pass reference](compiled-bodies.md) and the [route guide](../src/pages/guide/routes.md).
@@ -388,10 +428,15 @@ The release `dispatch_cost` fixture separately measures pre-fetched checked issu
 
 The additional occurrence key names cause rustc to qualify some instruction and field types in existing diagnostic snapshots. Their error conditions remain the same.
 
+## PR 5 revision — Test annotation timing across streams
+
+The existing stepwise simulator runs a checked writer at tick 10 and an independent reader at 12. The same compiled graph reaches different observable states depending on whether the backend delays stage admission or edge delivery. Tests check the intermediate register and compute count, the final PC, timer cancellation, and exactly-once destruction of a retained payload. Unit, tracing and zero-delay timed policies exercise immediate completion. A named `simulation::Timer` exposes the existing clock's allocation-free future as a hook associated type. Timer registration still happens on first poll.
+
 ## Review of the route compiler stack
 
 - **Validation and futures (PRs 1–2).** Fragment validation, operation lowering and node descriptor emission have separate entry points. The async declaration is named `AsyncCompiledRouteDeclaration`. Message, execution and effect-handling primitives keep their existing names.
 - **Policy (PR 3).** The declaration’s sync extension requires a synchronous body for the chosen policy. The compiler builds delivery indices after wait fusion so control prerequisites continue to address the correct schedule position. Operation emission owns the payload expression and the enclosing schedule owns hook timing.
 - **Invocation composition (PR 4).** The builder replaces the mapping macro and lookup trait. This intentionally breaks callers of the old interface. Attach compiled factories with `.at`, functions with `.handle_sync` or `.handle_async`, and module-aware control handlers with `.control_sync`. Downstream crates can merge partial providers. The handwritten exhaustive match is the maintained performance baseline. The older macro measurements above describe the earlier implementation.
+- **Simulation (PR 5).** Timer registration has a named operation so polling, waking and cancellation can be reviewed independently. The virtual timeline tests exercise checked builder dispatch.
 
 The revised two-leaf fixture timed pre-fetched issue with identical compiled factories. On Apple Silicon with rustc 1.99.0, median nanoseconds per instruction for repeated, alternating and shuffled inputs were 3.40 / 3.39 / 3.58 for a handwritten async match, 4.06 / 4.03 / 4.48 for the async builder, and 0.95 / 0.85 / 1.37 for the sync builder. Each median uses 36 samples. These timings include invocation and retirement. They do not isolate enum selection. Before stream-driver extraction, the paired playback benchmark measured a builder/handwritten time ratio of 1.024 (bootstrap 95% interval 1.001–1.047). Both variants used 13 allocations and 14 polls.
