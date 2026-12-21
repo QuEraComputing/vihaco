@@ -257,6 +257,10 @@ pub struct NoInstruction;
 pub struct OneInstruction;
 
 /// Counts instruction executions in a valid path.
+///
+/// The count is partial: two sequential execution sites have no combined
+/// count, and fork splits and arms must each have zero. The complete builder
+/// requires one, allowing a fragment to supply the designated execution.
 pub trait InstructionCount {
     type Count;
 }
@@ -344,6 +348,12 @@ impl<N, Incoming, F> ResolveOperation<N, Incoming> for EmitsFrom<F> {
 }
 
 /// Resolves each composite node's source from the topology before execution.
+///
+/// `Path` replaces operations needing a source with field-qualified ones.
+/// `Origin` feeds the next operation. A join has no single originating
+/// field, so a composite handler after it needs an explicit attribution.
+/// `Exit` distinguishes a path that can feed a successor from a delivery
+/// fork whose arms have already consumed the payload.
 pub trait ResolveOrigins<Incoming> {
     type Path;
     type Origin;
@@ -497,8 +507,8 @@ impl<L: CollectNames, E: CollectNames, R: CollectNames> CollectNames for (L, E, 
 /// Returning this trait hides the concrete path and lets a caller inspect or finish
 /// the same declaration.
 pub trait RouteDeclaration<I, M, C: ?Sized> {
-    /// Resolved route path.
-    type Path: Describe;
+    /// Resolved route path, including delivery of every terminal effect.
+    type Path: Describe + Payload<M, I, C, Entry, Output = ()>;
 
     /// Finishes the declaration as a zero-sized route.
     ///
@@ -510,10 +520,13 @@ pub trait RouteDeclaration<I, M, C: ?Sized> {
     fn registered_topology(&self) -> Topology;
 }
 
+// Check execution count on the authored path, then check payload handoffs
+// on the field-resolved path. Only the complete route starts with Entry
+// and owes a unit result; intermediate fragment and join outputs stay typed.
 impl<I, P, Names, M, C: ?Sized> RouteDeclaration<I, M, C> for StepBuilder<I, P, Names>
 where
     P: InstructionCount<Count = OneInstruction> + ResolveOrigins<NoOrigin>,
-    P::Path: Payload<M, I, C, Entry> + Describe,
+    P::Path: Payload<M, I, C, Entry, Output = ()> + Describe,
     Names: CollectNames,
 {
     type Path = P::Path;

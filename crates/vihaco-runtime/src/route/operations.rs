@@ -154,6 +154,9 @@ impl<M: Field<F>, I, C: ?Sized, F, E> Payload<M, I, C, E> for AttributeTo<F> {
     type Output = E;
 }
 
+// The author names a destination D. Origin resolution supplies the source S
+// from the incoming path, and the resolved operation selects the machine's
+// handler for (S, D, payload, context). Its result originates at D.
 macro_rules! composite_handler {
     ($(#[$doc:meta])* $constructor:ident, $unbound:ident, $resolved:ident,
      $handler:ident, $label:literal) => {

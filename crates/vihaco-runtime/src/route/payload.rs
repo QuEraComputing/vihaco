@@ -2,6 +2,12 @@
 // SPDX-License-Identifier: MIT
 
 //! Type checking for the values flowing through a declared path.
+//!
+//! `Payload<M, I, C, Input>` is a type-level function from a stage's input
+//! to its output for one machine, instruction, and context. In a sequence,
+//! the right path must accept the exact associated output of the left path.
+//! Leaf implementations in `operations` obtain those types from the same
+//! hook traits the machine implements.
 
 use super::builder::{Branch, DeliverFork, ForkJoin, Node, PreserveOrigin, Sequence};
 
@@ -55,10 +61,13 @@ where
     type Output = ();
 }
 
+/// Match the split tuple to the arms, collecting their outputs in arm order.
 pub trait JoinedPayload<M, I, C: ?Sized, Input> {
     type Output;
 }
 
+/// Every unjoined arm must consume its own result. Checking only the fork's
+/// aggregate unit output would silently accept a discarded effect in an arm.
 pub trait TerminalPayload<M, I, C: ?Sized, Input> {}
 
 macro_rules! branch_payloads {
