@@ -10,7 +10,6 @@
 //! section, loads both sections, disassembles the loaded programs back into
 //! one SST file, and reloads that file to show nothing changed.
 
-use vihaco_abi::{Type, Value};
 use vihaco_bytecode::{NoContext, SSTFile};
 use vihaco_module::{
     loader::MetadataLoweringContext,
@@ -83,7 +82,7 @@ struct Fpga {
     pulser: Pulser,
 }
 
-type Program<M> = LocalModule<<M as HasInstructionSet>::Runtime, Value, Type>;
+type Program<M> = LocalModule<<M as HasInstructionSet>::Runtime>;
 
 /// Load section `name` of `file` as a program for machine `M`.
 fn load<'src, M>(file: &'src SSTFile<NoContext>, name: &str) -> eyre::Result<Program<M>>

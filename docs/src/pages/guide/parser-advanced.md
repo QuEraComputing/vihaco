@@ -36,7 +36,7 @@ header declarations, the section's flat code stream, and its symbol table: one
 ## Collect declarations before lowering
 
 Use `HeaderDeclarations<Declaration>` to parse the header one directive per
-line. The standard directives (`.file`, `.func`, `.entry`, `.const`,
+line. The standard directives (`.file`, `.func`, `.struct`, `.entry`, `.const`,
 `.source_symbol`) are `ProgramDirective` values; an application enum adds its
 own directives next to them and implements `StandardDirective`, so the checker
 and formatter can find the standard ones:
@@ -54,9 +54,6 @@ enum Declaration {
 }
 
 impl StandardDirective for Declaration {
-    type Value = vihaco::Value;
-    type Type = vihaco::Type;
-
     fn as_standard(&self) -> Option<&ProgramDirective> {
         match self {
             Self::Standard(directive) => Some(directive),
@@ -73,6 +70,7 @@ and check required settings before building execution artifacts. Then call
 application metadata. It supplies every non-code field:
 
 - Function declarations, with their signatures and reserved local counts.
+- Struct declarations and their fields.
 - Strings, constants, and source symbols.
 - The entry function, if there is one.
 - Your application's `extra` metadata.

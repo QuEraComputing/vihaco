@@ -11,7 +11,7 @@
 //! initialization, instruction selection, and when control returns to the host.
 //!
 //! ```
-//! use vihaco_abi::{Type, Value};
+//! use vihaco_abi::Type;
 //! use vihaco_module::module::{LocalModule, FunctionInfo, Signature};
 //! use vihaco_runtime::{composite, field, Apply, BuildMessage, ReusableMessageRecipe, Execute, HasInstructionSet, Step};
 //! use vihaco_stdlib::{ExecutionState, Image, execution_state::execute, program::program};
@@ -23,7 +23,7 @@
 //!     #[device(1)] cpu: vihaco_cpu::CPU,
 //! }
 //! type Instruction = <Machine as HasInstructionSet>::Runtime;
-//! type Program = LocalModule<Instruction, Value, Type>;
+//! type Program = LocalModule<Instruction>;
 //!
 //! impl<I, M> BuildMessage<field!(Machine::execution), I, Program, M> for Machine
 //! where
@@ -182,8 +182,8 @@ fn instruction_out_of_bounds(pc: u32, len: usize) -> eyre::Report {
     eyre::eyre!("instruction index out of bounds: {} (max {})", pc, len)
 }
 
-fn function_entry<I, V, Ty, Info>(
-    module: &LocalModule<I, V, Ty, Info>,
+fn function_entry<I, Info>(
+    module: &LocalModule<I, Info>,
     index: usize,
 ) -> eyre::Result<(usize, usize, u32)> {
     let function = module

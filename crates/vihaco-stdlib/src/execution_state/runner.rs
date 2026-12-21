@@ -16,14 +16,13 @@ use vihaco_runtime::{Dispatch, HasProgram};
 /// # Errors
 /// Returns entry, checked-fetch, or authored Dispatch/Step errors. Operand and
 /// component mutations made before an error are retained.
-pub fn execute<M, I, V, Ty, Info, S>(
-    module: &LocalModule<I, V, Ty, Info>,
+pub fn execute<M, I, Info, S>(
+    module: &LocalModule<I, Info>,
     machine: &mut M,
     arguments: &[Word],
 ) -> eyre::Result<()>
 where
-    M: HasProgram<Program = ExecutionState<S>>
-        + Dispatch<LocalModule<I, V, Ty, Info>, Instruction = I>,
+    M: HasProgram<Program = ExecutionState<S>> + Dispatch<LocalModule<I, Info>, Instruction = I>,
 {
     machine.program_mut().start(module, arguments)?;
     resume(module, machine)
@@ -47,13 +46,9 @@ where
 /// # Errors
 /// Rejects reentrant execution, invalid running state, invalid fetches, PC
 /// overflow, or a failure returned by the authored Dispatch/Step.
-pub fn resume<M, I, V, Ty, Info, S>(
-    module: &LocalModule<I, V, Ty, Info>,
-    machine: &mut M,
-) -> eyre::Result<()>
+pub fn resume<M, I, Info, S>(module: &LocalModule<I, Info>, machine: &mut M) -> eyre::Result<()>
 where
-    M: HasProgram<Program = ExecutionState<S>>
-        + Dispatch<LocalModule<I, V, Ty, Info>, Instruction = I>,
+    M: HasProgram<Program = ExecutionState<S>> + Dispatch<LocalModule<I, Info>, Instruction = I>,
 {
     run(
         machine,
@@ -126,14 +121,13 @@ where
 /// # Errors
 /// Rejects a non-runnable invocation, missing frame, invalid PC, or PC overflow,
 /// and propagates dispatch errors.
-pub fn execute_instruction<M, I, V, Ty, Info, S>(
-    module: &LocalModule<I, V, Ty, Info>,
+pub fn execute_instruction<M, I, Info, S>(
+    module: &LocalModule<I, Info>,
     machine: &mut M,
     instruction_override: Option<&I>,
 ) -> eyre::Result<()>
 where
-    M: HasProgram<Program = ExecutionState<S>>
-        + Dispatch<LocalModule<I, V, Ty, Info>, Instruction = I>,
+    M: HasProgram<Program = ExecutionState<S>> + Dispatch<LocalModule<I, Info>, Instruction = I>,
 {
     let program = machine.program_mut();
     program.ensure_running()?;

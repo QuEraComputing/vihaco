@@ -176,7 +176,7 @@ mod public_api_tests {
         require_sst_global_context::<crate::NoContext>();
         require_global_context::<PublicContext>();
         let _constant = ConstantId(0);
-        let _function: Option<FunctionInfo<crate::Type>> = None;
+        let _function: Option<FunctionInfo> = None;
         require_stdout_effect(StdoutEffect(String::new()));
         require_metadata(crate::CompositeMetadata {
             devices: &[],

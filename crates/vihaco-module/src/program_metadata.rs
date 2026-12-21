@@ -18,19 +18,18 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::module::{
-    ConstantValue, FunctionDecl, FunctionInfo, LocalModule, NoInfo, SourceSymbolInfo, StructInfo,
-    StructTypeRef, Symbol,
+    FunctionDecl, FunctionInfo, LocalModule, NoInfo, SourceSymbolInfo, StructInfo, Symbol,
 };
 use vihaco_abi::{Type, Value};
 
 /// All non-code fields of a `LocalModule` that a section header supplies, with
 /// every name resolved to a table index.
 #[derive(Debug, Clone, PartialEq)]
-pub struct ProgramMetadata<V = Value, Ty = Type, Info = NoInfo> {
+pub struct ProgramMetadata<Info = NoInfo> {
     pub strings: Vec<String>,
-    pub functions: Vec<FunctionDecl<Ty>>,
-    pub structs: Vec<StructInfo<Ty>>,
-    pub constants: Vec<V>,
+    pub functions: Vec<FunctionDecl>,
+    pub structs: Vec<StructInfo>,
+    pub constants: Vec<Value>,
     pub main_function: Option<u32>,
     pub source_symbols: Vec<SourceSymbolInfo>,
     pub extra: Info,
@@ -69,12 +68,9 @@ pub fn index_symbols(
     Ok(table)
 }
 
-impl<V, Ty, Info> ProgramMetadata<V, Ty, Info> {
+impl<Info> ProgramMetadata<Info> {
     /// Transform consumer-specific extra metadata while preserving every table.
-    pub fn map_extra<NewInfo>(
-        self,
-        map: impl FnOnce(Info) -> NewInfo,
-    ) -> ProgramMetadata<V, Ty, NewInfo> {
+    pub fn map_extra<NewInfo>(self, map: impl FnOnce(Info) -> NewInfo) -> ProgramMetadata<NewInfo> {
         ProgramMetadata {
             functions: self.functions,
             structs: self.structs,
@@ -106,10 +102,7 @@ impl<V, Ty, Info> ProgramMetadata<V, Ty, Info> {
 
     /// Validate table references and bind declarations to the symbol table,
     /// without altering the supplied metadata.
-    pub fn validate(&self, symbols: &[Symbol], instruction_count: usize) -> eyre::Result<()>
-    where
-        Ty: Clone,
-    {
+    pub fn validate(&self, symbols: &[Symbol], instruction_count: usize) -> eyre::Result<()> {
         self.resolve_functions(symbols, instruction_count)
             .map(|_| ())
     }
@@ -123,10 +116,7 @@ impl<V, Ty, Info> ProgramMetadata<V, Ty, Info> {
         &self,
         symbols: &[Symbol],
         instruction_count: usize,
-    ) -> eyre::Result<Vec<FunctionInfo<Ty>>>
-    where
-        Ty: Clone,
-    {
+    ) -> eyre::Result<Vec<FunctionInfo>> {
         eyre::ensure!(
             u32::try_from(instruction_count).is_ok(),
             "instruction stream exceeds u32 address space"
@@ -219,13 +209,11 @@ impl<V, Ty, Info> ProgramMetadata<V, Ty, Info> {
             })
             .collect())
     }
-}
 
-impl<V, Ty: StructTypeRef, Info> ProgramMetadata<V, Ty, Info> {
     /// Check that every struct type in signatures and struct fields names an
     /// entry of the struct table. Structs may refer to themselves or each other.
     pub fn validate_struct_types(&self) -> eyre::Result<()> {
-        let check = |ty: &Ty, what: &dyn Fn() -> String| {
+        let check = |ty: &Type, what: &dyn Fn() -> String| {
             let mut result = Ok(());
             ty.visit_struct_refs(&mut |index| {
                 if result.is_ok() {
@@ -252,10 +240,8 @@ impl<V, Ty: StructTypeRef, Info> ProgramMetadata<V, Ty, Info> {
         }
         Ok(())
     }
-}
 
-impl<Ty: Clone + StructTypeRef, Info> ProgramMetadata<Value, Ty, Info> {
-    /// Assemble the standard value model, checking the supplied tables and
+    /// Assemble the module, checking the supplied tables and
     /// constant references.
     ///
     /// # Errors
@@ -266,33 +252,22 @@ impl<Ty: Clone + StructTypeRef, Info> ProgramMetadata<Value, Ty, Info> {
         self,
         code: Vec<I>,
         symbols: Vec<Symbol>,
-    ) -> eyre::Result<LocalModule<I, Value, Ty, Info>> {
-        self.assemble_module(code, symbols)
-    }
-}
-
-impl<V: ConstantValue, Ty: Clone + StructTypeRef, Info> ProgramMetadata<V, Ty, Info> {
-    pub(crate) fn assemble_module<I>(
-        self,
-        code: Vec<I>,
-        symbols: Vec<Symbol>,
-    ) -> eyre::Result<LocalModule<I, V, Ty, Info>> {
+    ) -> eyre::Result<LocalModule<I, Info>> {
         self.validate_struct_types()?;
         let functions = self.resolve_functions(&symbols, code.len())?;
         for (index, constant) in self.constants.iter().enumerate() {
-            if let Some(id) = constant.string_index() {
-                check_index(
+            match *constant {
+                Value::String(id) => check_index(
                     id,
                     self.strings.len(),
                     &format!("metadata.constants[{index}] string"),
-                )?;
-            }
-            if let Some(id) = constant.function_index() {
-                check_index(
+                )?,
+                Value::FunctionRef(id) => check_index(
                     id,
                     self.functions.len(),
                     &format!("metadata.constants[{index}] function"),
-                )?;
+                )?,
+                _ => {}
             }
         }
         Ok(LocalModule {

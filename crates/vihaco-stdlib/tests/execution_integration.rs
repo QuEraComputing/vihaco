@@ -24,7 +24,7 @@ struct Machine {
 
 type Instruction = <Machine as HasInstructionSet>::Runtime;
 
-type Program = LocalModule<Instruction, vihaco_abi::Value, vihaco_abi::Type>;
+type Program = LocalModule<Instruction>;
 
 type Source = <Machine as HasInstructionSet>::Syntax;
 

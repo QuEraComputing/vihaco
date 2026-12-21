@@ -34,9 +34,7 @@ use std::marker::PhantomData;
 use vihaco_abi::Lower;
 use vihaco_bytecode::{NoContext, SSTGlobalContext};
 use vihaco_module::loader::MetadataLoweringContext;
-use vihaco_module::module::{
-    ConstantValue, NoInfo, ProgramDirective, ProgramHeader, StandardDirective, Symbol,
-};
+use vihaco_module::module::{NoInfo, ProgramDirective, ProgramHeader, StandardDirective, Symbol};
 use vihaco_parser::{Parse, Print};
 use vihaco_runtime::HasInstructionSet;
 
@@ -210,8 +208,6 @@ where
     M::Syntax: Print + Lower<MetadataLoweringContext> + 'static,
     for<'src> D: Parse<'src>,
     D: Print + StandardDirective + 'static,
-    D::Type: Print + Clone + vihaco_module::module::StructTypeRef,
-    D::Value: ConstantValue + Clone,
 {
     Formatter::with_checker(ProgramChecker::<M>::new().with_header::<Declarations<D>>())
         .options(options)
@@ -376,8 +372,6 @@ where
     M::Syntax: Print + 'static,
     for<'src> D: Parse<'src>,
     D: Print + StandardDirective + 'static,
-    D::Type: Print + Clone,
-    D::Value: ConstantValue + Clone,
     ProgramChecker<M, Declarations<D>, L, C>: SectionChecker,
 {
     fn checker(&mut self) -> &mut dyn SectionChecker {
@@ -425,8 +419,6 @@ where
     where
         for<'src> D: Parse<'src>,
         D: Print + StandardDirective + 'static,
-        D::Type: Print + Clone,
-        D::Value: ConstantValue + Clone,
     {
         let mut writer = Writer {
             source,
@@ -1176,11 +1168,9 @@ where
     where
         for<'src> D: Parse<'src>,
         D: Print + StandardDirective + 'static,
-        D::Type: Print + Clone,
-        D::Value: ConstantValue + Clone,
     {
         let mut output = String::new();
-        let standard: Vec<&ProgramDirective<D::Value, D::Type>> = blocks
+        let standard: Vec<&ProgramDirective> = blocks
             .iter()
             .filter_map(|block| match block {
                 Block::Header(block) => Some(block),
@@ -1215,7 +1205,7 @@ where
         let metadata = standard
             .iter()
             .map(|directive| (*directive).clone())
-            .collect::<ProgramHeader<_, _>>()
+            .collect::<ProgramHeader>()
             .assemble(NoInfo)
             .ok();
         let header_notes = match &metadata {

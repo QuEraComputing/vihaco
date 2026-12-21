@@ -146,7 +146,7 @@ mod tests {
             .to_vec()
     }
 
-    fn module() -> LocalModule<(), vihaco_abi::Value, vihaco_abi::Type> {
+    fn module() -> LocalModule<()> {
         let function = |name, start_address, end_address| FunctionInfo {
             name,
             signature: Signature {
