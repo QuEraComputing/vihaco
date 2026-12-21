@@ -1,0 +1,16 @@
+sst v2
+
+.section jobs
+.header
+    .file "jobs.sst"
+    .func @main() -> (), locals 0
+    .entry @main
+.text
+@main:
+    worker::jobs::run_job 42
+    worker::jobs::calibrate 7
+    execution::program::br @second
+    worker::jobs::run_job -999
+@second:
+    worker::jobs::run_job 21
+    execution::program::halt

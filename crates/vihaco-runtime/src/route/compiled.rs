@@ -68,31 +68,123 @@ pub struct CompiledTopology {
     pub controls: &'static [ControlEdge],
 }
 
-/// Implemented by the generated body marker. Binding captures the invocation
-/// inputs; the returned callable borrows the machine only when invoked.
+/// Bind-time selection for policies that interpret route annotations.
+/// Custom backends use the default implementation to run their typed hooks.
+/// Unit selects the hook-free body before a future is constructed, preserving
+/// the layout of routes with intrinsic waits even in unoptimized builds.
+pub trait RoutePolicy {
+    #[doc(hidden)]
+    #[inline]
+    fn select_async<M>(
+        _: impl AsyncFnOnce(&mut M) -> Result<()>,
+        hooked: impl AsyncFnOnce(&mut M) -> Result<()>,
+    ) -> impl AsyncFnOnce(&mut M) -> Result<()> {
+        hooked
+    }
+}
+
+impl RoutePolicy for () {
+    #[inline]
+    fn select_async<M>(
+        plain: impl AsyncFnOnce(&mut M) -> Result<()>,
+        _: impl AsyncFnOnce(&mut M) -> Result<()>,
+    ) -> impl AsyncFnOnce(&mut M) -> Result<()> {
+        plain
+    }
+}
+
+/// Policy hook that gates the annotated operation before it runs.
+pub trait Admit<A: Annotation>: RoutePolicy {
+    type Wait<'a>: Future<Output = ()>
+    where
+        Self: 'a;
+    fn admit(&self) -> Self::Wait<'_>;
+}
+
+/// Policy hook that gates consumption of a payload on an annotated edge.
+pub trait Deliver<A: Annotation>: RoutePolicy {
+    type Wait<'a>: Future<Output = ()>
+    where
+        Self: 'a;
+    fn deliver(&self) -> Self::Wait<'_>;
+}
+
+impl<A: Annotation> Admit<A> for () {
+    type Wait<'a> = std::future::Ready<()>;
+    fn admit(&self) -> Self::Wait<'_> {
+        std::future::ready(())
+    }
+}
+
+impl<A: Annotation> Deliver<A> for () {
+    type Wait<'a> = std::future::Ready<()>;
+    fn deliver(&self) -> Self::Wait<'_> {
+        std::future::ready(())
+    }
+}
+
+/// Poll a payload transfer and its sibling prerequisite in the same task.
+/// Either may wake the invocation. Keep a completed arm's result while the
+/// other is pending, and drop both futures on the first error or cancellation.
 #[doc(hidden)]
-pub trait AsyncRouteBody<I, M, C: ?Sized> {
+pub async fn join_delivery<L, R>(
+    transfer: impl Future<Output = Result<L>>,
+    prerequisite: impl Future<Output = Result<R>>,
+) -> Result<(L, R)> {
+    use std::{future::poll_fn, pin::pin, task::Poll};
+    let mut left = pin!(transfer);
+    let mut right = pin!(prerequisite);
+    let (mut payload, mut success) = (None, None);
+    poll_fn(|cx| {
+        if payload.is_none()
+            && let Poll::Ready(result) = left.as_mut().poll(cx)
+        {
+            payload = Some(result?);
+        }
+        if success.is_none()
+            && let Poll::Ready(result) = right.as_mut().poll(cx)
+        {
+            success = Some(result?);
+        }
+        if payload.is_some() && success.is_some() {
+            Poll::Ready(Ok((payload.take().unwrap(), success.take().unwrap())))
+        } else {
+            Poll::Pending
+        }
+    })
+    .await
+}
+
+/// Topology shared by the generated synchronous and asynchronous implementations.
+#[doc(hidden)]
+pub trait RouteBodyMetadata<I, M, C: ?Sized> {
     const TOPOLOGY: &'static CompiledTopology;
-    fn bind_async<'a>(
-        instruction: &'a I,
-        context: &'a C,
-        policy: &'a (),
-    ) -> impl AsyncFnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C>;
 }
 
-/// A generated body whose operations can finish during the call.
+/// Emitted only when the policy implements every hook used by this body.
 #[doc(hidden)]
-pub trait SyncRouteBody<I, M, C: ?Sized>: AsyncRouteBody<I, M, C> {
-    fn bind_sync<'a>(
+pub trait AsyncRouteBody<'a, I, M, C: ?Sized, P: ?Sized> {
+    fn bind_async(
         instruction: &'a I,
         context: &'a C,
-        policy: &'a (),
-    ) -> impl FnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C>;
+        policy: &'a P,
+    ) -> impl AsyncFnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C, P>;
 }
 
+/// Emitted when operations and each required policy hook complete synchronously.
+#[doc(hidden)]
+pub trait SyncRouteBody<'a, I, M, C: ?Sized, P: ?Sized> {
+    fn bind_sync(
+        instruction: &'a I,
+        context: &'a C,
+        policy: &'a P,
+    ) -> impl FnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C, P>;
+}
+
+/// A compiled route with a policy-dependent async binding and a static topology.
 pub trait AsyncCompiledRouteDeclaration<I, M, C: ?Sized>: StaticRouteDeclaration<I, M, C> {
     #[doc(hidden)]
-    type Body: AsyncRouteBody<I, M, C>;
+    type Body: RouteBodyMetadata<I, M, C>;
 
     fn compiled_topology(&self) -> &'static CompiledTopology {
         Self::Body::TOPOLOGY
@@ -101,46 +193,47 @@ pub trait AsyncCompiledRouteDeclaration<I, M, C: ?Sized>: StaticRouteDeclaration
     /// Bind inputs independently of the declaration borrow. The caller may
     /// drop the descriptor before lending the machine to this callable.
     #[inline]
-    fn bind_async<'a>(
+    fn bind_async<'a, P: ?Sized>(
         &self,
         instruction: &'a I,
         context: &'a C,
-        policy: &'a (),
-    ) -> impl AsyncFnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C> {
+        policy: &'a P,
+    ) -> impl AsyncFnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C, P>
+    where
+        Self::Body: AsyncRouteBody<'a, I, M, C, P>,
+    {
         Self::Body::bind_async(instruction, context, policy)
     }
+}
 
-    /// Bind a statically synchronous route. Invoking the returned function
-    /// executes the body directly and returns its first error or success.
+/// A declaration that can run to completion under this specific policy.
+pub trait SyncCompiledRouteDeclaration<'a, I, M, C: ?Sized, P: ?Sized>:
+    AsyncCompiledRouteDeclaration<I, M, C>
+where
+    Self::Body: SyncRouteBody<'a, I, M, C, P>,
+{
+    /// Execute directly when this policy returns Ready for every annotated
+    /// stage and edge and the body has no intrinsic suspension point.
     #[inline]
-    fn bind_sync<'a>(
+    fn bind_sync(
         &self,
         instruction: &'a I,
         context: &'a C,
-        policy: &'a (),
-    ) -> impl FnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C>
-    where
-        Self::Body: SyncRouteBody<I, M, C>,
-    {
+        policy: &'a P,
+    ) -> impl FnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C, P> {
         Self::Body::bind_sync(instruction, context, policy)
     }
 }
 
+impl<'a, I, M, C: ?Sized, P: ?Sized, D> SyncCompiledRouteDeclaration<'a, I, M, C, P> for D
+where
+    D: AsyncCompiledRouteDeclaration<I, M, C>,
+    D::Body: SyncRouteBody<'a, I, M, C, P>,
+{
+}
+
 #[doc(hidden)]
 pub struct Compiled<D, B>(D, PhantomData<fn() -> B>);
-
-/// Public return bound for a compiled route that supports both binding modes.
-/// The associated body constraint carries the proof across crate boundaries
-/// even when the author's function returns an opaque declaration.
-pub trait SyncCompiledRouteDeclaration<I, M, C: ?Sized>:
-    AsyncCompiledRouteDeclaration<I, M, C, Body: SyncRouteBody<I, M, C>>
-{
-}
-
-impl<I, M, C: ?Sized, D> SyncCompiledRouteDeclaration<I, M, C> for D where
-    D: AsyncCompiledRouteDeclaration<I, M, C, Body: SyncRouteBody<I, M, C>>
-{
-}
 
 impl<D, B> Compiled<D, B> {
     pub fn new(declaration: D, _: B) -> Self {
@@ -160,7 +253,7 @@ impl<I, M, C: ?Sized, D: RouteDeclaration<I, M, C>, B> RouteDeclaration<I, M, C>
     }
 }
 
-impl<I, M, C: ?Sized, D, B: AsyncRouteBody<I, M, C>> AsyncCompiledRouteDeclaration<I, M, C>
+impl<I, M, C: ?Sized, D, B: RouteBodyMetadata<I, M, C>> AsyncCompiledRouteDeclaration<I, M, C>
     for Compiled<D, B>
 where
     Self: StaticRouteDeclaration<I, M, C>,
