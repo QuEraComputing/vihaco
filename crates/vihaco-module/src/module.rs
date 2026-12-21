@@ -8,11 +8,36 @@ pub use crate::program_header::{
     StandardDirective, StructDirective,
 };
 pub use crate::program_metadata::ProgramMetadata;
-use vihaco_abi::{Type, Value};
+use vihaco_abi::{Scalar, Type};
+
+/// Index into a section's interned strings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct StringId(pub u32);
+/// Index into a section's function table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FunctionId(pub u32);
+
+/// Portable data stored in a module's constant pool.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Constant {
+    Scalar(Scalar),
+    String(StringId),
+    Function(FunctionId),
+}
+
+impl std::fmt::Display for Constant {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Scalar(value) => value.fmt(f),
+            Self::String(StringId(id)) => write!(f, "0x{id:X}"),
+            Self::Function(FunctionId(id)) => write!(f, "<fn {id}>"),
+        }
+    }
+}
 
 /// A module for a single section.
 ///
-/// `I` is the runtime instruction set. Constants use [`Value`], and signatures
+/// `I` is the runtime instruction set. Constants use [`Constant`], and signatures
 /// and struct fields use [`Type`]. Store application metadata in `Info`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LocalModule<I, Info = NoInfo> {
@@ -21,7 +46,7 @@ pub struct LocalModule<I, Info = NoInfo> {
     pub structs: Vec<StructInfo>,
     /// The section's symbol table: every `@name:` definition and its address.
     pub symbols: Vec<Symbol>,
-    pub constants: Vec<Value>,
+    pub constants: Vec<Constant>,
     pub strings: Vec<String>,
     pub main_function: Option<u32>,
     pub source_symbols: Vec<SourceSymbolInfo>,
@@ -235,8 +260,8 @@ mod tests {
         module.code.push(MockInst::Print);
         module.code.push(MockInst::Halt);
 
-        module.constants.push(Value::U64(42));
-        module.constants.push(Value::U64(100));
+        module.constants.push(Constant::Scalar(Scalar::U64(42)));
+        module.constants.push(Constant::Scalar(Scalar::U64(100)));
 
         module.strings.push("hello".to_string());
         module.strings.push("world".to_string());

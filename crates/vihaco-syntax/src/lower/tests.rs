@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 use super::*;
-use vihaco_abi::Value;
+use vihaco_abi::Scalar;
 use vihaco_module::loader::MetadataLoweringContext;
+use vihaco_module::module::{Constant, FunctionId, StringId};
 use vihaco_module::module::{FunctionDecl, NoInfo, Signature, SourceSymbolInfo};
 
 #[derive(Debug)]
@@ -244,9 +245,9 @@ mod symbols {
             // Table order differs from address order.
             functions: vec![decl(0, 3, 2), decl(1, 2, 2)],
             constants: vec![
-                Value::U64(u64::MAX),
-                Value::FunctionRef(1),
-                Value::String(3),
+                Constant::Scalar(Scalar::U64(u64::MAX)),
+                Constant::Function(FunctionId(1)),
+                Constant::String(StringId(3)),
             ],
             main_function: Some(0),
             source_symbols: vec![SourceSymbolInfo {

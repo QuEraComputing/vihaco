@@ -16,11 +16,11 @@
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 
+use crate::module::{Constant, FunctionId, StringId};
 use crate::module::{
     ConstantDirective, FunctionDirective, LocalModule, NoInfo, ProgramDirective, StructDirective,
     Symbol,
 };
-use vihaco_abi::Value;
 
 /// Name the symbol at an instruction address, for branch targets.
 pub trait LabelNames {
@@ -302,9 +302,11 @@ pub fn header_directives<I, Info>(
     for (index, constant) in module.constants.iter().enumerate() {
         let what = || format!("constants[{index}]");
         let directive = match *constant {
-            Value::String(id) => ConstantDirective::Str(string(id, &what)?),
-            Value::FunctionRef(id) => ConstantDirective::Function(function_name(id, &what)?),
-            value => ConstantDirective::Value(value),
+            Constant::String(StringId(id)) => ConstantDirective::Str(string(id, &what)?),
+            Constant::Function(FunctionId(id)) => {
+                ConstantDirective::Function(function_name(id, &what)?)
+            }
+            Constant::Scalar(value) => ConstantDirective::Scalar(value),
         };
         directives.push(ProgramDirective::Const(directive));
     }
@@ -339,7 +341,7 @@ pub fn header_directives<I, Info>(
 mod tests {
     use super::*;
     use crate::module::{FunctionInfo, Parameter, ProgramHeader, Signature, SourceSymbolInfo};
-    use vihaco_abi::{Type, Value};
+    use vihaco_abi::{Scalar, Type};
 
     fn function(name: u32, file: u32, start: u32, end: u32) -> FunctionInfo {
         FunctionInfo {
@@ -377,7 +379,11 @@ mod tests {
                     address: 2,
                 },
             ],
-            constants: vec![Value::U64(7), Value::String(4), Value::FunctionRef(0)],
+            constants: vec![
+                Constant::Scalar(Scalar::U64(7)),
+                Constant::String(StringId(4)),
+                Constant::Function(FunctionId(0)),
+            ],
             strings: ["helper", "main", "x", "a.sst", "hi"]
                 .map(String::from)
                 .to_vec(),

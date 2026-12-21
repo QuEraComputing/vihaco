@@ -10,6 +10,7 @@ pub use vihaco_abi::{effect, frame, instruction_syntax, metadata, program, word}
 pub use vihaco_module::{color, module, raising, show, show_instruction};
 
 pub use vihaco_module::loader;
+pub use vihaco_module::module::{Constant, FunctionId, StringId};
 
 pub use vihaco_syntax as syntax;
 // The runtime layer and standard-library observers now live in their focused
@@ -23,7 +24,7 @@ pub mod macros;
 #[doc(hidden)]
 pub mod traits;
 pub mod value {
-    pub use vihaco_abi::{Type, Value};
+    pub use vihaco_abi::{Scalar, ScalarType, Type};
 }
 
 pub use binary::{
@@ -44,7 +45,7 @@ pub use instruction_syntax::{
 };
 
 pub use macros::{Instruction, Message, component, composite, observe};
-pub use program::{Type, Value};
+pub use program::{Scalar, ScalarType, Type};
 pub use runtime::{
     Component, Composite, CompositeMetadata, EffectSink, HasInstructionSet, InstructionBuilder,
     IntoInstruction, MemberOf, Message as MessageMarker, NoMessage, Observe,
