@@ -10,6 +10,7 @@
 
 use super::{
     annotations::{Annotated, Annotation, Named, Unannotated},
+    control::{After, Key, Stage, Unkeyed},
     inspection::{Describe, Topology},
     payload::{Entry, Payload},
 };
@@ -56,7 +57,9 @@ pub struct Plan<P, Names = ()>(TypeMarker<P>, Names);
 ///
 /// Using the same node type twice in a path produces two occurrences in the
 /// inspected topology.
-pub struct Node<N, A, Execution, Origin = PreserveOrigin>(TypeMarker<(N, A, Execution, Origin)>);
+pub struct Node<N, A, Execution, Origin = PreserveOrigin, S = Stage>(
+    TypeMarker<(N, A, Execution, Origin, S)>,
+);
 
 /// The descriptor for a single unannotated operation.
 pub type NodePlan<N, Execution = NoInstruction, Origin = PreserveOrigin> =
@@ -67,22 +70,57 @@ pub(super) fn node<N, Execution, Origin>() -> NodePlan<N, Execution, Origin> {
     Plan(PhantomData, ())
 }
 
-impl<N, A, Execution, Origin, Names> Plan<Node<N, A, Execution, Origin>, Names> {
+type StagedNode<N, A, Execution, Origin, Key, Dependencies, Names> =
+    Plan<Node<N, A, Execution, Origin, Stage<Key, Dependencies>>, Names>;
+
+impl<N, A, Execution, Origin, K, Dependencies, Names>
+    StagedNode<N, A, Execution, Origin, K, Dependencies, Names>
+{
     /// Attaches a metadata tag to the node.
     pub fn annotate<T: Annotation>(
         self,
-    ) -> Plan<Node<N, Annotated<A, T>, Execution, Origin>, Names> {
+    ) -> StagedNode<N, Annotated<A, T>, Execution, Origin, K, Dependencies, Names> {
         Plan(PhantomData, self.1)
     }
 }
 
-impl<N, A, Execution, Origin> Plan<Node<N, A, Execution, Origin>> {
+impl<N, A, Execution, Origin, K, Dependencies>
+    StagedNode<N, A, Execution, Origin, K, Dependencies, ()>
+{
     /// Names this operation occurrence in the topology.
     pub fn named(
         self,
         name: &'static str,
-    ) -> Plan<Node<N, Named<A>, Execution, Origin>, &'static str> {
+    ) -> StagedNode<N, Named<A>, Execution, Origin, K, Dependencies, &'static str> {
         Plan(PhantomData, name)
+    }
+}
+
+impl<N, A, Execution, Origin, Dependencies, Names>
+    StagedNode<N, A, Execution, Origin, Unkeyed, Dependencies, Names>
+{
+    /// Gives this operation occurrence a typed key within this route.
+    ///
+    /// Another operation can use `after::<Key>()` to depend on its successful
+    /// completion. Resolve keys through [Topology::control_edges] at setup.
+    pub fn stage<K: 'static>(
+        self,
+    ) -> StagedNode<N, A, Execution, Origin, Key<K>, Dependencies, Names> {
+        Plan(PhantomData, self.1)
+    }
+}
+
+impl<N, A, Execution, Origin, K, Dependencies, Names>
+    StagedNode<N, A, Execution, Origin, K, Dependencies, Names>
+{
+    /// Requires the stage identified by `Prerequisite` to complete successfully.
+    ///
+    /// All prerequisites must complete before this operation starts. Its payload
+    /// still comes from the preceding operation on its path.
+    pub fn after<Prerequisite: 'static>(
+        self,
+    ) -> StagedNode<N, A, Execution, Origin, K, After<Prerequisite, Dependencies>, Names> {
+        Plan(PhantomData, self.1)
     }
 }
 
@@ -223,7 +261,7 @@ pub trait InstructionCount {
     type Count;
 }
 
-impl<N, A, Execution, Origin> InstructionCount for Node<N, A, Execution, Origin> {
+impl<N, A, Execution, Origin, S> InstructionCount for Node<N, A, Execution, Origin, S> {
     type Count = Execution;
 }
 
@@ -315,11 +353,11 @@ pub trait ResolveOrigins<Incoming> {
 pub struct SingleExit;
 pub struct TerminalDelivery;
 
-impl<N, A, Execution, Flow, Incoming> ResolveOrigins<Incoming> for Node<N, A, Execution, Flow>
+impl<N, A, Execution, Flow, S, Incoming> ResolveOrigins<Incoming> for Node<N, A, Execution, Flow, S>
 where
     Flow: ResolveOperation<N, Incoming>,
 {
-    type Path = Node<Flow::Operation, A, Execution>;
+    type Path = Node<Flow::Operation, A, Execution, PreserveOrigin, S>;
     type Origin = Flow::Origin;
     type Exit = SingleExit;
 }
@@ -463,6 +501,9 @@ pub trait RouteDeclaration<I, M, C: ?Sized> {
     type Path: Describe;
 
     /// Finishes the declaration as a zero-sized route.
+    ///
+    /// Use [Topology::control_edges] on its topology to validate stage keys
+    /// and resolve prerequisites before running it through a backend.
     fn finish(self) -> Route<I, Self::Path, M, C>;
 
     /// Projects the declaration with its authored names for host registration.
@@ -490,6 +531,9 @@ where
 
 impl<I, P, Names> StepBuilder<I, P, Names> {
     /// Checks the path against a machine and context and produces a zero-sized route.
+    ///
+    /// During backend setup, use [Topology::control_edges] to validate its stage
+    /// keys and dependencies.
     pub fn finish<M, C: ?Sized>(self) -> Route<I, <Self as RouteDeclaration<I, M, C>>::Path, M, C>
     where
         Self: RouteDeclaration<I, M, C>,

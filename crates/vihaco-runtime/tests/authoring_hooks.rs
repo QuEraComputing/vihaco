@@ -3,25 +3,25 @@
 
 #![cfg(feature = "derive")]
 
-use std::future::ready;
 use std::task::{Context, Poll, Waker};
+use std::{cell::Cell, future::poll_fn};
 use vihaco_runtime::{
     Apply, AsyncApply, AsyncBuildMessage, AsyncHandleEffect, AsyncReusableMessageRecipe, Field,
     HandleEffect, composite, field,
 };
 
-struct Capture;
-struct Input(i32);
-struct Reading(i32);
+struct Capture<'a>(&'a str);
+struct Input<'a>(i32, &'a str);
+struct Reading<'a>(i32, &'a str);
 
 #[derive(Default)]
 struct Recorder(i32);
 
-impl Apply<Reading> for Recorder {
+impl Apply<Reading<'_>> for Recorder {
     type Effect = i32;
     type Error = eyre::Report;
 
-    fn apply(&mut self, reading: Reading) -> eyre::Result<i32> {
+    fn apply(&mut self, reading: Reading<'_>) -> eyre::Result<i32> {
         let prev = self.0;
         self.0 = reading.0;
         eyre::ensure!(reading.0 >= 0, "negative reading");
@@ -29,12 +29,14 @@ impl Apply<Reading> for Recorder {
     }
 }
 
-impl AsyncApply<Reading> for Recorder {
-    type Effect = i32;
+impl<'a> AsyncApply<Reading<'a>> for Recorder {
+    type Effect = (i32, &'a str);
     type Error = eyre::Report;
 
-    fn apply(&mut self, reading: Reading) -> impl Future<Output = eyre::Result<i32>> + 'static {
-        ready(Apply::apply(self, reading))
+    async fn apply(&mut self, reading: Reading<'a>) -> eyre::Result<Self::Effect> {
+        suspend_once().await;
+        let label = reading.1;
+        Ok((Apply::apply(self, reading)?, label))
     }
 }
 
@@ -48,79 +50,103 @@ struct Machine {
 type Source = field!(Machine::source);
 type Records = field!(Machine::records);
 
-impl<Parent: Field<Source, Child = i32>> AsyncReusableMessageRecipe<Parent, Source, Capture, i32>
-    for Input
+impl<'a, Parent: Field<Source, Child = i32>>
+    AsyncReusableMessageRecipe<Parent, Source, Capture<'a>, i32> for Input<'a>
 {
     type Error = eyre::Report;
 
-    fn prepare(
+    async fn prepare(
         parent: &mut Parent,
-        _: &Capture,
+        capture: &Capture<'a>,
         offset: &i32,
-    ) -> impl Future<Output = eyre::Result<Self>> + 'static {
-        ready(Ok(Self(*parent.get() + offset)))
+    ) -> eyre::Result<Self> {
+        suspend_once().await;
+        Ok(Self(*parent.get() + offset, capture.0))
     }
 }
 
-impl AsyncBuildMessage<Source, Capture, i32> for Machine {
-    type Message = Input;
+impl<'a> AsyncBuildMessage<Source, Capture<'a>, i32> for Machine {
+    type Message = Input<'a>;
     type Error = eyre::Report;
 
-    fn build_message(
+    async fn build_message(
         &mut self,
-        instruction: &Capture,
+        instruction: &Capture<'a>,
         offset: &i32,
-    ) -> impl Future<Output = eyre::Result<Input>> + 'static {
-        Input::prepare(self, instruction, offset)
+    ) -> eyre::Result<Self::Message> {
+        Input::prepare(self, instruction, offset).await
     }
 }
 
-impl HandleEffect<Source, Records, Reading> for Machine {
+impl HandleEffect<Source, Records, Reading<'_>> for Machine {
     type Effect = i32;
 
-    fn handle_effect(&mut self, effect: Reading, _: &()) -> eyre::Result<i32> {
+    fn handle_effect(&mut self, effect: Reading<'_>, _: &()) -> eyre::Result<i32> {
         self.source += 1;
         Apply::apply(&mut self.records, effect)
     }
 }
 
-impl AsyncHandleEffect<Source, Records, Reading> for Machine {
-    type Effect = i32;
+impl<'a> AsyncHandleEffect<Source, Records, Reading<'a>, i32> for Machine {
+    type Effect = (i32, &'a str);
 
-    fn handle_effect(
+    async fn handle_effect(
         &mut self,
-        effect: Reading,
-        _: &(),
-    ) -> impl Future<Output = eyre::Result<i32>> + 'static {
-        self.source += 1;
-        AsyncApply::apply(&mut self.records, effect)
+        effect: Reading<'a>,
+        increment: &i32,
+    ) -> eyre::Result<Self::Effect> {
+        let result = AsyncApply::apply(&mut self.records, effect).await;
+        self.source += increment;
+        result
     }
 }
 
-fn finish<T>(future: impl Future<Output = T>) -> T {
-    match std::pin::pin!(future).poll(&mut Context::from_waker(Waker::noop())) {
+async fn suspend_once() {
+    let parked = Cell::new(false);
+    poll_fn(|task| {
+        if parked.replace(true) {
+            Poll::Ready(())
+        } else {
+            task.waker().wake_by_ref();
+            Poll::Pending
+        }
+    })
+    .await;
+}
+
+fn complete_after_wait<T>(future: impl Future<Output = T>) -> T {
+    let mut future = std::pin::pin!(future);
+    let mut task = Context::from_waker(Waker::noop());
+    assert!(future.as_mut().poll(&mut task).is_pending());
+    match future.poll(&mut task) {
         Poll::Ready(value) => value,
-        Poll::Pending => panic!("fixture future must be ready"),
+        Poll::Pending => panic!("fixture future must complete on its second poll"),
     }
 }
 
 #[test]
-fn authoring_hooks_return_owned_work_and_preserve_effect_errors() -> eyre::Result<()> {
+fn authoring_hooks_can_borrow_across_suspension_and_preserve_effect_errors() -> eyre::Result<()> {
     let mut machine = Machine::default();
-    let work = machine.build_message(&Capture, &7);
-    machine.source = 1;
-    let Input(message) = finish(work)?;
-    assert_eq!(message, 7);
+    let name = String::from("capture");
+    let capture = Capture(&name);
+    let offset = 7;
+    let Input(message, label) = complete_after_wait(machine.build_message(&capture, &offset))?;
+    assert_eq!((message, label), (7, "capture"));
 
+    machine.source = 1;
     assert_eq!(
-        HandleEffect::handle_effect(&mut machine, Reading(message), &())?,
+        HandleEffect::handle_effect(&mut machine, Reading(message, label), &())?,
         0
     );
-    let work = AsyncHandleEffect::handle_effect(&mut machine, Reading(8), &());
+    let increment = 1;
+    let work = AsyncHandleEffect::handle_effect(&mut machine, Reading(8, label), &increment);
+    assert_eq!(complete_after_wait(work)?, (message, label));
     assert_eq!(machine.source, 3);
-    assert_eq!(finish(work)?, message);
-    let work = AsyncHandleEffect::handle_effect(&mut machine, Reading(-2), &());
-    assert_eq!(finish(work).unwrap_err().to_string(), "negative reading");
+    let work = AsyncHandleEffect::handle_effect(&mut machine, Reading(-2, label), &increment);
+    assert_eq!(
+        complete_after_wait(work).unwrap_err().to_string(),
+        "negative reading"
+    );
     assert_eq!(machine.source, 4);
     assert_eq!(machine.records.0, -2);
     Ok(())
