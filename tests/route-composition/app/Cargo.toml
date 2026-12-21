@@ -1,0 +1,14 @@
+[package]
+name = "route-test-app"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+inventory = { package = "route-test-inventory", path = "../inventory" }
+left_routes = { package = "route-test-left-routes", path = "../left_routes" }
+right_routes = { package = "route-test-right-routes", path = "../right_routes" }
+vihaco-runtime.workspace = true
+vihaco-stdlib.workspace = true
+vihaco-module.workspace = true
+vihaco-abi.workspace = true

@@ -1,4 +1,4 @@
-error[E0599]: the method `bind_sync` exists for opaque type `impl AsyncCompiledRouteDeclaration<Issue, Machine, str, Body = __VihacoRouteBody_waiting>`, but its trait bounds were not satisfied
+error[E0599]: the method `bind_sync` exists for opaque type `impl AsyncCompiledRouteDeclaration<support::control::Issue, Machine, str, Body = __VihacoRouteBody_waiting>`, but its trait bounds were not satisfied
   --> tests/compile_fail/routes/bind-sync-suspending.rs:17:23
    |
  7 | #[route(compile)]
@@ -11,15 +11,15 @@ error[E0599]: the method `bind_sync` exists for opaque type `impl AsyncCompiledR
 note: the candidate is defined in the trait `vihaco_runtime::route::SyncRouteBody`
   --> src/route/compiled.rs
    |
-   | /     fn bind_sync(
-   | |         instruction: &'a I,
-   | |         context: &'a C,
+   | /     fn bind_sync<'inputs>(
+   | |         instruction: &'inputs I,
+   | |         context: &'inputs C,
    | |         policy: &'a P,
-   | |     ) -> impl FnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C, P>;
-   | |_______________________________________________________________________^
+   | |     ) -> impl FnOnce(&mut M) -> Result<()> + use<'a, 'inputs, Self, I, M, C, P>;
+   | |________________________________________________________________________________^
    = note: the following trait bounds were not satisfied:
-           `__VihacoRouteBody_waiting: vihaco_runtime::route::SyncRouteBody<'_, Issue, Machine, str, _>`
-           which is required by `impl AsyncCompiledRouteDeclaration<Issue, Machine, str, Body = __VihacoRouteBody_waiting>: vihaco_runtime::route::SyncCompiledRouteDeclaration<'_, Issue, Machine, str, _>`
+           `__VihacoRouteBody_waiting: vihaco_runtime::route::SyncRouteBody<'_, support::control::Issue, Machine, str, _>`
+           which is required by `impl AsyncCompiledRouteDeclaration<support::control::Issue, Machine, str, Body = __VihacoRouteBody_waiting>: vihaco_runtime::route::SyncCompiledRouteDeclaration<'_, support::control::Issue, Machine, str, _>`
 note: the trait `vihaco_runtime::route::SyncRouteBody` must be implemented
   --> src/route/compiled.rs
    |
@@ -28,5 +28,5 @@ note: the trait `vihaco_runtime::route::SyncRouteBody` must be implemented
 help: use associated function syntax instead
    |
 17 -     let _ = waiting().bind_sync(&Issue, "", &());
-17 +     let _ = impl AsyncCompiledRouteDeclaration<Issue, Machine, str, Body = __VihacoRouteBody_waiting>::bind_sync(&Issue, "", &());
+17 +     let _ = impl AsyncCompiledRouteDeclaration<support::control::Issue, Machine, str, Body = __VihacoRouteBody_waiting>::bind_sync(&Issue, "", &());
    |
