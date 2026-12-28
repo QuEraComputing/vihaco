@@ -98,10 +98,10 @@ fn forward_references_and_named_recursion_are_finite() -> eyre::Result<()> {
     assert_eq!(fields[0].ty, TypeId(3).into());
     assert_eq!(fields[1].ty, TypeId(1).into());
     let cx = MetadataLoweringContext::new(&m, &[])?;
-    assert_eq!(cx.struct_index("Other")?, 2);
-    assert_eq!(cx.field_index(0, "weight")?, 1);
-    assert!(cx.struct_field_count(1).is_err());
-    assert!(cx.struct_field_count(3).is_err());
+    assert_eq!(cx.type_id("Other")?, TypeId(2));
+    assert_eq!(cx.field_index(TypeId(0), "weight")?, 1);
+    assert!(cx.struct_field_count(TypeId(1)).is_err());
+    assert!(cx.struct_field_count(TypeId(3)).is_err());
     Ok(())
 }
 
@@ -200,5 +200,16 @@ fn long_cycle_of_named_arrays_validates_without_unfolding() -> eyre::Result<()> 
         metadata.types[COUNT - 1].kind,
         TypeKind::Array(TypeId(0).into())
     );
+    Ok(())
+}
+
+#[test]
+fn byte_decoding_does_not_establish_table_membership() -> eyre::Result<()> {
+    use vihaco_abi::instruction::FromBytes;
+    let id = TypeId::from_bytes(&mut &[1, 0, 0, 0][..])?;
+    let header: ProgramHeader = [declare("Bad", TypeBody::Array(id.into()))]
+        .into_iter()
+        .collect();
+    assert!(header.finish(NoInfo).is_err());
     Ok(())
 }

@@ -24,7 +24,7 @@ pub mod macros;
 #[doc(hidden)]
 pub mod traits;
 pub mod value {
-    pub use vihaco_abi::{Scalar, ScalarType, Type};
+    pub use vihaco_abi::{Scalar, ScalarType};
 }
 
 pub use binary::{
@@ -45,7 +45,7 @@ pub use instruction_syntax::{
 };
 
 pub use macros::{Instruction, Message, component, composite, observe};
-pub use program::{Scalar, ScalarType, Type};
+pub use program::{Scalar, ScalarType};
 pub use runtime::{
     Component, Composite, CompositeMetadata, EffectSink, HasInstructionSet, InstructionBuilder,
     IntoInstruction, MemberOf, Message as MessageMarker, NoMessage, Observe,

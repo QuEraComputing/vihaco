@@ -113,7 +113,7 @@ self-contained component you can use directly or copy as a starting point.
   parser yields a `ParsedModule` with `code: Vec<I>` and a symbol table.
   SST is line-based like assembly: one statement per line (continued only
   inside open brackets), `;` comments, generated `;;` notes. The standard
-  header is flat directives (`.file`, `.func`, `.entry`, `.const`,
+  header is flat directives (`.file`, `.type`, `.func`, `.entry`, `.const`,
   `.source_symbol`, `vihaco_module::module::ProgramDirective`) that
   `ProgramHeader` assembles into `ProgramMetadata`, deriving every table;
   function signatures live only in `.func` directives.

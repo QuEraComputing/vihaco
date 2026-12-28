@@ -22,16 +22,32 @@ pub(crate) fn focus_span(source: &SourceFile, directive: Span, focus: Focus) -> 
     let at = |start: usize, end: usize| Span::new(directive.start + start, directive.start + end);
     match focus {
         Focus::Directive => directive,
-        Focus::Symbol => match text.find('@') {
-            Some(start) => {
-                let rest = &text[start + 1..];
-                let len = rest
-                    .find(|c: char| c.is_whitespace() || "(),;:@[]{}\"".contains(c))
-                    .unwrap_or(rest.len());
-                at(start, start + 1 + len)
+        Focus::Symbol | Focus::TypeReference(_) => {
+            let ordinal = match focus {
+                Focus::TypeReference(i) => i + 1,
+                _ => 0,
+            };
+            let mut offset = 0;
+            let symbol = text
+                .split_inclusive('\n')
+                .flat_map(|line| {
+                    let base = offset;
+                    offset += line.len();
+                    let code = line.split_once(';').map_or(line, |(code, _)| code);
+                    code.match_indices('@').map(move |(i, _)| base + i)
+                })
+                .nth(ordinal);
+            match symbol {
+                Some(start) => {
+                    let rest = &text[start + 1..];
+                    let len = rest
+                        .find(|c: char| c.is_whitespace() || "(),;:@[]{}\"".contains(c))
+                        .unwrap_or(rest.len());
+                    at(start, start + 1 + len)
+                }
+                None => directive,
             }
-            None => directive,
-        },
+        }
         Focus::Locals => match text.rfind("locals") {
             Some(start) => at(start, text.len()),
             None => directive,

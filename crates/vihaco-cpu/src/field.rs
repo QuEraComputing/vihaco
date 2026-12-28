@@ -31,16 +31,16 @@ pub trait TypeLookup {
 
 impl TypeLookup for MetadataLoweringContext {
     fn struct_layout(&self, name: &str) -> eyre::Result<StructLayout> {
-        let index = self.struct_index(name)?;
+        let index = self.type_id(name)?;
         Ok(StructLayout {
-            struct_id: TypeId(index),
+            struct_id: index,
             field_count: self.struct_field_count(index)?,
         })
     }
     fn field_slot(&self, name: &str, field: &str) -> eyre::Result<FieldSlot> {
-        let index = self.struct_index(name)?;
+        let index = self.type_id(name)?;
         Ok(FieldSlot {
-            struct_id: TypeId(index),
+            struct_id: index,
             slot: self.field_index(index, field)?,
         })
     }

@@ -315,6 +315,33 @@ fails at runtime. Using `array_get @Point` fails at load time because
 `@Point` denotes a struct. The CPU checks the container's kind and ID, bounds
 and reference lifetime. It cannot infer the type of an arbitrary stored word.
 
+### Migrating from SST v2
+
+Read the old declarations in order to map struct ordinals and field slots
+to names. Resolve every index before reordering declarations. Stop on an
+unknown ordinal or slot. Change the version line to `sst v3` after rewriting
+the operands. The v3 reader rejects a file marked `sst v2`.
+
+| SST v2 | SST v3 |
+|---|---|
+| `.struct @Point(x: f64, y: f64)` | `.type @Point struct(x: f64, y: f64)` |
+| `struct 0` in a signature or field | `@Point` if Point was first |
+| `array struct 0` in a signature | `array @Point` |
+| `array array f64` in a signature | `array array f64` |
+| `array_get struct @Point` | `array_get array @Point` |
+| `array_new f64, 8` | `array_new array f64, 8` |
+| `array_get array f64` | `array_get array array f64` |
+| `struct_new 0` | `struct_new @Point` |
+| `get_field 0, 1` | `get_field @Point.y` |
+| `set_field 0, 0` | `set_field @Point.x` |
+
+For `array_new`, `array_get`, `array_set`, `array_push` and `array_reserve`,
+prefix the old element operand with `array` exactly once. This preserves
+structural equality. To give a collection its own identity, declare a named
+array and change its allocations, accesses, fields and signatures together.
+Replace raw `heap` or `undefined` signatures with concrete types appropriate
+to the program. Rebuild binary payloads from the migrated source.
+
 ## Constants, strings, and symbol resolution
 
 `MetadataLoweringContext` resolves symbols through the whole section's table

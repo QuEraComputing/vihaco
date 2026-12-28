@@ -34,7 +34,7 @@
 //!
 //! `HeaderDeclarations<D>` parses a collection
 //! of declarations, one per line. The standard directives
-//! (`vihaco_module::module::ProgramDirective`: `.file`, `.func`, `.entry`,
+//! (`vihaco_module::module::ProgramDirective`: `.file`, `.type`, `.func`, `.entry`,
 //! `.const`, `.source_symbol`) are pushed into a
 //! `vihaco_module::module::ProgramHeader`, which assembles the metadata;
 //! consumers apply their own declarations to an application-owned preparation
