@@ -135,7 +135,7 @@
 <a href=#135 id=135 data-nosnippet>135</a>    /// table against the header metadata. On failure the error names the first
 <a href=#136 id=136 data-nosnippet>136</a>    /// problem by file line and column; [`crate::spanned::parse_text`] reports
 <a href=#137 id=137 data-nosnippet>137</a>    /// every problem with its span.
-<a href=#138 id=138 data-nosnippet>138</a>    </span><span class="kw">pub fn </span>parse_section&lt;<span class="lifetime">'src</span>, C&gt;(section: SSTSectionView&lt;<span class="lifetime">'src</span>, C&gt;) -&gt; eyre::Result&lt;<span class="self">Self</span>&gt;
+<a href=#138 id=138 data-nosnippet>138</a>    </span><span class="kw">pub fn </span>parse_section&lt;<span class="lifetime">'src</span>&gt;(section: SSTSectionView&lt;<span class="lifetime">'src</span>&gt;) -&gt; eyre::Result&lt;<span class="self">Self</span>&gt;
 <a href=#139 id=139 data-nosnippet>139</a>    <span class="kw">where
 <a href=#140 id=140 data-nosnippet>140</a>        </span>H: SSTHeader,
 <a href=#141 id=141 data-nosnippet>141</a>        I: vihaco_parser::Parse&lt;<span class="lifetime">'src</span>&gt; + <span class="lifetime">'src</span>,

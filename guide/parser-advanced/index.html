@@ -22,12 +22,14 @@ metadata you must produce. This chapter describes the consuming loader.</p>
 resolving symbols, and building a module. Do this outside the mutable execution
 machine, then pair the result with the machine when it’s ready.</p>
 <h2 id="read-a-section">Read a section</h2>
-<p>Start with <code>SSTFile&#x3C;C>::from_text(source)</code>. The type <code>C</code> interprets the file’s
-global context; use <code>NoContext</code> when you have no global data. A file holds a
-flat list of named sections: <code>section(name)</code> picks one and <code>sections()</code> lists
-them in file order. Each section is an independently loaded program. Section
-names are only for selecting a section; execution uses instruction addresses,
+<p>Start with <code>SSTFile::from_text(source)</code>. Use <code>section(name)</code> to select a
+program or <code>sections()</code> to visit them in file order. Each section loads
+independently. Section names are only for selecting a section; execution uses instruction addresses,
 and any mapping from addresses to names belongs in the header.</p>
+<p>For example, if two machines share a clock period, read it once in the
+application and pass it to both loaders. If one program can override the
+period, parse a custom directive in its section header and store the
+effective period in <code>ProgramMetadata::extra</code>.</p>
 <p>A section view gives you the header and source body. Pass it to
 <code>ParsedModule::&#x3C;SourceInstruction, Header>::parse_section(section)</code>, using
 your composite’s syntax instruction type as <code>SourceInstruction</code>. You’ll get the
