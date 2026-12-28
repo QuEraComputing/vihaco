@@ -5,8 +5,7 @@ use crate::Component;
 
 /// Execute one instruction type with runtime-supplied input.
 ///
-/// Each impl
-/// chooses its message, result, and error types independently.
+/// Each implementation chooses its message, result, and error types independently.
 /// Implementing this trait alone does not declare dialect availability.
 ///
 /// # Examples
@@ -51,36 +50,11 @@ pub trait Execute<I>: Component {
     ) -> Result<Self::Effect, Self::Error>;
 }
 
-/// Execute one instruction asynchronously with runtime-supplied input.
-///
-/// The returned future may borrow the component and instruction. A driver
-/// that stores the future must arrange for it to own its inputs, for example
-/// by moving the component, instruction, and message into an outer future.
-pub trait AsyncExecute<I>: Component {
-    /// Input supplied by the runtime.
-    type Message;
-    /// The successful result.
-    type Effect;
-    /// The component's execution error.
-    type Error;
-
-    /// Start execution of a borrowed instruction.
-    ///
-    /// # Errors
-    ///
-    /// The future resolves to the implementation's error if execution fails.
-    fn execute(
-        &mut self,
-        instruction: &I,
-        message: Self::Message,
-    ) -> impl Future<Output = Result<Self::Effect, Self::Error>>;
-}
-
 /// Evidence that a component declares execution support for instruction `I`.
 ///
-/// [`crate::component`] checks each leaf of its declared dialects for
-/// [`Execute`], [`AsyncExecute`], or both. This bound follows from that checked
-/// dialect membership. Use the corresponding execution trait to call a method.
+/// [`crate::component`] checks that the component implements [`Execute`] for
+/// every instruction in its declared dialects. Use [`Execute`] directly when
+/// you need to call the method.
 pub trait ExecutionCapability<I>: Component {}
 
 impl<C, I> ExecutionCapability<I> for C

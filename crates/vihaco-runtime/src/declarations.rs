@@ -14,8 +14,7 @@
 //! generic associated constant is insufficient. Internal capability reporting
 //! forces validation for its concrete monomorphization at code generation.
 
-use crate::{AsyncExecute, Component, Execute, ExecutionCapability};
-use std::marker::PhantomData;
+use crate::{Component, Execute, ExecutionCapability};
 
 pub use crate::inspection::{
     InspectInstruction, InspectOperands, InstructionOperand, InstructionView,
@@ -86,21 +85,8 @@ where
 {
 }
 
-/// Checks execution support for a known component and instruction.
-pub struct ExecutionProbe<C, I>(pub PhantomData<fn() -> (C, I)>);
-
-/// Generated probes try the async receiver first and dereference for sync.
-pub trait CheckExecution {
-    fn check_execution(self);
-}
-
-impl<C: Execute<I>, I> CheckExecution for &ExecutionProbe<C, I> {
-    fn check_execution(self) {}
-}
-
-impl<C: AsyncExecute<I>, I> CheckExecution for &&ExecutionProbe<C, I> {
-    fn check_execution(self) {}
-}
+/// Check each declared instruction under the component's original bounds.
+pub fn require_execute<C: Execute<I>, I>() {}
 
 pub use crate::FieldPath;
 

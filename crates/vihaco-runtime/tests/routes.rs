@@ -8,7 +8,7 @@ mod support;
 
 use std::{any::type_name, mem::size_of_val};
 
-use support::{CpuField, Issue, Machine, Message, RelayField, SinkField};
+use support::{CpuField, Issue, Machine, Message, RelayField, SinkField, StartWork};
 use vihaco_runtime::{NoMessage, route::*};
 
 struct First;
@@ -127,11 +127,11 @@ fn host_policy_resolves_names_to_local_indices_and_rejects_bad_targets() {
 
 #[test]
 fn waits_and_terminal_forks_preserve_origin_and_handlers_emit_from_destination() {
-    let topology = step_graph::<Issue>()
+    let topology = step_graph::<StartWork>()
         .begin(build_message_at::<CpuField, Message>())
-        .then(execute_async_instruction_at::<CpuField>())
+        .then(execute_instruction_at::<CpuField>())
         .then(await_work())
-        .then(async_handle_effect_at::<RelayField>().named("receive"))
+        .then(handle_effect_at::<RelayField>().named("receive"))
         .then(
             duplicate()
                 .then(handle_effect_at::<SinkField>().named("first"))
@@ -156,11 +156,11 @@ fn waits_and_terminal_forks_preserve_origin_and_handlers_emit_from_destination()
 #[test]
 fn split_payloads_join_in_order_and_attribute_the_join_result() {
     let topology = step_graph::<Issue>()
-        .begin(async_build_message_at::<CpuField>())
+        .begin(prepare_message_at::<CpuField, NoMessage>())
         .then(execute_instruction_at::<CpuField>())
         .then(fork_join(
             split_with(apply_effect_at::<RelayField>())
-                .then(async_apply_effect_at::<RelayField>())
+                .then(apply_effect_at::<RelayField>())
                 .then(attribute_to::<RelayField>()),
         ))
         .then(attribute_to::<RelayField>().named("attribute_join"))
@@ -172,15 +172,15 @@ fn split_payloads_join_in_order_and_attribute_the_join_result() {
     assert_eq!(consumer.source_field, Some(type_name::<RelayField>()));
 }
 
-fn asynchronous_route() -> impl RouteDeclaration<Issue, Machine, str> {
-    step_graph::<Issue>()
-        .begin(async_prepare_message_at::<CpuField, Message>())
-        .then(execute_async_instruction_at::<CpuField>().named("issue"))
+fn start_work_route() -> impl RouteDeclaration<StartWork, Machine, str> {
+    step_graph::<StartWork>()
+        .begin(prepare_message_at::<CpuField, Message>())
+        .then(execute_instruction_at::<CpuField>().named("issue"))
 }
 
 #[test]
 fn reusable_route_declarations_can_hide_their_path_type() {
-    let declaration = asynchronous_route();
+    let declaration = start_work_route();
     assert_eq!(
         declaration
             .registered_topology()
