@@ -101,8 +101,8 @@ the declarations, symbols, and tables, then lower the code. The context knows th
 whole symbol table before the first instruction is lowered. That's how a branch
 or call can refer to a symbol farther down the section.
 
-Store the completed string table with `metadata.strings = context.into_strings()`
-(contexts that wrap `MetadataLoweringContext` implement `InternedStrings` for
+Transfer the completed string and type tables with `context.finish(&mut metadata)`
+(contexts that wrap `MetadataLoweringContext` implement `InternedTables` for
 `ParsedModule::lower_with_metadata`, which does this for you). Then assemble the
 result with `metadata.into_module(code, symbols)`. It keeps your table order
 and checks standard value references. If your declarations need a different

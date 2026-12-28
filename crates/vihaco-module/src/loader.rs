@@ -3,4 +3,4 @@
 
 //! Program-construction capabilities for lowering section instructions.
 
-pub use crate::lowering::{InternedStrings, MetadataLoweringContext};
+pub use crate::lowering::{InternedTables, MetadataLoweringContext};

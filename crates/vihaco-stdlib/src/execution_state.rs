@@ -11,7 +11,7 @@
 //! initialization, instruction selection, and when control returns to the host.
 //!
 //! ```
-//! use vihaco_abi::Type;
+//! use vihaco_abi::ScalarType;
 //! use vihaco_module::module::{LocalModule, FunctionInfo, Signature};
 //! use vihaco_runtime::{composite, field, Apply, BuildMessage, ReusableMessageRecipe, Execute, HasInstructionSet, Step};
 //! use vihaco_stdlib::{ExecutionState, Image, execution_state::execute, program::program};
@@ -82,9 +82,9 @@
 //!         Instruction::V_execution__program__Return(program::Return(1)),
 //!     ],
 //!     main_function: Some(0),
-//!     structs: vec![],
+//!     types: vec![],
 //!     functions: vec![FunctionInfo {
-//!         name: 0, signature: Signature { params: vec![], ret: vec![Type::U64] },
+//!         name: 0, signature: Signature { params: vec![], ret: vec![ScalarType::U64.into()] },
 //!         local_count: 0, start_address: 0, end_address: 4, file: 0,
 //!     }],
 //!     ..Default::default()

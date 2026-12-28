@@ -19,9 +19,10 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::module::{
     Constant, FunctionDecl, FunctionId, FunctionInfo, LocalModule, NoInfo, SourceSymbolInfo,
-    StringId, StructInfo, Symbol,
+    StringId, Symbol, TypeDef,
 };
-use vihaco_abi::Type;
+use crate::types::{check_ref, validate_table};
+use eyre::WrapErr;
 
 /// All non-code fields of a `LocalModule` that a section header supplies, with
 /// every name resolved to a table index.
@@ -29,7 +30,7 @@ use vihaco_abi::Type;
 pub struct ProgramMetadata<Info = NoInfo> {
     pub strings: Vec<String>,
     pub functions: Vec<FunctionDecl>,
-    pub structs: Vec<StructInfo>,
+    pub types: Vec<TypeDef>,
     pub constants: Vec<Constant>,
     pub main_function: Option<u32>,
     pub source_symbols: Vec<SourceSymbolInfo>,
@@ -74,7 +75,7 @@ impl<Info> ProgramMetadata<Info> {
     pub fn map_extra<NewInfo>(self, map: impl FnOnce(Info) -> NewInfo) -> ProgramMetadata<NewInfo> {
         ProgramMetadata {
             functions: self.functions,
-            structs: self.structs,
+            types: self.types,
             constants: self.constants,
             strings: self.strings,
             main_function: self.main_function,
@@ -155,26 +156,7 @@ impl<Info> ProgramMetadata<Info> {
             starts.push(start);
         }
 
-        let mut struct_names = std::collections::BTreeSet::new();
-        for (index, info) in self.structs.iter().enumerate() {
-            let path = format!("metadata.structs[{index}]");
-            check_index(info.name, self.strings.len(), &format!("{path}.name"))?;
-            let name = &self.strings[info.name as usize];
-            eyre::ensure!(
-                struct_names.insert(name),
-                "{path}.name: duplicate struct `{name}`"
-            );
-            let mut field_names = std::collections::BTreeSet::new();
-            for (field_index, field) in info.fields.iter().enumerate() {
-                let field_path = format!("{path}.fields[{field_index}].name");
-                check_index(field.name, self.strings.len(), &field_path)?;
-                let field_name = &self.strings[field.name as usize];
-                eyre::ensure!(
-                    field_names.insert(field_name),
-                    "{field_path}: duplicate field `{field_name}` in struct `{name}`"
-                );
-            }
-        }
+        self.validate_types()?;
 
         let mut boundaries = starts.clone();
         boundaries.sort_unstable();
@@ -211,32 +193,17 @@ impl<Info> ProgramMetadata<Info> {
             .collect())
     }
 
-    /// Check that every struct type in signatures and struct fields names an
-    /// entry of the struct table. Structs may refer to themselves or each other.
-    pub fn validate_struct_types(&self) -> eyre::Result<()> {
-        let check = |ty: &Type, what: &dyn Fn() -> String| {
-            let mut result = Ok(());
-            ty.visit_struct_refs(&mut |index| {
-                if result.is_ok() {
-                    result = check_index(index, self.structs.len(), &what());
-                }
-            });
-            result
-        };
+    /// Validate the type graph and references in all function signatures.
+    pub fn validate_types(&self) -> eyre::Result<()> {
+        validate_table(&self.types, &self.strings)?;
         for (index, function) in self.functions.iter().enumerate() {
-            let path = format!("metadata.functions[{index}].signature");
-            for (param, parameter) in function.signature.params.iter().enumerate() {
-                check(&parameter.ty, &|| format!("{path}.params[{param}].ty"))?;
+            for (slot, param) in function.signature.params.iter().enumerate() {
+                check_ref(param.ty, self.types.len())
+                    .wrap_err_with(|| format!("functions[{index}].params[{slot}]"))?;
             }
-            for (ret, ty) in function.signature.ret.iter().enumerate() {
-                check(ty, &|| format!("{path}.ret[{ret}]"))?;
-            }
-        }
-        for (index, info) in self.structs.iter().enumerate() {
-            for (field, info) in info.fields.iter().enumerate() {
-                check(&info.ty, &|| {
-                    format!("metadata.structs[{index}].fields[{field}].ty")
-                })?;
+            for (slot, ty) in function.signature.ret.iter().enumerate() {
+                check_ref(*ty, self.types.len())
+                    .wrap_err_with(|| format!("functions[{index}].ret[{slot}]"))?;
             }
         }
         Ok(())
@@ -254,7 +221,6 @@ impl<Info> ProgramMetadata<Info> {
         code: Vec<I>,
         symbols: Vec<Symbol>,
     ) -> eyre::Result<LocalModule<I, Info>> {
-        self.validate_struct_types()?;
         let functions = self.resolve_functions(&symbols, code.len())?;
         for (index, constant) in self.constants.iter().enumerate() {
             match *constant {
@@ -274,7 +240,7 @@ impl<Info> ProgramMetadata<Info> {
         Ok(LocalModule {
             code,
             functions,
-            structs: self.structs,
+            types: self.types,
             symbols,
             constants: self.constants,
             strings: self.strings,

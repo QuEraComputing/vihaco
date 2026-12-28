@@ -105,7 +105,7 @@ self-contained component you can use directly or copy as a starting point.
 ### Layers inside `vihaco`
 
 - **Program data and execution** — `LocalModule` holds code and metadata,
-  including functions, symbols, constants, strings, and source symbols.
+  including functions, types, symbols, constants, strings, and source symbols.
   `Image` wraps the module. `Loadable` pairs it with a machine whose
   `ExecutionState` owns the program counter, locals, operands, and frames.
 - **`syntax/`** — typed SST parsing and module construction. A section's
@@ -124,6 +124,8 @@ self-contained component you can use directly or copy as a starting point.
   handles message preparation and effects at the composite boundary.
   `BuildMessage` selects a message recipe. `EffectSink` and `Observe` support
   effect handling, including the standard observers in `vihaco-stdlib`.
+- **Types** — signatures and fields use ABI `TypeRef`. Section-local `TypeId` values
+  index `LocalModule::types`. SST v2 and CPU array operands still use `Type`.
 - **Constants** — `vihaco-module` stores `Constant` entries with an ABI
   `Scalar`, a `StringId`, or a `FunctionId`. Live heap keys stay in execution state.
 
