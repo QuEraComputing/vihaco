@@ -38,9 +38,9 @@
 <a href=#38 id=38 data-nosnippet>38</a>    /// # Errors
 <a href=#39 id=39 data-nosnippet>39</a>    /// Rejects an active invocation, invalid metadata/target, a wrong argument
 <a href=#40 id=40 data-nosnippet>40</a>    /// count, or allocation failure, preserving the preceding logical state.
-<a href=#41 id=41 data-nosnippet>41</a>    </span><span class="kw">pub fn </span>start&lt;I, V, Ty, Info&gt;(
+<a href=#41 id=41 data-nosnippet>41</a>    </span><span class="kw">pub fn </span>start&lt;I, Info&gt;(
 <a href=#42 id=42 data-nosnippet>42</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
-<a href=#43 id=43 data-nosnippet>43</a>        module: <span class="kw-2">&amp;</span>LocalModule&lt;I, V, Ty, Info&gt;,
+<a href=#43 id=43 data-nosnippet>43</a>        module: <span class="kw-2">&amp;</span>LocalModule&lt;I, Info&gt;,
 <a href=#44 id=44 data-nosnippet>44</a>        arguments: <span class="kw-2">&amp;</span>[Word],
 <a href=#45 id=45 data-nosnippet>45</a>    ) -&gt; eyre::Result&lt;()&gt; {
 <a href=#46 id=46 data-nosnippet>46</a>        <span class="macro">eyre::ensure!</span>(

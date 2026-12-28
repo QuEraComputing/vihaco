@@ -38,7 +38,7 @@ explains each part.
 
 use vihaco::{
     Apply, BuildMessage, ReusableMessageRecipe, Execute, ExecutionState, HasInstructionSet, Image, Loadable, NoContext,
-    PopFromStack, PushToStack, SSTFile, Step, Type, Value, component, composite, dialect, field,
+    PopFromStack, PushToStack, SSTFile, Step, component, composite, dialect, field,
     loader::MetadataLoweringContext,
     module::{LocalModule, NoInfo, ProgramDirective, ProgramHeader},
     syntax::{HeaderDeclarations, ParsedModule, lower_code_with_metadata},
@@ -88,7 +88,7 @@ type Instruction = &lt;Machine as HasInstructionSet&gt;::Runtime;
 
 type SourceInstruction = &lt;Machine as HasInstructionSet&gt;::Syntax;
 
-type Program = LocalModule&lt;Instruction, Value, Type&gt;;
+type Program = LocalModule&lt;Instruction&gt;;
 
 impl&lt;I, M&gt; BuildMessage&lt;field!(Machine::execution), I, Program, M&gt; for Machine
 where
@@ -304,7 +304,7 @@ and <a href="/vihaco/guide">author’s guide</a>, or look up individual
         sync();
       })();
     </script> <footer class="foot"> <div class="foot-inner"> <span>vihaco · QuEra Computing · open source, MIT License</span> <span> <a href="https://github.com/QuEraComputing/vihaco">source</a> ·
-          documentation generated <time>2026-12-18</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
+          documentation generated <time>2026-12-28</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
       (() => {
         if (typeof hljs === "undefined") return;
         for (const el of document.querySelectorAll("pre code[class*='language-']")) {

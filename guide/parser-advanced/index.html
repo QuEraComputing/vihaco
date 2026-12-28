@@ -35,7 +35,7 @@ header declarations, the section’s flat code stream, and its symbol table: one
 <code>Symbol { name, address }</code> for each <code>@name:</code> definition in <code>.text</code>.</p>
 <h2 id="collect-declarations-before-lowering">Collect declarations before lowering</h2>
 <p>Use <code>HeaderDeclarations&#x3C;Declaration></code> to parse the header one directive per
-line. The standard directives (<code>.file</code>, <code>.func</code>, <code>.entry</code>, <code>.const</code>,
+line. The standard directives (<code>.file</code>, <code>.func</code>, <code>.struct</code>, <code>.entry</code>, <code>.const</code>,
 <code>.source_symbol</code>) are <code>ProgramDirective</code> values; an application enum adds its
 own directives next to them and implements <code>StandardDirective</code>, so the checker
 and formatter can find the standard ones:</p>
@@ -51,9 +51,6 @@ enum Declaration {
 }
 
 impl StandardDirective for Declaration {
-    type Value = vihaco::Value;
-    type Type = vihaco::Type;
-
     fn as_standard(&#x26;self) -> Option&#x3C;&#x26;ProgramDirective> {
         match self {
             Self::Standard(directive) => Some(directive),
@@ -69,6 +66,7 @@ and check required settings before building execution artifacts. Then call
 application metadata. It supplies every non-code field:</p>
 <ul>
 <li>Function declarations, with their signatures and reserved local counts.</li>
+<li>Struct declarations and their fields.</li>
 <li>Strings, constants, and source symbols.</li>
 <li>The entry function, if there is one.</li>
 <li>Your application’s <code>extra</code> metadata.</li>
@@ -274,7 +272,7 @@ owns the runtime instructions and metadata it needs.</p>
         sync();
       })();
     </script> <footer class="foot"> <div class="foot-inner"> <span>vihaco · QuEra Computing · open source, MIT License</span> <span> <a href="https://github.com/QuEraComputing/vihaco">source</a> ·
-          documentation generated <time>2026-12-18</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
+          documentation generated <time>2026-12-28</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
       (() => {
         if (typeof hljs === "undefined") return;
         for (const el of document.querySelectorAll("pre code[class*='language-']")) {

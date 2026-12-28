@@ -6,7 +6,7 @@
 <a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span>vihaco_module::module::LocalModule;
 <a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span>vihaco_runtime::{Composite, Dispatch, Field, HasProgram};
 <a href=#8 id=8 data-nosnippet>8</a>
-<a href=#9 id=9 data-nosnippet>9</a><span class="kw">impl</span>&lt;Inst, V, Ty, Info, M&gt; Loadable&lt;Image&lt;Inst, V, Ty, Info&gt;, M&gt;
+<a href=#9 id=9 data-nosnippet>9</a><span class="kw">impl</span>&lt;Inst, Info, M&gt; Loadable&lt;Image&lt;Inst, Info&gt;, M&gt;
 <a href=#10 id=10 data-nosnippet>10</a><span class="kw">where
 <a href=#11 id=11 data-nosnippet>11</a>    </span>M: Composite + HasProgram&lt;Program = ExecutionState&lt;DebuggerState&gt;&gt;,
 <a href=#12 id=12 data-nosnippet>12</a>{
@@ -34,11 +34,11 @@
 <a href=#34 id=34 data-nosnippet>34</a>    </span><span class="kw">pub fn </span>resume_with_breaks&lt;F&gt;(<span class="kw-2">&amp;mut </span><span class="self">self</span>, action: DebugAction) -&gt; eyre::Result&lt;()&gt;
 <a href=#35 id=35 data-nosnippet>35</a>    <span class="kw">where
 <a href=#36 id=36 data-nosnippet>36</a>        </span>M: Field&lt;F, Child = Debugger&lt;u32, Inst&gt;&gt;
-<a href=#37 id=37 data-nosnippet>37</a>            + Dispatch&lt;LocalModule&lt;Inst, V, Ty, Info&gt;, Instruction = Inst&gt;,
+<a href=#37 id=37 data-nosnippet>37</a>            + Dispatch&lt;LocalModule&lt;Inst, Info&gt;, Instruction = Inst&gt;,
 <a href=#38 id=38 data-nosnippet>38</a>        Inst: Clone,
 <a href=#39 id=39 data-nosnippet>39</a>    {
 <a href=#40 id=40 data-nosnippet>40</a>        <span class="kw">let </span>(image, machine) = <span class="self">self</span>.parts_mut();
-<a href=#41 id=41 data-nosnippet>41</a>        <span class="kw">super</span>::resume_with_breaks::&lt;F, <span class="kw">_</span>, <span class="kw">_</span>, <span class="kw">_</span>, <span class="kw">_</span>, <span class="kw">_</span>&gt;(<span class="kw-2">&amp;</span>image.module, machine, action)
+<a href=#41 id=41 data-nosnippet>41</a>        <span class="kw">super</span>::resume_with_breaks::&lt;F, <span class="kw">_</span>, <span class="kw">_</span>, <span class="kw">_</span>&gt;(<span class="kw-2">&amp;</span>image.module, machine, action)
 <a href=#42 id=42 data-nosnippet>42</a>    }
 <a href=#43 id=43 data-nosnippet>43</a>}
 </code></pre></div></section></main></body></html>

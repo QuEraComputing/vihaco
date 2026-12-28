@@ -187,7 +187,7 @@ fn main() -> eyre::Result&#x3C;()> {
     let mut machine = Machine { execution: ExecutionState::new(), calculator: Calculator };
     // Operand access requires a running invocation, as in the first-machine example.
     use vihaco::module::{FunctionInfo, LocalModule, Signature};
-    let program: LocalModule&#x3C;(), vihaco::Value, vihaco::Type> = LocalModule {
+    let program: LocalModule&#x3C;()> = LocalModule {
         code: vec![()], main_function: Some(0),
         functions: vec![FunctionInfo {
             name: 0, signature: Signature { params: vec![], ret: vec![] },
@@ -387,7 +387,7 @@ operands, start with the <a href="/vihaco/guide/stack">standard stack protocols<
         sync();
       })();
     </script> <footer class="foot"> <div class="foot-inner"> <span>vihaco · QuEra Computing · open source, MIT License</span> <span> <a href="https://github.com/QuEraComputing/vihaco">source</a> ·
-          documentation generated <time>2026-12-18</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
+          documentation generated <time>2026-12-28</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
       (() => {
         if (typeof hljs === "undefined") return;
         for (const el of document.querySelectorAll("pre code[class*='language-']")) {
