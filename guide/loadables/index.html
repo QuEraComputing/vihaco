@@ -41,8 +41,8 @@ metadata stay stable.</p>
 <p>For a machine with instruction set <code>I</code>, use <code>LocalModule&#x3C;I></code> and <code>Image&#x3C;I></code>.
 Both default to <code>NoInfo</code>. If the header carries application metadata such as
 <code>ExperimentInfo</code>, use <code>LocalModule&#x3C;I, ExperimentInfo></code> and
-<code>Image&#x3C;I, ExperimentInfo></code>. Constants always use <code>vihaco::Value</code>. Function
-signatures and struct fields use <code>vihaco::Type</code>.</p>
+<code>Image&#x3C;I, ExperimentInfo></code>. Function signatures and struct fields use
+<code>vihaco::Type</code>.</p>
 <p>First build a valid module by parsing and lowering source or decoding a binary
 program. Then wrap it in <code>Image::new(module)</code> and pair it with a machine using
 <code>Loadable::new(image, machine)</code>. These constructors don’t parse or validate the
@@ -50,6 +50,14 @@ program for you.</p>
 <p>An Image has no program counter, frames, or operands; those live in the
 machine’s <code>ExecutionState</code>. <code>Loadable::new</code> resets that invocation state when
 it pairs the objects, keeping the device state intact.</p>
+<h3 id="migrating-constant-pools">Migrating constant pools</h3>
+<p>Use <code>Constant::Scalar(Scalar::U64(42))</code> for the former <code>Value::U64(42)</code>.
+Replace <code>Value::String(i)</code> with <code>Constant::String(StringId(i))</code> and
+<code>Value::FunctionRef(i)</code> with <code>Constant::Function(FunctionId(i))</code>. Assembly
+checks each ID against its section’s table. Use <code>Scalar::type_of</code> and
+<code>Scalar::cast</code> with <code>ScalarType</code> for primitive conversions. Keep live heap
+handles and uninitialized slots in execution state. Neither is a portable
+constant.</p>
 <h2 id="execute-and-inspect">Execute and inspect</h2>
 <p>Use <code>execute(arguments)</code> to enter the image’s selected main function, and
 <code>resume()</code> to continue an invocation against the same image.</p>

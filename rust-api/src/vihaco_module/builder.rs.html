@@ -119,8 +119,8 @@
 <a href=#119 id=119 data-nosnippet>119</a><span class="attr">#[cfg(test)]
 <a href=#120 id=120 data-nosnippet>120</a></span><span class="kw">mod </span>tests {
 <a href=#121 id=121 data-nosnippet>121</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
-<a href=#122 id=122 data-nosnippet>122</a>    <span class="kw">use </span><span class="kw">crate</span>::module::{ConstantDirective, FunctionDirective, NoInfo};
-<a href=#123 id=123 data-nosnippet>123</a>    <span class="kw">use </span>vihaco_abi::Value;
+<a href=#122 id=122 data-nosnippet>122</a>    <span class="kw">use </span><span class="kw">crate</span>::module::{Constant, StringId};
+<a href=#123 id=123 data-nosnippet>123</a>    <span class="kw">use </span><span class="kw">crate</span>::module::{ConstantDirective, FunctionDirective, NoInfo};
 <a href=#124 id=124 data-nosnippet>124</a>
 <a href=#125 id=125 data-nosnippet>125</a>    <span class="attr">#[test]
 <a href=#126 id=126 data-nosnippet>126</a>    </span><span class="kw">fn </span>resolves_forward_references_and_preserves_table_indices() -&gt; <span class="prelude-ty">Result</span>&lt;()&gt; {
@@ -154,7 +154,7 @@
 <a href=#154 id=154 data-nosnippet>154</a>
 <a href=#155 id=155 data-nosnippet>155</a>        <span class="macro">assert_eq!</span>(module.code, [<span class="number">4</span>, <span class="number">0</span>, <span class="number">3</span>, <span class="number">3</span>, <span class="number">42</span>]);
 <a href=#156 id=156 data-nosnippet>156</a>        <span class="macro">assert_eq!</span>(module.strings, [<span class="string">"helper"</span>, <span class="string">""</span>, <span class="string">"header"</span>, <span class="string">"literal"</span>]);
-<a href=#157 id=157 data-nosnippet>157</a>        <span class="macro">assert_eq!</span>(module.constants, [Value::String(<span class="number">2</span>)]);
+<a href=#157 id=157 data-nosnippet>157</a>        <span class="macro">assert_eq!</span>(module.constants, [Constant::String(StringId(<span class="number">2</span>))]);
 <a href=#158 id=158 data-nosnippet>158</a>        <span class="macro">assert_eq!</span>(module.functions[<span class="number">0</span>].start_address, <span class="number">4</span>);
 <a href=#159 id=159 data-nosnippet>159</a>        <span class="macro">assert_eq!</span>(module.functions[<span class="number">0</span>].end_address, <span class="number">5</span>);
 <a href=#160 id=160 data-nosnippet>160</a>        <span class="prelude-val">Ok</span>(())
