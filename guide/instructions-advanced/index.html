@@ -55,7 +55,47 @@ or write an explicit conversion policy.</p>
 flow, and retained metadata. Include malformed lengths, bad references,
 unsupported opcodes, numeric limits, and floating-point bit patterns in your
 tests. Keep exact wire layouts with the codec’s reference documentation.</p>
-<p>Next, see some <a href="/vihaco/guide/patterns">patterns for larger machines</a>.</p> </article>  <nav class="section-pager" aria-label="Section navigation"> <a class="section-pager-link section-pager-prev" href="/vihaco/guide/sst-reference" rel="prev"> <span class="section-pager-dir">← Previous</span> <span class="section-pager-label">Emitting SST from a compiler</span> </a> <a class="section-pager-link section-pager-next" href="/vihaco/guide/patterns" rel="next"> <span class="section-pager-dir">Next →</span> <span class="section-pager-label">Patterns for larger machines</span> </a> </nav> </div> <details class="page-toc page-toc--right side-nav" aria-label="On this page"> <summary class="page-toc-label">On this page</summary> <ol> <li><a href="#container-and-section-data" data-toc-link="#container-and-section-data">Container and section data</a></li><li><a href="#define-instruction-identities-deliberately" data-toc-link="#define-instruction-identities-deliberately">Define instruction identities deliberately</a></li><li><a href="#preserve-the-whole-program" data-toc-link="#preserve-the-whole-program">Preserve the whole program</a></li><li><a href="#verify-source-and-binary-agreement" data-toc-link="#verify-source-and-binary-agreement">Verify source and binary agreement</a></li> </ol> </details> </div> </main> <script>
+<p>Next, see some <a href="/vihaco/guide/patterns">patterns for larger machines</a>.</p>
+<h2 id="type-encodings">Type encodings</h2>
+<p>VHBC remains at version 2. Its container stores application-defined headers
+and section bytes. It has no standard <code>LocalModule</code> payload. The independent
+SST text reader accepts version 3. Version your own dialect and raw payloads
+before decoding them, including streams passed to <code>decode_instruction_stream</code>.
+Regenerate old CPU binaries from migrated source. A raw four-byte operand
+cannot identify which table or schema produced it.</p>
+<p>A <code>TypeId</code> operand is an unsigned little-endian 32-bit integer. A <code>TypeRef</code>
+starts with one byte. A defined reference adds the four ID bytes.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Hex tag</th><th>Meaning</th></tr></thead><tbody><tr><td><code>01</code>, <code>07</code></td><td><code>str</code>, <code>fn</code></td></tr><tr><td><code>02</code>, <code>03</code>, <code>04</code>, <code>05</code>, <code>06</code></td><td><code>bool</code>, <code>i64</code>, <code>u32</code>, <code>u64</code>, <code>f64</code></td></tr><tr><td><code>09</code>, <code>0a</code></td><td><code>i32</code>, <code>f32</code></td></tr><tr><td><code>0d</code></td><td>Defined type followed by a <code>TypeId</code></td></tr></tbody></table>
+<p>Scalar references use the same tags as <code>ScalarType</code>. A scalar literal also
+carries its value. Other reference tags, including the old undefined, heap,
+struct and recursive-array tags, are invalid. Decoding only checks the bytes.
+Bind IDs to the section and validate metadata before execution. Dialects must
+check the kind, bounds, counts and slots of raw instructions themselves.</p> </article>  <nav class="section-pager" aria-label="Section navigation"> <a class="section-pager-link section-pager-prev" href="/vihaco/guide/sst-reference" rel="prev"> <span class="section-pager-dir">← Previous</span> <span class="section-pager-label">Emitting SST from a compiler</span> </a> <a class="section-pager-link section-pager-next" href="/vihaco/guide/patterns" rel="next"> <span class="section-pager-dir">Next →</span> <span class="section-pager-label">Patterns for larger machines</span> </a> </nav> </div> <details class="page-toc page-toc--right side-nav" aria-label="On this page"> <summary class="page-toc-label">On this page</summary> <ol> <li><a href="#container-and-section-data" data-toc-link="#container-and-section-data">Container and section data</a></li><li><a href="#define-instruction-identities-deliberately" data-toc-link="#define-instruction-identities-deliberately">Define instruction identities deliberately</a></li><li><a href="#preserve-the-whole-program" data-toc-link="#preserve-the-whole-program">Preserve the whole program</a></li><li><a href="#verify-source-and-binary-agreement" data-toc-link="#verify-source-and-binary-agreement">Verify source and binary agreement</a></li><li><a href="#type-encodings" data-toc-link="#type-encodings">Type encodings</a></li> </ol> </details> </div> </main> <script>
         // Scroll-spy: mark the TOC link for the section currently in view.
         (() => {
           const links = Array.from(document.querySelectorAll(".page-toc [data-toc-link]"));

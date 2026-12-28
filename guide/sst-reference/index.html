@@ -349,6 +349,67 @@ on the stack, <code>array_new @Path, 2</code> creates a path. Push index zero an
 fails at runtime. Using <code>array_get @Point</code> fails at load time because
 <code>@Point</code> denotes a struct. The CPU checks the container’s kind and ID, bounds
 and reference lifetime. It cannot infer the type of an arbitrary stored word.</p>
+<h3 id="migrating-from-sst-v2">Migrating from SST v2</h3>
+<p>Read the old declarations in order to map struct ordinals and field slots
+to names. Resolve every index before reordering declarations. Stop on an
+unknown ordinal or slot. Change the version line to <code>sst v3</code> after rewriting
+the operands. The v3 reader rejects a file marked <code>sst v2</code>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>SST v2</th><th>SST v3</th></tr></thead><tbody><tr><td><code>.struct @Point(x: f64, y: f64)</code></td><td><code>.type @Point struct(x: f64, y: f64)</code></td></tr><tr><td><code>struct 0</code> in a signature or field</td><td><code>@Point</code> if Point was first</td></tr><tr><td><code>array struct 0</code> in a signature</td><td><code>array @Point</code></td></tr><tr><td><code>array array f64</code> in a signature</td><td><code>array array f64</code></td></tr><tr><td><code>array_get struct @Point</code></td><td><code>array_get array @Point</code></td></tr><tr><td><code>array_new f64, 8</code></td><td><code>array_new array f64, 8</code></td></tr><tr><td><code>array_get array f64</code></td><td><code>array_get array array f64</code></td></tr><tr><td><code>struct_new 0</code></td><td><code>struct_new @Point</code></td></tr><tr><td><code>get_field 0, 1</code></td><td><code>get_field @Point.y</code></td></tr><tr><td><code>set_field 0, 0</code></td><td><code>set_field @Point.x</code></td></tr></tbody></table>
+<p>For <code>array_new</code>, <code>array_get</code>, <code>array_set</code>, <code>array_push</code> and <code>array_reserve</code>,
+prefix the old element operand with <code>array</code> exactly once. This preserves
+structural equality. To give a collection its own identity, declare a named
+array and change its allocations, accesses, fields and signatures together.
+Replace raw <code>heap</code> or <code>undefined</code> signatures with concrete types appropriate
+to the program. Rebuild binary payloads from the migrated source.</p>
 <h2 id="constants-strings-and-symbol-resolution">Constants, strings, and symbol resolution</h2>
 <p><code>MetadataLoweringContext</code> resolves symbols through the whole section’s table
 and returns absolute, section-local addresses. Function lookup preserves the

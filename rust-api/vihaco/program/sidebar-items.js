@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["Scalar","ScalarType","Type"],"mod":["scalar","value"]};
+window.SIDEBAR_ITEMS = {"enum":["Scalar","ScalarType"],"mod":["scalar"]};

@@ -76,6 +76,44 @@ program for you.</p>
 <p>An Image has no program counter, frames, or operands; those live in the
 machine’s <code>ExecutionState</code>. <code>Loadable::new</code> resets that invocation state when
 it pairs the objects, keeping the device state intact.</p>
+<h3 id="migrating-the-rust-api">Migrating the Rust API</h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Earlier API</th><th>Replacement</th></tr></thead><tbody><tr><td>Generic value and type arguments</td><td><code>LocalModule&#x3C;I, Info></code>, <code>Image&#x3C;I, Info></code> and <code>ProgramMetadata&#x3C;Info></code> use concrete metadata. <code>Info</code> defaults to <code>NoInfo</code>.</td></tr><tr><td><code>Type</code> and recursive arrays</td><td>Use <code>ScalarType</code> for primitives, <code>TypeExpr</code> before resolution and <code>TypeRef</code> in resolved records.</td></tr><tr><td><code>StructDirective</code> and <code>module.structs</code></td><td>Use <code>ProgramDirective::Type(TypeDirective { name, body })</code> and <code>module.types</code>.</td></tr><tr><td><code>InternedStrings</code> and <code>into_strings()</code></td><td>Implement <code>InternedTables</code> and delegate <code>finish_tables</code>. Manual loaders call <code>context.finish(&#x26;mut metadata)</code> after successful lowering.</td></tr><tr><td><code>StructLookup</code> and <code>StructLayouts</code></td><td>Implement <code>vihaco_cpu::field::TypeLookup</code> and <code>vihaco_module::raising::TypeNames</code> for custom contexts.</td></tr><tr><td>CPU array element operands and raw struct indices</td><td>Supply the whole array or struct’s <code>TypeId</code>. Field slots and counts remain <code>u32</code>.</td></tr></tbody></table>
+<p>Use <a href="/vihaco/guide/sst-reference#migrating-from-sst-v2">the SST migration table</a>
+for source files and <a href="/vihaco/guide/instructions-advanced#type-encodings">binary formats</a>
+for persisted operands.</p>
 <h3 id="migrating-constant-pools">Migrating constant pools</h3>
 <p>Use <code>Constant::Scalar(Scalar::U64(42))</code> for the former <code>Value::U64(42)</code>.
 Replace <code>Value::String(i)</code> with <code>Constant::String(StringId(i))</code> and
