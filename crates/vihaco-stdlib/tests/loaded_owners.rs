@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 use std::ops::ControlFlow;
-use vihaco_abi::{Type, Value, traits::FromText};
+use vihaco_abi::{Type, traits::FromText};
 use vihaco_bytecode::{NoContext, SSTFile, SSTHeader, SSTSectionView};
 use vihaco_cpu::CPU;
 use vihaco_module::{
@@ -18,7 +18,7 @@ use vihaco_runtime::{
 };
 use vihaco_stdlib::{ExecutionState, Image, Loadable, execution_state, program::program};
 
-type Module<M> = LocalModule<<M as HasInstructionSet>::Runtime, Value, Type>;
+type Module<M> = LocalModule<<M as HasInstructionSet>::Runtime>;
 type MachineImage<M> = Image<<M as HasInstructionSet>::Runtime>;
 
 #[composite]
@@ -518,7 +518,7 @@ fn failed_image_construction_leaves_installed_program_unchanged() {
 #[test]
 fn execution_borrows_non_clone_instructions_from_the_paired_image() {
     struct Instruction(Box<u64>);
-    type Program = LocalModule<Instruction, Value, Type>;
+    type Program = LocalModule<Instruction>;
     struct Machine {
         execution: ExecutionState,
         observed: u64,

@@ -222,7 +222,7 @@ or string table is written by hand:
 | `.func @name(param: type, ...) -> ret, locals N` | Declares a function. The return is omitted (no results), one type (`-> u64`), or a parenthesized list (`-> (u64, bool)`). `locals N` is the total number of reserved local slots, including parameters, and must be at least the parameter count; the loader does not infer extra locals. The function table is in `.func` order, and each name must match a `@name:` symbol in `.text` and be unique. |
 | `.struct @name(field: type, ...)` | Declares a struct and its fields in slot order. Structs are indexed in declaration order. |
 | `.entry @name` | Selects the entry function, by name. Optional; at most one. |
-| `.const <value>` | Appends to the constant pool; the pool is in `.const` order. `.const str "text"` is a string constant and `.const fn @name` a reference to a declared function. Other values use the value type's syntax: with standard `Value`, typed literals such as `u64 42`, `i64 -1`, `bool true`, `f64 -0.5`, or `f64_bits` followed by a decimal `u64` (and `f32_bits` with a `u32`) to preserve exact floating-point bits, including NaNs. A table index such as `str 3` or `fn 0` is rejected. |
+| `.const <value>` | Appends to the constant pool; the pool is in `.const` order. `.const str "text"` is a string constant and `.const fn @name` a reference to a declared function. Other constants use `Value` literals such as `u64 42`, `i64 -1`, `bool true`, `f64 -0.5`, or `f64_bits` followed by a decimal `u64` (and `f32_bits` with a `u32`) to preserve exact floating-point bits, including NaNs. A table index such as `str 3` or `fn 0` is rejected. |
 | `.source_symbol <index> "<name>"` | A source-level symbol. Indices are unique; agree with the consumer on their meaning. |
 
 Directives may appear in any order; their relative order matters only within a
@@ -783,13 +783,13 @@ the same layout and `;;` notes as `format_program`:
 #     #[device(1)]
 #     calculator: Calculator,
 # }
-use vihaco::{HasInstructionSet, NoContext, SSTFile, Type, Value};
+use vihaco::{HasInstructionSet, NoContext, SSTFile};
 use vihaco::loader::MetadataLoweringContext;
 use vihaco::module::{LocalModule, NoInfo, ProgramDirective, ProgramHeader};
 use vihaco::syntax::{HeaderDeclarations, ParsedModule, lower_code_with_metadata};
 use vihaco_sst::{Disassembler, FormatOptions, SourceFile, format_program};
 
-type Program = LocalModule<<Machine as HasInstructionSet>::Runtime, Value, Type>;
+type Program = LocalModule<<Machine as HasInstructionSet>::Runtime>;
 
 /// Load the `main` section, as in "Validate compiler output".
 fn load(source: &str) -> eyre::Result<Program> {

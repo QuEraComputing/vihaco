@@ -21,9 +21,9 @@ pub struct Loadable<I, M: Composite> {
     machine: M,
 }
 
-impl<Inst, V, Ty, Info, M: Composite> Loadable<Image<Inst, V, Ty, Info>, M> {
+impl<Inst, Info, M: Composite> Loadable<Image<Inst, Info>, M> {
     /// Inspect the paired image without changing an invocation's program data.
-    pub fn image(&self) -> &Image<Inst, V, Ty, Info> {
+    pub fn image(&self) -> &Image<Inst, Info> {
         &self.image
     }
 
@@ -46,21 +46,21 @@ impl<Inst, V, Ty, Info, M: Composite> Loadable<Image<Inst, V, Ty, Info>, M> {
     /// Within [`execution_state::run`], pass `&image.module` and the machine
     /// to [`execution_state::execute_instruction`] to drive a step. Keep any
     /// direct changes to invocation state consistent with the paired image.
-    pub fn parts_mut(&mut self) -> (&Image<Inst, V, Ty, Info>, &mut M) {
+    pub fn parts_mut(&mut self) -> (&Image<Inst, Info>, &mut M) {
         (&self.image, &mut self.machine)
     }
 
-    pub(crate) fn breakpoint_parts_mut(&mut self) -> (&mut Image<Inst, V, Ty, Info>, &mut M) {
+    pub(crate) fn breakpoint_parts_mut(&mut self) -> (&mut Image<Inst, Info>, &mut M) {
         (&mut self.image, &mut self.machine)
     }
 
     /// Consume the owner, returning its image and machine without resetting them.
-    pub fn into_parts(self) -> (Image<Inst, V, Ty, Info>, M) {
+    pub fn into_parts(self) -> (Image<Inst, Info>, M) {
         (self.image, self.machine)
     }
 }
 
-impl<Inst, V, Ty, Info, M, S> Loadable<Image<Inst, V, Ty, Info>, M>
+impl<Inst, Info, M, S> Loadable<Image<Inst, Info>, M>
 where
     M: Composite + HasProgram<Program = ExecutionState<S>>,
 {
@@ -76,7 +76,7 @@ where
     /// when a breakpoint is cleared. To keep the old image usable, restore its
     /// instructions with [`Debugger::clear_all`](crate::debugger::Debugger::clear_all)
     /// before separating it from the machine instead.
-    pub fn new(image: Image<Inst, V, Ty, Info>, mut machine: M) -> Self {
+    pub fn new(image: Image<Inst, Info>, mut machine: M) -> Self {
         machine.program_mut().reset();
         Self { image, machine }
     }
@@ -101,7 +101,7 @@ where
     /// could resume after an execution error. Call [`Self::reset`] to abandon
     /// that invocation first. Rejection leaves the current image and execution
     /// state unchanged.
-    pub fn replace_image(&mut self, image: Image<Inst, V, Ty, Info>) -> eyre::Result<()> {
+    pub fn replace_image(&mut self, image: Image<Inst, Info>) -> eyre::Result<()> {
         eyre::ensure!(
             self.machine.program().is_halted(),
             "cannot replace an active program"
@@ -124,10 +124,10 @@ where
     }
 }
 
-impl<Inst, V, Ty, Info, M, S> Loadable<Image<Inst, V, Ty, Info>, M>
+impl<Inst, Info, M, S> Loadable<Image<Inst, Info>, M>
 where
     M: HasProgram<Program = ExecutionState<S>>
-        + Dispatch<LocalModule<Inst, V, Ty, Info>, Instruction = Inst>,
+        + Dispatch<LocalModule<Inst, Info>, Instruction = Inst>,
 {
     /// Start at the program entrypoint with the supplied arguments.
     ///

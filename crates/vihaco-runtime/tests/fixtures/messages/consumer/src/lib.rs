@@ -11,7 +11,7 @@ use vihaco::{
 
 fn running_execution() -> ExecutionState {
     use vihaco::module::{FunctionInfo, LocalModule, Signature};
-    let program: LocalModule<(), vihaco::Value, vihaco::Type> = LocalModule {
+    let program: LocalModule<()> = LocalModule {
         code: vec![()],
         main_function: Some(0),
         functions: vec![FunctionInfo {

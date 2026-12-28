@@ -9,15 +9,15 @@ use vihaco_module::module::LocalModule;
 use vihaco_runtime::{Dispatch, Field, HasProgram};
 
 /// Continue or single-step execution through the selected debugger.
-pub fn resume_with_breaks<F, M, I, V, Ty, Info>(
-    module: &LocalModule<I, V, Ty, Info>,
+pub fn resume_with_breaks<F, M, I, Info>(
+    module: &LocalModule<I, Info>,
     machine: &mut M,
     action: DebugAction,
 ) -> eyre::Result<()>
 where
     M: HasProgram<Program = ExecutionState<DebuggerState>>
         + Field<F, Child = Debugger<u32, I>>
-        + Dispatch<LocalModule<I, V, Ty, Info>, Instruction = I>,
+        + Dispatch<LocalModule<I, Info>, Instruction = I>,
     I: Clone,
 {
     run(

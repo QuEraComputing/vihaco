@@ -24,9 +24,9 @@ pub struct ParsedModule<I, H> {
 impl<I, H> ParsedModule<I, H> {
     /// Check function declarations and the symbol table against supplied
     /// metadata without changing either.
-    pub fn validate_metadata<V, Ty: Clone, Info>(
+    pub fn validate_metadata<Info>(
         &self,
-        metadata: &vihaco_module::module::ProgramMetadata<V, Ty, Info>,
+        metadata: &vihaco_module::module::ProgramMetadata<Info>,
     ) -> eyre::Result<()> {
         metadata.validate(&self.symbols, self.code.len())
     }

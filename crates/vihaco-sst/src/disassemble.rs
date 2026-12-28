@@ -15,10 +15,10 @@
 use std::collections::HashSet;
 
 use eyre::WrapErr;
-use vihaco_abi::{Lower, Raise, Type, Value};
+use vihaco_abi::{Lower, Raise};
 use vihaco_module::loader::MetadataLoweringContext;
 use vihaco_module::module::{
-    ConstantValue, LocalModule, NoInfo, ProgramDirective, ProgramHeader, StandardDirective, Symbol,
+    LocalModule, NoInfo, ProgramDirective, ProgramHeader, StandardDirective, Symbol,
 };
 use vihaco_module::raising::{ExtraDirectives, RaiseContext, header_directives};
 use vihaco_parser::{Parse, Print};
@@ -83,12 +83,7 @@ impl<'a> Disassembler<'a> {
     pub fn section<M>(
         self,
         name: impl Into<String>,
-        module: &'a LocalModule<
-            M::Runtime,
-            Value,
-            Type,
-            impl ExtraDirectives<ProgramDirective> + 'a,
-        >,
+        module: &'a LocalModule<M::Runtime, impl ExtraDirectives<ProgramDirective> + 'a>,
     ) -> Self
     where
         M: HasInstructionSet + 'a,
@@ -106,7 +101,7 @@ impl<'a> Disassembler<'a> {
     pub fn section_with<M, D>(
         self,
         name: impl Into<String>,
-        module: &'a LocalModule<M::Runtime, D::Value, D::Type, impl ExtraDirectives<D> + 'a>,
+        module: &'a LocalModule<M::Runtime, impl ExtraDirectives<D> + 'a>,
     ) -> Self
     where
         M: HasInstructionSet + 'a,
@@ -114,9 +109,7 @@ impl<'a> Disassembler<'a> {
         for<'src> M::Syntax: Parse<'src>,
         M::Syntax: Print + Lower<MetadataLoweringContext> + 'static,
         for<'src> D: Parse<'src>,
-        D: StandardDirective + From<ProgramDirective<D::Value, D::Type>> + Print + 'static,
-        D::Value: ConstantValue + Clone + 'a,
-        D::Type: Print + Clone + vihaco_module::module::StructTypeRef + 'a,
+        D: StandardDirective + From<ProgramDirective> + Print + 'static,
     {
         let checker = ProgramChecker::<M>::new().with_header::<Declarations<D>>();
         self.section_with_formatter(name, module, Formatter::with_checker(checker))
@@ -129,7 +122,7 @@ impl<'a> Disassembler<'a> {
     pub fn section_with_formatter<M, D, L, C>(
         mut self,
         name: impl Into<String>,
-        module: &'a LocalModule<M::Runtime, D::Value, D::Type, impl ExtraDirectives<D> + 'a>,
+        module: &'a LocalModule<M::Runtime, impl ExtraDirectives<D> + 'a>,
         formatter: Formatter<M, D, L, C>,
     ) -> Self
     where
@@ -138,9 +131,7 @@ impl<'a> Disassembler<'a> {
         for<'src> M::Syntax: Parse<'src>,
         M::Syntax: Print + 'static,
         for<'src> D: Parse<'src>,
-        D: StandardDirective + From<ProgramDirective<D::Value, D::Type>> + Print + 'static,
-        D::Value: ConstantValue + Clone + 'a,
-        D::Type: Print + Clone + 'a,
+        D: StandardDirective + From<ProgramDirective> + Print + 'static,
         L: 'a,
         C: 'a,
         ProgramChecker<M, Declarations<D>, L, C>: SectionChecker,
@@ -245,7 +236,7 @@ trait Listing {
 
 struct ModuleListing<'a, M: HasInstructionSet, D: StandardDirective, L, C, Info> {
     name: String,
-    module: &'a LocalModule<M::Runtime, D::Value, D::Type, Info>,
+    module: &'a LocalModule<M::Runtime, Info>,
     formatter: Formatter<M, D, L, C>,
 }
 
@@ -256,9 +247,7 @@ where
     for<'src> M::Syntax: Parse<'src>,
     M::Syntax: Print + 'static,
     for<'src> D: Parse<'src>,
-    D: StandardDirective + From<ProgramDirective<D::Value, D::Type>> + Print + 'static,
-    D::Value: ConstantValue + Clone,
-    D::Type: Print + Clone,
+    D: StandardDirective + From<ProgramDirective> + Print + 'static,
     Info: ExtraDirectives<D>,
     ProgramChecker<M, Declarations<D>, L, C>: SectionChecker,
 {
@@ -285,7 +274,7 @@ where
 
 /// The `.header` and `.text` blocks that describe `module`.
 fn blocks<M, D, Info>(
-    module: &LocalModule<M::Runtime, D::Value, D::Type, Info>,
+    module: &LocalModule<M::Runtime, Info>,
 ) -> eyre::Result<Vec<Block<M::Syntax, D>>>
 where
     M: HasInstructionSet,
@@ -293,9 +282,7 @@ where
     for<'src> M::Syntax: Parse<'src>,
     M::Syntax: Print + 'static,
     for<'src> D: Parse<'src>,
-    D: StandardDirective + From<ProgramDirective<D::Value, D::Type>> + Print + 'static,
-    D::Value: ConstantValue + Clone,
-    D::Type: Clone,
+    D: StandardDirective + From<ProgramDirective> + Print + 'static,
     Info: ExtraDirectives<D>,
 {
     let mut symbols = function_symbols(module)?;
@@ -359,9 +346,7 @@ where
 }
 
 /// The module's symbol table, plus a symbol for each function that has none.
-fn function_symbols<I, V, Ty, Info>(
-    module: &LocalModule<I, V, Ty, Info>,
-) -> eyre::Result<Vec<Symbol>> {
+fn function_symbols<I, Info>(module: &LocalModule<I, Info>) -> eyre::Result<Vec<Symbol>> {
     let mut symbols = module.symbols.clone();
     for (index, function) in module.functions.iter().enumerate() {
         let name = module.strings.get(function.name as usize).ok_or_else(|| {
@@ -408,19 +393,15 @@ fn synthesize_labels(symbols: &[Symbol], addresses: &[u32]) -> Vec<Symbol> {
 }
 
 /// Require that the rebuilt header gives every function the range it has.
-fn check_ranges<I, V, Ty, Info>(
-    module: &LocalModule<I, V, Ty, Info>,
-    standard: &[ProgramDirective<V, Ty>],
+fn check_ranges<I, Info>(
+    module: &LocalModule<I, Info>,
+    standard: &[ProgramDirective],
     symbols: &[Symbol],
-) -> eyre::Result<()>
-where
-    V: ConstantValue + Clone,
-    Ty: Clone,
-{
+) -> eyre::Result<()> {
     let metadata = standard
         .iter()
         .cloned()
-        .collect::<ProgramHeader<V, Ty>>()
+        .collect::<ProgramHeader>()
         .finish(NoInfo)?;
     let functions = metadata.resolve_functions(symbols, module.code.len())?;
     for (index, (function, rebuilt)) in module.functions.iter().zip(&functions).enumerate() {

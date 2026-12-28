@@ -23,7 +23,7 @@ pub struct Machine {
 }
 
 type Instruction = <Machine as HasInstructionSet>::Runtime;
-type Program = LocalModule<Instruction, vihaco_abi::Value, vihaco_abi::Type>;
+type Program = LocalModule<Instruction>;
 type Loaded = Loadable<Image<Instruction>, Machine>;
 type DebuggerField = field!(Machine::debugger);
 
@@ -98,7 +98,7 @@ impl Step<DebuggerField, debug::Breakpoint, Program> for Machine {
     }
 }
 
-fn function(start: u32, end: u32) -> FunctionInfo<vihaco_abi::Type> {
+fn function(start: u32, end: u32) -> FunctionInfo {
     FunctionInfo {
         name: 0,
         signature: Signature {

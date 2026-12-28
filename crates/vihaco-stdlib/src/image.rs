@@ -14,7 +14,6 @@
 //! reset devices or other independently loaded programs. Image construction is
 //! outside the owner; failures do not roll back caller mutations.
 
-use vihaco_abi::{Type, Value};
 use vihaco_module::module::{LocalModule, NoInfo};
 
 /// Code and metadata for one independently loadable unit.
@@ -22,12 +21,12 @@ use vihaco_module::module::{LocalModule, NoInfo};
 /// The outer owner controls replacement. This type contains no PC, stack,
 /// invocation state, or instruction inventory.
 #[derive(Debug, Clone)]
-pub struct Image<I, V = Value, Ty = Type, Info = NoInfo> {
-    pub module: LocalModule<I, V, Ty, Info>,
+pub struct Image<I, Info = NoInfo> {
+    pub module: LocalModule<I, Info>,
 }
 
-impl<I, V, Ty, Info> Image<I, V, Ty, Info> {
-    pub fn new(module: LocalModule<I, V, Ty, Info>) -> Self {
+impl<I, Info> Image<I, Info> {
+    pub fn new(module: LocalModule<I, Info>) -> Self {
         Self { module }
     }
 }

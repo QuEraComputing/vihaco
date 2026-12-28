@@ -4,27 +4,31 @@
 pub use crate::builder::ModuleBuilder;
 use crate::color::Themed;
 pub use crate::program_header::{
-    ConstantDirective, ConstantValue, Focus, FunctionDirective, HeaderError, ProgramDirective,
-    ProgramHeader, StandardDirective, StructDirective,
+    ConstantDirective, Focus, FunctionDirective, HeaderError, ProgramDirective, ProgramHeader,
+    StandardDirective, StructDirective,
 };
 pub use crate::program_metadata::ProgramMetadata;
+use vihaco_abi::{Type, Value};
 
 /// A module for a single section.
+///
+/// `I` is the runtime instruction set. Constants use [`Value`], and signatures
+/// and struct fields use [`Type`]. Store application metadata in `Info`.
 #[derive(Debug, Clone, PartialEq)]
-pub struct LocalModule<I, V, Ty, Info = NoInfo> {
+pub struct LocalModule<I, Info = NoInfo> {
     pub code: Vec<I>,
-    pub functions: Vec<FunctionInfo<Ty>>,
-    pub structs: Vec<StructInfo<Ty>>,
+    pub functions: Vec<FunctionInfo>,
+    pub structs: Vec<StructInfo>,
     /// The section's symbol table: every `@name:` definition and its address.
     pub symbols: Vec<Symbol>,
-    pub constants: Vec<V>,
+    pub constants: Vec<Value>,
     pub strings: Vec<String>,
     pub main_function: Option<u32>,
     pub source_symbols: Vec<SourceSymbolInfo>,
     pub extra: Info,
 }
 
-impl<I, V, Ty, Info> Default for LocalModule<I, V, Ty, Info>
+impl<I, Info> Default for LocalModule<I, Info>
 where
     Info: Default,
 {
@@ -53,9 +57,9 @@ pub struct SourceSymbolInfo {
 /// A function's runtime record: its declaration plus the executable range
 /// resolved from the section's symbol table.
 #[derive(Debug, Clone, PartialEq)]
-pub struct FunctionInfo<Type> {
+pub struct FunctionInfo {
     pub name: u32, // index into the string interner
-    pub signature: Signature<Type>,
+    pub signature: Signature,
     /// Reserved local slots, including parameters, for this function.
     pub local_count: u32,
     /// Address of the function's symbol definition.
@@ -71,53 +75,39 @@ pub struct FunctionInfo<Type> {
 /// range comes from the `@name:` symbol definition with the same name in the
 /// section's `.text`.
 #[derive(Debug, Clone, PartialEq)]
-pub struct FunctionDecl<Type> {
+pub struct FunctionDecl {
     pub name: u32, // index into the string interner
-    pub signature: Signature<Type>,
+    pub signature: Signature,
     /// Reserved local slots, including parameters, for this function.
     pub local_count: u32,
     pub file: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Signature<Ty> {
-    pub params: Vec<Parameter<Ty>>,
-    pub ret: Vec<Ty>,
+pub struct Signature {
+    pub params: Vec<Parameter>,
+    pub ret: Vec<Type>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Parameter<Ty> {
+pub struct Parameter {
     pub name: u32, // index into the string interner
-    pub ty: Ty,
+    pub ty: Type,
 }
 
 /// A struct type declaration. `Type::Struct(i)` refers to entry `i` of the
 /// struct table. At runtime a struct is a heap object tagged with its struct
 /// index, with one word slot per field in declaration order.
 #[derive(Debug, Clone, PartialEq)]
-pub struct StructInfo<Ty> {
+pub struct StructInfo {
     pub name: u32, // index into the string interner
-    pub fields: Vec<FieldInfo<Ty>>,
+    pub fields: Vec<FieldInfo>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct FieldInfo<Ty> {
+pub struct FieldInfo {
     pub name: u32, // index into the string interner
-    pub ty: Ty,
-}
-
-/// Exposes the struct-table reference carried by a type, if any, so module
-/// assembly can check `Type::Struct` indices against the struct table.
-pub trait StructTypeRef {
-    /// Visit every struct-table index this type refers to, including ones
-    /// nested inside compound types such as array element types.
-    fn visit_struct_refs(&self, visit: &mut dyn FnMut(u32));
-}
-
-impl StructTypeRef for vihaco_abi::Type {
-    fn visit_struct_refs(&self, visit: &mut dyn FnMut(u32)) {
-        vihaco_abi::Type::visit_struct_refs(self, visit)
-    }
+    pub ty: Type,
 }
 
 /// One symbol table entry: a name bound to an instruction address.
@@ -142,11 +132,9 @@ impl std::fmt::Display for NoInfo {
     }
 }
 
-impl<I, V, Ty, Info> std::fmt::Display for LocalModule<I, V, Ty, Info>
+impl<I, Info> std::fmt::Display for LocalModule<I, Info>
 where
     I: std::fmt::Display,
-    V: std::fmt::Display,
-    Ty: std::fmt::Display,
     Info: std::fmt::Display,
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -239,19 +227,21 @@ mod tests {
     }
 
     #[test]
-    fn test_module() {
-        let mut module: LocalModule<MockInst, u64, &str> = LocalModule::default();
+    fn display_lists_instructions_and_abi_constants() {
+        let mut module: LocalModule<MockInst> = LocalModule::default();
         module.code.push(MockInst::Push(42));
         module.code.push(MockInst::Push(42));
         module.code.push(MockInst::Add);
         module.code.push(MockInst::Print);
         module.code.push(MockInst::Halt);
 
-        module.constants.push(42);
-        module.constants.push(100);
+        module.constants.push(Value::U64(42));
+        module.constants.push(Value::U64(100));
 
         module.strings.push("hello".to_string());
         module.strings.push("world".to_string());
-        println!("{:#}", module);
+        let listing = module.to_string();
+        assert!(listing.contains("0x0000 push 42"));
+        assert!(listing.contains("0x0000 42\n0x0001 100"));
     }
 }

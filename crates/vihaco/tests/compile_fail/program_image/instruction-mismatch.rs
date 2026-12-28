@@ -8,15 +8,15 @@ impl HasProgram for Machine {
     fn program(&self) -> &ExecutionState { &self.0 }
     fn program_mut(&mut self) -> &mut ExecutionState { &mut self.0 }
 }
-impl Dispatch<LocalModule<u64, vihaco::Value, vihaco::Type>> for Machine {
+impl Dispatch<LocalModule<u64>> for Machine {
     type Instruction = u32;
-    fn dispatch(&mut self, _: &u32, _: &LocalModule<u64, vihaco::Value, vihaco::Type>) -> eyre::Result<()> {
+    fn dispatch(&mut self, _: &u32, _: &LocalModule<u64>) -> eyre::Result<()> {
         Ok(())
     }
 }
 
 fn main() {
-    let image = Image::new(LocalModule::<u64, vihaco::Value, vihaco::Type>::default());
+    let image = Image::new(LocalModule::<u64>::default());
     let mut loaded = Loadable::new(image, Machine(ExecutionState::new()));
     loaded.execute(&[]).unwrap();
 }
