@@ -41,7 +41,7 @@ mod ex_quickstart {
         use vihaco::{Parse, Print};
 
         let source = include_str!("../../../docs/examples/first-machine.sst");
-        let file = SSTFile::<NoContext>::from_text(source).unwrap();
+        let file = SSTFile::from_text(source).unwrap();
         let section = file.section("main").unwrap();
         let header = section.header_text();
         let text = section.text();
@@ -109,7 +109,7 @@ sst v3
 
     /// Load the `main` section of `source`.
     fn load(source: &str) -> eyre::Result<Program> {
-        let file = SSTFile::<NoContext>::from_text(source)?;
+        let file = SSTFile::from_text(source)?;
         let section = file
             .section("main")
             .ok_or_else(|| eyre::eyre!("missing main section"))?;

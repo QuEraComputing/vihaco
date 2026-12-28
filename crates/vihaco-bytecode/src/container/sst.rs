@@ -9,7 +9,6 @@
 //!
 //! ```text
 //! sst v3
-//! .global              ; optional, consumer-defined context
 //! .section controller  ; start a named section
 //! .header              ; the current section's header
 //! .text                ; the current section's code
@@ -31,7 +30,7 @@ use std::{
 
 use eyre::Result;
 
-use super::{ParsedFile, SectionEntry, section::claim_section_name};
+use super::{SectionEntry, section::claim_section_name};
 
 /// The SST text format version accepted by this crate (`sst v3`).
 pub const VERSION: u16 = 3;
@@ -106,8 +105,6 @@ pub struct SSTLayout {
     pub version: Option<Range<usize>>,
     /// Numeric version as written, including unsupported versions.
     pub declared_version: Option<u16>,
-    /// The `.global` block, if declared.
-    pub global: Option<SSTBlockLayout>,
     /// All sections, in file order, including duplicates.
     pub sections: Vec<SSTSectionLayout>,
     /// Every framing problem, in file order.
@@ -117,7 +114,7 @@ pub struct SSTLayout {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum LineKind {
     Version(u16),
-    Global,
+    RemovedGlobal,
     Section {
         name: String,
         name_span: Range<usize>,
@@ -140,7 +137,6 @@ struct SourceLine {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BlockKind {
-    Global,
     Header,
     Text,
     /// A misplaced or duplicate block whose contents are skipped.
@@ -164,7 +160,6 @@ impl Builder {
             body: start..end,
         };
         match kind {
-            BlockKind::Global => self.layout.global = Some(block),
             BlockKind::Header => self.current_mut().header = Some(block),
             BlockKind::Text => self.current_mut().text = Some(block),
             BlockKind::Discard => {}
@@ -201,14 +196,13 @@ impl Builder {
 ///
 /// This is the located, multi-error counterpart of
 /// [`SSTFile::from_text`](crate::SSTFile::from_text): it does not stop at the
-/// first problem and does not parse the global context or block contents. A
+/// first problem and does not parse block contents. A
 /// file is well framed exactly when [`SSTLayout::errors`] is empty.
 pub fn scan(text: &str) -> SSTLayout {
     let mut builder = Builder {
         layout: SSTLayout {
             version: None,
             declared_version: None,
-            global: None,
             sections: Vec::new(),
             errors: Vec::new(),
         },
@@ -256,7 +250,6 @@ pub fn scan(text: &str) -> SSTLayout {
 
     let mut first_section = HashMap::<String, Range<usize>>::new();
     let mut names = BTreeSet::new();
-    let mut first_global = None;
     // Report one error per run of stray lines rather than one per line.
     let mut in_stray_run = false;
 
@@ -270,7 +263,7 @@ pub fn scan(text: &str) -> SSTLayout {
                 if builder.open.is_none() && !in_stray_run {
                     in_stray_run = true;
                     let expected = if builder.layout.sections.is_empty() {
-                        "`.global` or `.section <name>`"
+                        "`.section <name>`"
                     } else {
                         "`.header`, `.text`, or `.section <name>`"
                     };
@@ -282,24 +275,15 @@ pub fn scan(text: &str) -> SSTLayout {
                 }
             }
             LineKind::Blank => {}
-            LineKind::Global => {
+            LineKind::RemovedGlobal => {
                 builder.close_block(line.full.start);
-                let kind = if let Some(first) = first_global.clone() {
-                    builder.error(line, line.directive.clone(), "duplicate `.global` block");
-                    builder.related(first, "first `.global` block here");
-                    BlockKind::Discard
-                } else if !builder.layout.sections.is_empty() {
-                    builder.error(
-                        line,
-                        line.directive.clone(),
-                        "`.global` must come before any `.section`",
-                    );
-                    BlockKind::Discard
-                } else {
-                    first_global = Some(line.directive.clone());
-                    BlockKind::Global
-                };
-                builder.open = Some((kind, line.directive.clone(), line.full.end));
+                builder.error(
+                    line,
+                    line.directive.clone(),
+                    "`.global` was removed. Move configuration into a section header \
+                     or supply it to the application.",
+                );
+                builder.open = Some((BlockKind::Discard, line.directive.clone(), line.full.end));
             }
             LineKind::Section {
                 name,
@@ -374,7 +358,7 @@ pub fn scan(text: &str) -> SSTLayout {
 ///
 /// Line-classification problems (malformed directives) are reported before
 /// structural ones, each in file order.
-pub fn parse_file(text: &str) -> Result<ParsedFile> {
+pub fn parse_file(text: &str) -> Result<Vec<SectionEntry>> {
     let layout = scan(text);
     if let Some(error) = layout
         .errors
@@ -391,30 +375,21 @@ pub fn parse_file(text: &str) -> Result<ParsedFile> {
             .find('\n')
             .map_or(text.len(), |index| offset + index + 1)
     };
-    let after_version = layout
-        .version
-        .map(|version| line_end(version.end))
-        .unwrap_or_default();
-    Ok(ParsedFile {
-        context: layout
-            .global
-            .map_or(after_version..after_version, |global| global.body),
-        sections: layout
-            .sections
-            .into_iter()
-            .map(|section| {
-                let anchor = line_end(section.directive.end);
-                let empty = anchor..anchor;
-                SectionEntry {
-                    name: section.name,
-                    header: section
-                        .header
-                        .map_or_else(|| empty.clone(), |block| block.body),
-                    code: section.text.map_or(empty, |block| block.body),
-                }
-            })
-            .collect(),
-    })
+    Ok(layout
+        .sections
+        .into_iter()
+        .map(|section| {
+            let anchor = line_end(section.directive.end);
+            let empty = anchor..anchor;
+            SectionEntry {
+                name: section.name,
+                header: section
+                    .header
+                    .map_or_else(|| empty.clone(), |block| block.body),
+                code: section.text.map_or(empty, |block| block.body),
+            }
+        })
+        .collect())
 }
 
 fn lex_lines(text: &str, errors: &mut Vec<SSTFramingError>) -> Vec<SourceLine> {
@@ -525,7 +500,7 @@ fn classify_line(line: &str) -> Classified {
                 .map_or(LineKind::Body, LineKind::Version),
             None,
         ),
-        ".global" => no_argument(".global", LineKind::Global),
+        ".global" => classified(LineKind::RemovedGlobal, None),
         ".header" => no_argument(".header", LineKind::Header),
         ".text" => no_argument(".text", LineKind::Text),
         ".section" => {

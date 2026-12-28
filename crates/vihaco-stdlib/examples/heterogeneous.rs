@@ -10,7 +10,7 @@
 //! section, loads both sections, disassembles the loaded programs back into
 //! one SST file, and reloads that file to show nothing changed.
 
-use vihaco_bytecode::{NoContext, SSTFile};
+use vihaco_bytecode::SSTFile;
 use vihaco_module::{
     loader::MetadataLoweringContext,
     module::{LocalModule, ProgramDirective},
@@ -85,7 +85,7 @@ struct Fpga {
 type Program<M> = LocalModule<<M as HasInstructionSet>::Runtime>;
 
 /// Load section `name` of `file` as a program for machine `M`.
-fn load<'src, M>(file: &'src SSTFile<NoContext>, name: &str) -> eyre::Result<Program<M>>
+fn load<'src, M>(file: &'src SSTFile, name: &str) -> eyre::Result<Program<M>>
 where
     M: HasInstructionSet,
     M::Syntax: Parse<'src> + 'src + Lower<MetadataLoweringContext, Runtime = M::Runtime>,
@@ -121,7 +121,7 @@ struct Programs {
 
 impl Programs {
     fn load(source: &str) -> eyre::Result<Self> {
-        let file = SSTFile::<NoContext>::from_text(source)?;
+        let file = SSTFile::from_text(source)?;
         Ok(Self {
             controller: load::<Controller>(&file, "controller")?,
             fpga: load::<Fpga>(&file, "fpga")?,
@@ -231,6 +231,40 @@ mod tests {
             .section::<Controller>("controller")
             .default_section::<Fpga>();
         assert!(checker.check(&source).is_ok());
+    }
+
+    #[test]
+    fn type_zero_is_local_to_each_machine() -> eyre::Result<()> {
+        let input = include_str!("heterogeneous.sst")
+            .replace(".func @main", ".type @Local u64\n    .func @main")
+            .replace(
+                ".func @sequence",
+                ".type @Local struct(x: bool)\n    .func @sequence",
+            );
+        let format = |text: &str| {
+            formatter()
+                .format(&SourceFile::new("heterogeneous.sst", text))
+                .unwrap()
+        };
+        let formatted = format(&input);
+        assert_eq!(format(&formatted), formatted);
+        let programs = Programs::load(&formatted)?;
+        assert_ne!(
+            programs.controller.types[0].kind,
+            programs.fpga.types[0].kind
+        );
+        let output = programs.disassemble(FormatOptions::default())?;
+        let file = SSTFile::from_text(&output)?;
+        assert_eq!(
+            file.sections()
+                .map(|section| section.name())
+                .collect::<Vec<_>>(),
+            ["controller", "fpga"]
+        );
+        let reloaded = Programs::load(&output)?;
+        assert_eq!(programs.controller, reloaded.controller);
+        assert_eq!(programs.fpga, reloaded.fpga);
+        Ok(())
     }
 
     #[test]

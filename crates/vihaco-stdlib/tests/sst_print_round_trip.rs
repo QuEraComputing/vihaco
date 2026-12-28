@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use vihaco_abi::Raise;
-use vihaco_bytecode::{NoContext, SSTFile};
+use vihaco_bytecode::SSTFile;
 use vihaco_cpu::{StructLayout, cpu};
 use vihaco_module::module::ProgramDirective;
 use vihaco_module::raising::TypeNames;
@@ -59,7 +59,7 @@ fn instruction_lines(source: &str) -> Vec<&str> {
 #[test]
 fn loadable_example_header_and_code_round_trip() {
     let source = include_str!("../examples/loadable.sst");
-    let file = SSTFile::<NoContext>::from_text(source).unwrap();
+    let file = SSTFile::from_text(source).unwrap();
     let section = file.section("controller").unwrap();
     let parsed =
         ParsedModule::<SourceInstruction, HeaderDeclarations<HeaderDeclaration>>::parse_section(

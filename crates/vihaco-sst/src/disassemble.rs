@@ -119,11 +119,11 @@ impl<'a> Disassembler<'a> {
     /// for example one with annotators or a custom lowering context. The
     /// formatter's own options are not used.
     #[must_use]
-    pub fn section_with_formatter<M, D, L, C>(
+    pub fn section_with_formatter<M, D, L>(
         mut self,
         name: impl Into<String>,
         module: &'a LocalModule<M::Runtime, impl ExtraDirectives<D> + 'a>,
-        formatter: Formatter<M, D, L, C>,
+        formatter: Formatter<M, D, L>,
     ) -> Self
     where
         M: HasInstructionSet + 'a,
@@ -133,8 +133,7 @@ impl<'a> Disassembler<'a> {
         for<'src> D: Parse<'src>,
         D: StandardDirective + From<ProgramDirective> + Print + 'static,
         L: 'a,
-        C: 'a,
-        ProgramChecker<M, Declarations<D>, L, C>: SectionChecker,
+        ProgramChecker<M, Declarations<D>, L>: SectionChecker,
     {
         self.sections.push(Box::new(ModuleListing {
             name: name.into(),
@@ -182,7 +181,6 @@ impl<'a> Disassembler<'a> {
             preamble: Vec::new(),
             version_comment: None,
             loose: Vec::new(),
-            global: None,
             sections: self
                 .sections
                 .iter()
@@ -234,13 +232,13 @@ trait Listing {
     fn formatter(&mut self) -> &mut dyn SectionFormat;
 }
 
-struct ModuleListing<'a, M: HasInstructionSet, D: StandardDirective, L, C, Info> {
+struct ModuleListing<'a, M: HasInstructionSet, D: StandardDirective, L, Info> {
     name: String,
     module: &'a LocalModule<M::Runtime, Info>,
-    formatter: Formatter<M, D, L, C>,
+    formatter: Formatter<M, D, L>,
 }
 
-impl<M, D, L, C, Info> Listing for ModuleListing<'_, M, D, L, C, Info>
+impl<M, D, L, Info> Listing for ModuleListing<'_, M, D, L, Info>
 where
     M: HasInstructionSet,
     M::Runtime: Raise<RaiseContext, Syntax = M::Syntax>,
@@ -249,7 +247,7 @@ where
     for<'src> D: Parse<'src>,
     D: StandardDirective + From<ProgramDirective> + Print + 'static,
     Info: ExtraDirectives<D>,
-    ProgramChecker<M, Declarations<D>, L, C>: SectionChecker,
+    ProgramChecker<M, Declarations<D>, L>: SectionChecker,
 {
     fn name(&self) -> &str {
         &self.name

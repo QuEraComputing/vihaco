@@ -6,7 +6,6 @@
 use std::marker::PhantomData;
 
 use vihaco_abi::Lower;
-use vihaco_bytecode::{NoContext, SSTGlobalContext};
 use vihaco_module::loader::MetadataLoweringContext;
 use vihaco_module::module::{
     Focus, HeaderError, NoInfo, ProgramDirective, ProgramHeader, ProgramMetadata,
@@ -18,9 +17,7 @@ use vihaco_syntax::Spanned;
 
 use super::metadata;
 use super::parse::parse_declarations_recovering;
-use super::{
-    Framing, Section, SectionChecker, check_file, check_global_context, parse_instructions,
-};
+use super::{Framing, Section, SectionChecker, check_file, parse_instructions};
 use crate::diagnostic::{Diagnostics, Report};
 use crate::source::{SourceFile, Span};
 
@@ -224,21 +221,18 @@ where
 /// - `L` lowers instructions ([`MetadataLowering`]; see
 ///   [`without_lowering`](Self::without_lowering) and
 ///   [`with_lowering`](Self::with_lowering)).
-/// - `C` parses the `.global` block ([`NoContext`]; see
-///   [`with_global_context`](Self::with_global_context)).
-pub struct ProgramChecker<M, H = StandardHeader, L = MetadataLowering, C = NoContext> {
+pub struct ProgramChecker<M, H = StandardHeader, L = MetadataLowering> {
     lowering: L,
     required: Option<Vec<String>>,
     header_validation: Option<HeaderValidation<H>>,
-    marker: Marker<M, H, C>,
+    marker: Marker<M, H>,
 }
 
 type HeaderValidation<H> = fn(&H, &Section<'_>, &mut Diagnostics<'_>);
-type Marker<M, H, C> = PhantomData<fn() -> (M, H, C)>;
+type Marker<M, H> = PhantomData<fn() -> (M, H)>;
 
 impl<M> ProgramChecker<M> {
-    /// The standard checker: [`StandardHeader`], [`MetadataLowering`], and
-    /// [`NoContext`]. Every section is checked.
+    /// Check every section with [`StandardHeader`] and [`MetadataLowering`].
     pub fn new() -> Self {
         Self {
             lowering: MetadataLowering,
@@ -255,9 +249,9 @@ impl<M> Default for ProgramChecker<M> {
     }
 }
 
-impl<M, H, L, C> ProgramChecker<M, H, L, C> {
+impl<M, H, L> ProgramChecker<M, H, L> {
     /// Parse headers with `H2`, for example `Declarations<MyDeclaration>`.
-    pub fn with_header<H2>(self) -> ProgramChecker<M, H2, L, C> {
+    pub fn with_header<H2>(self) -> ProgramChecker<M, H2, L> {
         ProgramChecker {
             lowering: self.lowering,
             required: self.required,
@@ -274,18 +268,8 @@ impl<M, H, L, C> ProgramChecker<M, H, L, C> {
         self
     }
 
-    /// Parse the `.global` block as `C2`.
-    pub fn with_global_context<C2>(self) -> ProgramChecker<M, H, L, C2> {
-        ProgramChecker {
-            lowering: self.lowering,
-            required: self.required,
-            header_validation: self.header_validation,
-            marker: PhantomData,
-        }
-    }
-
     /// Check syntax, symbols, and metadata, but do not lower instructions.
-    pub fn without_lowering(self) -> ProgramChecker<M, H, NoLowering, C> {
+    pub fn without_lowering(self) -> ProgramChecker<M, H, NoLowering> {
         self.with_lowering_strategy(NoLowering)
     }
 
@@ -293,12 +277,12 @@ impl<M, H, L, C> ProgramChecker<M, H, L, C> {
     pub fn with_lowering<F, Ctx>(
         self,
         prepare: F,
-    ) -> ProgramChecker<M, H, ContextLowering<F, Ctx>, C> {
+    ) -> ProgramChecker<M, H, ContextLowering<F, Ctx>> {
         self.with_lowering_strategy(ContextLowering::new(prepare))
     }
 
     /// Lower with any [`Lowering`] strategy.
-    pub fn with_lowering_strategy<L2>(self, lowering: L2) -> ProgramChecker<M, H, L2, C> {
+    pub fn with_lowering_strategy<L2>(self, lowering: L2) -> ProgramChecker<M, H, L2> {
         ProgramChecker {
             lowering,
             required: self.required,
@@ -347,19 +331,14 @@ fn operand_span(source: &SourceFile, instruction: Span, message: &str) -> Span {
     instruction
 }
 
-impl<M, H, L, C> SectionChecker for ProgramChecker<M, H, L, C>
+impl<M, H, L> SectionChecker for ProgramChecker<M, H, L>
 where
     M: HasInstructionSet,
     for<'src> M::Syntax: Parse<'src>,
     M::Syntax: 'static,
     H: CheckHeader,
     L: Lowering<M::Syntax>,
-    C: SSTGlobalContext,
 {
-    fn check_global(&mut self, global: &super::Block<'_>, out: &mut Diagnostics<'_>) {
-        check_global_context::<C>(global, global.span(), out);
-    }
-
     fn check_section(&mut self, section: &Section<'_>, out: &mut Diagnostics<'_>) {
         if let Some(required) = &self.required
             && !required.iter().any(|name| name == section.name())

@@ -42,10 +42,10 @@ fn framing_reports_every_error() {
     assert_eq!(
         summary(&report),
         [
-            "2:1: unexpected content; expected `.global` or `.section <name>`",
+            "2:1: unexpected content; expected `.section <name>`",
             "6:1: section `main` declares duplicate `.header`",
             "8:10: duplicate section `main`",
-            "9:1: `.global` must come before any `.section`",
+            "9:1: `.global` was removed. Move configuration into a section header or supply it to the application.",
             "10:1: `.section` expects a section name",
             "11:10: `.section` expects a single name, found `a b`",
         ]
@@ -236,18 +236,17 @@ fn sections_without_functions_are_valid() {
 }
 
 #[test]
-fn global_context_and_required_sections() {
-    let text = format!(
-        ".global\n    unexpected\n{}",
-        program(&["main"], "@main: t.halt\n")
-    )
-    .replacen("sst v3\n", "", 1);
-    let text = format!("sst v3\n{text}");
-    assert_eq!(
-        check(&text),
-        ["2:1: invalid global context: NoContext accepts only an empty global section"]
-    );
+fn removed_global_body_is_skipped_before_checking_the_next_section() {
+    let text =
+        "sst v3\n.section main\n.header\n  .global\nignored\n.section next\n.text\n    t.bogus\n";
+    let errors = check(text);
+    assert_eq!(errors.len(), 2, "{errors:?}");
+    assert!(errors[0].starts_with("4:3: `.global` was removed"));
+    assert!(errors[1].contains("t.bogus"));
+}
 
+#[test]
+fn required_sections() {
     let broken = "sst v3\n.section main\n.text\n    t.bogus\n";
     let report = ProgramChecker::<Machine>::new()
         .require_sections(["controller"])

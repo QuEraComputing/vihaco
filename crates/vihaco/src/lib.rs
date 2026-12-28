@@ -29,9 +29,8 @@ pub mod value {
 
 pub use binary::{
     BytecodeFile, BytecodeGlobalContext, BytecodeHeader, BytecodeSectionView, ConstantId,
-    ContextHandle, FLAGS, GlobalContext, MAGIC, NoContext, SST_VERSION, SSTFile, SSTGlobalContext,
-    SSTHeader, SSTSectionView, SectionNameResolver, VERSION, WriteBytecodeHeader,
-    decode_instruction_stream,
+    ContextHandle, FLAGS, MAGIC, SST_VERSION, SSTFile, SSTHeader, SSTSectionView,
+    SectionNameResolver, VERSION, WriteBytecodeHeader, decode_instruction_stream,
 };
 
 pub use chumsky;
@@ -107,8 +106,8 @@ pub use vihaco_stdlib::{
 #[cfg(test)]
 mod public_api_tests {
     use crate::{
-        BytecodeGlobalContext, BytecodeHeader, ConstantId, EffectSink, GlobalContext, Reset,
-        SSTGlobalContext, SSTHeader, SectionNameResolver, WriteBytecodeHeader,
+        BytecodeGlobalContext, BytecodeHeader, ConstantId, EffectSink, Reset, SSTHeader,
+        SectionNameResolver, WriteBytecodeHeader,
         instruction::{FromBytes, OpCode, WriteBytes},
         module::FunctionInfo,
         observer::stdio::StdoutEffect,
@@ -134,12 +133,6 @@ mod public_api_tests {
         }
     }
 
-    impl SSTGlobalContext for PublicContext {
-        fn from_text(_text: &str) -> eyre::Result<Self> {
-            Ok(Self)
-        }
-    }
-
     struct PublicSstHeader;
 
     impl crate::traits::FromText for PublicSstHeader {
@@ -160,8 +153,6 @@ mod public_api_tests {
         fn require_write_bytecode_header<T: WriteBytecodeHeader>() {}
         fn require_section_name_resolver<T: SectionNameResolver>() {}
         fn require_bytecode_global_context<T: BytecodeGlobalContext>() {}
-        fn require_sst_global_context<T: SSTGlobalContext>() {}
-        fn require_global_context<T: GlobalContext>() {}
         fn require_stdout_effect(_effect: StdoutEffect) {}
         fn require_metadata(_metadata: crate::CompositeMetadata) {}
 
@@ -173,9 +164,6 @@ mod public_api_tests {
         require_write_bytecode_header::<u32>();
         require_section_name_resolver::<PublicContext>();
         require_bytecode_global_context::<PublicContext>();
-        require_sst_global_context::<PublicContext>();
-        require_sst_global_context::<crate::NoContext>();
-        require_global_context::<PublicContext>();
         let _constant = ConstantId(0);
         let _function: Option<FunctionInfo> = None;
         require_stdout_effect(StdoutEffect(String::new()));

@@ -8,7 +8,7 @@ use vihaco_bytecode::{SSTBlockLayout, scan_sst};
 use crate::diagnostic::{Diagnostics, Report};
 use crate::source::{SourceFile, Span};
 
-/// One located block (`.global`, `.header`, or `.text`) of an SST file.
+/// One located block (`.header` or `.text`) of an SST file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Block<'a> {
     directive: Option<Span>,
@@ -102,8 +102,6 @@ impl<'a> Section<'a> {
 /// The located structure of an SST file, recovered even when malformed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Framing<'a> {
-    /// The `.global` block; empty, anchored after the version line, if omitted.
-    pub global: Block<'a>,
     /// Sections in file order, including duplicates.
     pub sections: Vec<Section<'a>>,
     /// The version line, or an empty span at the start of the file.
@@ -139,10 +137,6 @@ pub fn scan<'a>(source: &'a SourceFile, out: &mut Diagnostics<'_>) -> Framing<'a
     }
 
     let version = layout.version.clone().map_or(Span::point(0), Span::from);
-    let global_anchor = layout
-        .version
-        .as_ref()
-        .map_or(0, |version| line_end(text, version.end));
     let sections = layout
         .sections
         .iter()
@@ -158,7 +152,6 @@ pub fn scan<'a>(source: &'a SourceFile, out: &mut Diagnostics<'_>) -> Framing<'a
         })
         .collect();
     Framing {
-        global: Block::new(source, layout.global.as_ref(), global_anchor),
         sections,
         version,
         declared_version: layout.declared_version,
