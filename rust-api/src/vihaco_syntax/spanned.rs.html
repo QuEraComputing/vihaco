@@ -155,7 +155,7 @@
 <a href=#155 id=155 data-nosnippet>155</a>) -&gt; SyntaxError {
 <a href=#156 id=156 data-nosnippet>156</a>    <span class="kw">let </span>relative = error.span().into_range();
 <a href=#157 id=157 data-nosnippet>157</a>    <span class="kw">let </span>source = <span class="kw-2">&amp;</span>text[statement.clone()];
-<a href=#158 id=158 data-nosnippet>158</a>    <span class="kw">if let </span><span class="prelude-val">Some</span>(message) = vihaco_abi::Type::nesting_error_in(source) {
+<a href=#158 id=158 data-nosnippet>158</a>    <span class="kw">if let </span><span class="prelude-val">Some</span>(message) = vihaco_module::module::TypeExpr::nesting_error_in(source) {
 <a href=#159 id=159 data-nosnippet>159</a>        <span class="kw">let </span>start = (statement.start + relative.start).min(statement.end);
 <a href=#160 id=160 data-nosnippet>160</a>        <span class="kw">let </span>end = (statement.start + relative.end).min(statement.end);
 <a href=#161 id=161 data-nosnippet>161</a>        <span class="kw">return </span>SyntaxError {

@@ -65,12 +65,12 @@ write it to SST as above. <code>Emitter</code> uses the same writer and checks a
 <a href="#disassembling-programs"><code>Disassembler</code></a>. Use <code>section_with</code> to emit
 application-specific header directives from the module’s extra metadata.</p>
 <h2 id="file-and-section-structure">File and section structure</h2>
-<p>SST is a line-based, assembly-style file. Emit <code>sst v2</code> first, then an optional
+<p>SST is a line-based, assembly-style file. Emit <code>sst v3</code> first, then an optional
 <code>.global</code> block, then one or more named sections. Each block directive sits on
 its own line and opens a block that runs until the next block directive or the
 end of the file; there are no closing markers. This is a complete program for a
 machine with an <code>execution</code> device using the standard program dialect:</p>
-<pre><code class="language-text">sst v2
+<pre><code class="language-text">sst v3
 
 .section main
 .header
@@ -112,7 +112,7 @@ machine with an <code>execution</code> device using the standard program dialect
 
 
 
-<table><thead><tr><th>Directive</th><th>Meaning</th></tr></thead><tbody><tr><td><code>sst v2</code></td><td>Format version. Must be the first non-blank line.</td></tr><tr><td><code>.global</code></td><td>Optional global context in a consumer-defined grammar. Must come before any <code>.section</code>; omit it for loaders using <code>NoContext</code>.</td></tr><tr><td><code>.section &#x3C;name></code></td><td>Starts a new section. Names are required, unique within the file, and contain no whitespace.</td></tr><tr><td><code>.header</code></td><td>The current section’s header: one directive per line, such as <code>.func @main() -> u64, locals 0</code>.</td></tr><tr><td><code>.text</code></td><td>The current section’s code: a flat instruction stream with <code>@name:</code> symbol definitions.</td></tr></tbody></table>
+<table><thead><tr><th>Directive</th><th>Meaning</th></tr></thead><tbody><tr><td><code>sst v3</code></td><td>Format version. Must be the first non-blank line.</td></tr><tr><td><code>.global</code></td><td>Optional global context in a consumer-defined grammar. Must come before any <code>.section</code>; omit it for loaders using <code>NoContext</code>.</td></tr><tr><td><code>.section &#x3C;name></code></td><td>Starts a new section. Names are required, unique within the file, and contain no whitespace.</td></tr><tr><td><code>.header</code></td><td>The current section’s header: one directive per line, such as <code>.func @main() -> u64, locals 0</code>.</td></tr><tr><td><code>.text</code></td><td>The current section’s code: a flat instruction stream with <code>@name:</code> symbol definitions.</td></tr></tbody></table>
 <p>Sections are a flat list; there is no nesting and no implicit root. Each may
 contain at most one <code>.header</code> and one <code>.text</code>, in either order. An omitted block
 yields empty text to the consumer; a runnable program still needs the content
@@ -134,7 +134,7 @@ A bracket left open at the end of a block is reported where it was opened, as
 <code>unclosed `[` opened at line N</code>, and the lines after it are checked normally.</p>
 <p>A comment runs from <code>;</code> to the end of the line. Comments may end any line,
 including block directive lines, and may stand on their own line anywhere in
-the file, even before <code>sst v2</code> or between <code>.section</code> and its first block. Inside a
+the file, even before <code>sst v3</code> or between <code>.section</code> and its first block. Inside a
 bracket-continued statement they may also end each continued line. A <code>;</code>
 inside a string literal is part of the string, so string literals cannot span
 lines (write <code>\n</code>). The <code>.global</code> block is consumer-defined and decides its own
@@ -238,9 +238,9 @@ or string table is written by hand:</p>
 
 
 
-<table><thead><tr><th>Directive</th><th>Meaning</th></tr></thead><tbody><tr><td><code>.file "path"</code></td><td>The source file of the <code>.func</code> directives that follow, until the next <code>.file</code>. A <code>.func</code> before any <code>.file</code> belongs to the empty file <code>""</code>.</td></tr><tr><td><code>.func @name(param: type, ...) -> ret, locals N</code></td><td>Declares a function. The return is omitted (no results), one type (<code>-> u64</code>), or a parenthesized list (<code>-> (u64, bool)</code>). <code>locals N</code> is the total number of reserved local slots, including parameters, and must be at least the parameter count; the loader does not infer extra locals. The function table is in <code>.func</code> order, and each name must match a <code>@name:</code> symbol in <code>.text</code> and be unique.</td></tr><tr><td><code>.struct @name(field: type, ...)</code></td><td>Declares a struct and its fields in slot order. Structs are indexed in declaration order.</td></tr><tr><td><code>.entry @name</code></td><td>Selects the entry function, by name. Optional; at most one.</td></tr><tr><td><code>.const &#x3C;value></code></td><td>Appends to the constant pool; the pool is in <code>.const</code> order. <code>.const str "text"</code> is a string constant and <code>.const fn @name</code> a reference to a declared function. Heap references and undefined values cannot be constants. Other constants use <code>Scalar</code> literals such as <code>u64 42</code>, <code>i64 -1</code>, <code>bool true</code>, <code>f64 -0.5</code>, or <code>f64_bits</code> followed by a decimal <code>u64</code> (and <code>f32_bits</code> with a <code>u32</code>) to preserve exact floating-point bits, including NaNs. A table index such as <code>str 3</code> or <code>fn 0</code> is rejected.</td></tr><tr><td><code>.source_symbol &#x3C;index> "&#x3C;name>"</code></td><td>A source-level symbol. Indices are unique; agree with the consumer on their meaning.</td></tr></tbody></table>
+<table><thead><tr><th>Directive</th><th>Meaning</th></tr></thead><tbody><tr><td><code>.file "path"</code></td><td>The source file of the <code>.func</code> directives that follow, until the next <code>.file</code>. A <code>.func</code> before any <code>.file</code> belongs to the empty file <code>""</code>.</td></tr><tr><td><code>.func @name(param: type, ...) -> ret, locals N</code></td><td>Declares a function. The return is omitted (no results), one type (<code>-> u64</code>), or a parenthesized list (<code>-> (u64, bool)</code>). <code>locals N</code> is the total number of reserved local slots, including parameters, and must be at least the parameter count; the loader does not infer extra locals. The function table is in <code>.func</code> order, and each name must match a <code>@name:</code> symbol in <code>.text</code> and be unique.</td></tr><tr><td><code>.type @name definition</code></td><td>Declares a scalar, struct or array with its own identity.</td></tr><tr><td><code>.entry @name</code></td><td>Selects the entry function, by name. Optional; at most one.</td></tr><tr><td><code>.const &#x3C;value></code></td><td>Appends to the constant pool; the pool is in <code>.const</code> order. <code>.const str "text"</code> is a string constant and <code>.const fn @name</code> a reference to a declared function. Heap references and undefined values cannot be constants. Other constants use <code>Scalar</code> literals such as <code>u64 42</code>, <code>i64 -1</code>, <code>bool true</code>, <code>f64 -0.5</code>, or <code>f64_bits</code> followed by a decimal <code>u64</code> (and <code>f32_bits</code> with a <code>u32</code>) to preserve exact floating-point bits, including NaNs. A table index such as <code>str 3</code> or <code>fn 0</code> is rejected.</td></tr><tr><td><code>.source_symbol &#x3C;index> "&#x3C;name>"</code></td><td>A source-level symbol. Indices are unique; agree with the consumer on their meaning.</td></tr></tbody></table>
 <p>Directives may appear in any order; their relative order matters only within a
-kind (<code>.func</code>, <code>.struct</code>, and <code>.const</code> order, and which <code>.file</code> precedes a
+kind (<code>.func</code>, <code>.type</code>, and <code>.const</code> order, and which <code>.file</code> precedes a
 <code>.func</code>). The
 grammar leaves room for named constants (<code>.const @name &#x3C;value></code>) later.</p>
 <p>Parameter and symbol names contain no whitespace and none of
@@ -251,8 +251,8 @@ parentheses.</p>
 <ul>
 <li><strong>functions</strong>: one per <code>.func</code>, in order; <code>.entry</code> and <code>.const fn</code> resolve to
 these indices.</li>
-<li><strong>types</strong>: one entry per <code>.struct</code> in declaration order. Anonymous arrays
-follow the structs. The assembler visits fields first, then function
+<li><strong>types</strong>: one entry per <code>.type</code> in declaration order. Anonymous arrays
+follow the declarations. The assembler visits type bodies first, then function
 parameters and results, then instruction operands in address order. Inner
 arrays precede outer arrays. Each distinct element type gets one anonymous
 array entry.</li>
@@ -261,7 +261,7 @@ array entry.</li>
 <li><strong>strings</strong>: each distinct string once, at its first occurrence, in this
 order: function names in <code>.func</code> order; then parameter names, by function and
 then by position; then file names in <code>.func</code> order; then <code>.const str</code>
-literals in <code>.const</code> order, then struct and field names in declaration order.
+literals in <code>.const</code> order, then type and field names in declaration order.
 Lowering appends the string literals that
 <code>.text</code> instructions intern, in address order. The same file always yields
 the same table.</li>
@@ -283,11 +283,17 @@ agreement with the consuming loader. See
 <a href="/vihaco/guide/parser-advanced">loading SST programs</a> for declaration preparation and
 custom contexts.</p>
 <h3 id="structs-and-arrays">Structs and arrays</h3>
-<p>Declare a layout with <code>.struct @Point(x: u64, y: u64)</code>. In a signature,
-<code>struct 0</code> means the first struct declared in the section. Struct fields may
-reference other declared structs, including their own type. Array types use
-<code>array &#x3C;element type></code>, such as <code>array f64</code> or <code>array struct 0</code>. A type may
-contain up to 32 nested array levels.</p>
+<pre><code class="language-text">.type @Duration u64
+.type @Point struct(x: u64, y: u64)
+.type @Path array @Point
+.type @Samples array @Point
+.func @draw(points: @Path), locals 1
+</code></pre>
+<p>Each declaration creates a distinct type in this section. Fields can refer
+to later declarations or their own type. Use <code>@Point</code> wherever that type is
+needed. References can also be primitive scalars, <code>str</code>, <code>fn</code> or inline arrays
+with up to 32 nested <code>array</code> prefixes. Every occurrence of <code>array @Point</code>
+shares one anonymous ID, distinct from both <code>@Path</code> and <code>@Samples</code>.</p>
 <p>The standard CPU dialect provides these instructions. Prefix each mnemonic
 with the CPU’s device route and dialect, for example
 <code>cpu::cpu::get_field @Point.y</code>.</p>
@@ -336,11 +342,13 @@ with the CPU’s device route and dialect, for example
 
 
 
-<table><thead><tr><th>Instruction</th><th>Operation</th></tr></thead><tbody><tr><td><code>struct_new @Point</code></td><td>Consume the field values in declaration order and return a struct reference. A numeric struct index also works.</td></tr><tr><td><code>get_field @Point.y</code></td><td>Consume a struct reference and return the field value.</td></tr><tr><td><code>set_field @Point.y</code></td><td>Consume a struct reference and a value and replace that field.</td></tr><tr><td><code>array_new T, N</code></td><td>Consume N elements and return an array reference.</td></tr><tr><td><code>array_reserve T</code></td><td>Consume a capacity and return a reference to an empty array.</td></tr><tr><td><code>array_push T</code></td><td>Consume an array reference and element, append within capacity, and return the reference.</td></tr><tr><td><code>array_get T</code> / <code>array_set T</code></td><td>Read or replace a slot within the current length. Indices are <code>u64</code>.</td></tr><tr><td><code>array_len</code></td><td>Consume an array reference and return its length.</td></tr><tr><td><code>heap_dealloc</code></td><td>Consume and free a reference to any heap object.</td></tr></tbody></table>
-<p>Field instructions also accept a struct index and field slot, such as
-<code>get_field 0, 1</code>. Array instructions accept named struct element types, such
-as <code>array_new struct @Point, 4</code>. The CPU checks struct and array tags at
-runtime and rejects references to deallocated objects.</p>
+<table><thead><tr><th>Instruction</th><th>Operation</th></tr></thead><tbody><tr><td><code>struct_new @Point</code></td><td>Consume the field values in declaration order and return a struct reference.</td></tr><tr><td><code>get_field @Point.y</code></td><td>Consume a struct reference and return the field value.</td></tr><tr><td><code>set_field @Point.y</code></td><td>Consume a struct reference and a value and replace that field.</td></tr><tr><td><code>array_new T, N</code></td><td>Consume N elements and return an array reference.</td></tr><tr><td><code>array_reserve T</code></td><td>Consume a capacity and return a reference to an empty array.</td></tr><tr><td><code>array_push T</code></td><td>Consume an array reference and element, append within capacity, and return the reference.</td></tr><tr><td><code>array_get T</code> / <code>array_set T</code></td><td>Read or replace a slot within the current length. Indices are <code>u64</code>.</td></tr><tr><td><code>array_len</code></td><td>Consume an array reference and return its length.</td></tr><tr><td><code>heap_dealloc</code></td><td>Consume and free a reference to any heap object.</td></tr></tbody></table>
+<p>In these instructions <code>T</code> is the whole array type. With two point references
+on the stack, <code>array_new @Path, 2</code> creates a path. Push index zero and use
+<code>array_get @Path</code> to read the first point. Reading it with <code>array_get @Samples</code>
+fails at runtime. Using <code>array_get @Point</code> fails at load time because
+<code>@Point</code> denotes a struct. The CPU checks the container’s kind and ID, bounds
+and reference lifetime. It cannot infer the type of an arbitrary stored word.</p>
 <h2 id="constants-strings-and-symbol-resolution">Constants, strings, and symbol resolution</h2>
 <p><code>MetadataLoweringContext</code> resolves symbols through the whole section’s table
 and returns absolute, section-local addresses. Function lookup preserves the
@@ -506,7 +514,7 @@ fn main() {
 }
 </code></pre>
 <p>For <a href="/vihaco/guide/first-machine"><code>first-machine.sst</code></a> the result is:</p>
-<pre><code class="language-text">sst v2
+<pre><code class="language-text">sst v3
 
 .section main
 .header
@@ -575,7 +583,7 @@ the item. If a comment’s position inside a declaration cannot be matched to th
 printed declaration, it is moved above the declaration. A multiline
 declaration with an inline <code>;;</code> comment keeps its line breaks so the
 comment remains a user comment. A comment outside
-every block (before <code>sst v2</code>, before the first <code>.global</code> or <code>.section</code>, or
+every block (before <code>sst v3</code>, before the first <code>.global</code> or <code>.section</code>, or
 between <code>.section</code> and its first block) stays directly above the directive
 that follows it.</p>
 <p>Generated comments are rewritten every time: every own-line <code>;;</code> comment is
@@ -657,7 +665,7 @@ struct Fpga {
 }
 
 fn main() {
-    let text = "sst v2\n\
+    let text = "sst v3\n\
         .section main\n.header\n.func @main() -> u64, locals 0\n.text\n@main:\n\
         execution::program::const_u64 1\ncalculator::arithmetic::add\n\
         .section fpga\n.header\n.func @play(), locals 0\n.text\n@play:\npulser::pulse::wait 10\n";

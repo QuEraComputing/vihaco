@@ -35,7 +35,7 @@ header declarations, the section’s flat code stream, and its symbol table: one
 <code>Symbol { name, address }</code> for each <code>@name:</code> definition in <code>.text</code>.</p>
 <h2 id="collect-declarations-before-lowering">Collect declarations before lowering</h2>
 <p>Use <code>HeaderDeclarations&#x3C;Declaration></code> to parse the header one directive per
-line. The standard directives (<code>.file</code>, <code>.func</code>, <code>.struct</code>, <code>.entry</code>, <code>.const</code>,
+line. The standard directives (<code>.file</code>, <code>.func</code>, <code>.type</code>, <code>.entry</code>, <code>.const</code>,
 <code>.source_symbol</code>) are <code>ProgramDirective</code> values; an application enum adds its
 own directives next to them and implements <code>StandardDirective</code>, so the checker
 and formatter can find the standard ones:</p>

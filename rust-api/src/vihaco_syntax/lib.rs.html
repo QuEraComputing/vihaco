@@ -97,7 +97,7 @@
 <a href=#97 id=97 data-nosnippet>97</a>    <span class="kw">impl </span>vihaco_bytecode::SSTHeader <span class="kw">for </span>NoHeader {}
 <a href=#98 id=98 data-nosnippet>98</a>
 <a href=#99 id=99 data-nosnippet>99</a>    <span class="kw">fn </span>parse(text: <span class="kw-2">&amp;</span>str) -&gt; eyre::Result&lt;ParsedModule&lt;StubInst, NoHeader&gt;&gt; {
-<a href=#100 id=100 data-nosnippet>100</a>        <span class="kw">let </span>source = <span class="macro">format!</span>(<span class="string">"sst v2\n.section main\n.text\n{text}"</span>);
+<a href=#100 id=100 data-nosnippet>100</a>        <span class="kw">let </span>source = <span class="macro">format!</span>(<span class="string">"sst v3\n.section main\n.text\n{text}"</span>);
 <a href=#101 id=101 data-nosnippet>101</a>        <span class="kw">let </span>file = vihaco_bytecode::SSTFile::&lt;vihaco_bytecode::NoContext&gt;::from_text(<span class="kw-2">&amp;</span>source)<span class="question-mark">?</span>;
 <a href=#102 id=102 data-nosnippet>102</a>        ParsedModule::&lt;StubInst, NoHeader&gt;::parse_section(file.section(<span class="string">"main"</span>).unwrap())
 <a href=#103 id=103 data-nosnippet>103</a>    }
@@ -182,7 +182,7 @@
 <a href=#182 id=182 data-nosnippet>182</a>        }
 <a href=#183 id=183 data-nosnippet>183</a>
 <a href=#184 id=184 data-nosnippet>184</a>        <span class="kw">let </span>file = vihaco_bytecode::SSTFile::&lt;vihaco_bytecode::NoContext&gt;::from_text(
-<a href=#185 id=185 data-nosnippet>185</a>            <span class="string">"sst v2\n.section main\n.text\nstub.dump foo\n"</span>,
+<a href=#185 id=185 data-nosnippet>185</a>            <span class="string">"sst v3\n.section main\n.text\nstub.dump foo\n"</span>,
 <a href=#186 id=186 data-nosnippet>186</a>        )
 <a href=#187 id=187 data-nosnippet>187</a>        .unwrap();
 <a href=#188 id=188 data-nosnippet>188</a>        <span class="macro">assert!</span>(
