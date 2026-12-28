@@ -177,7 +177,7 @@ pub fn main() -> eyre::Result&#x3C;()> {
     let mut metadata = header.into_iter().collect::&#x3C;ProgramHeader>().finish(NoInfo)?;
     let mut context = MetadataLoweringContext::new(&#x26;metadata, &#x26;symbols)?;
     let code = lower_code_with_metadata(code, &#x26;symbols, &#x26;metadata, &#x26;mut context)?;
-    metadata.strings = context.into_strings();
+    context.finish(&#x26;mut metadata);
     let module = metadata.into_module(code, symbols)?;
     let machine = Machine {
         execution: ExecutionState::new(),
@@ -219,7 +219,7 @@ table, the entry, and a string table derived from the names they mention.
 <code>MetadataLoweringContext</code> prepares symbol lookup and interns any string
 literals the instructions use, and <code>lower_code_with_metadata</code> checks the
 function declarations against the symbols and turns syntax instructions into
-executable ones. Storing <code>context.into_strings()</code> keeps those literals.
+executable ones. Calling <code>context.finish(&#x26;mut metadata)</code> transfers those literals and any interned array types.
 <a href="/vihaco/guide/parser-advanced">Loading SST programs</a> builds on this with custom
 headers and multiple sections.</p>
 <h2 id="why-there-is-metadata">Why there is metadata</h2>

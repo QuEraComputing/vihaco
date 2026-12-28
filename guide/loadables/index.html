@@ -37,12 +37,40 @@ metadata stay stable.</p>
 
 
 
-<table><thead><tr><th>Type</th><th>What it holds</th></tr></thead><tbody><tr><td><code>LocalModule&#x3C;I, Info></code></td><td>Runtime code, functions, structs, symbols, constants, strings, entry selection, source symbols, and application metadata</td></tr><tr><td><code>Image&#x3C;I, Info></code></td><td>The module as owned program data</td></tr><tr><td><code>Loadable&#x3C;Image&#x3C;I, Info>, M></code></td><td>The image paired with composite <code>M</code>, with methods to run and manage it</td></tr></tbody></table>
+<table><thead><tr><th>Type</th><th>What it holds</th></tr></thead><tbody><tr><td><code>LocalModule&#x3C;I, Info></code></td><td>Runtime code, functions, type definitions, symbols, constants, strings, entry selection, source symbols, and application metadata</td></tr><tr><td><code>Image&#x3C;I, Info></code></td><td>The module as owned program data</td></tr><tr><td><code>Loadable&#x3C;Image&#x3C;I, Info>, M></code></td><td>The image paired with composite <code>M</code>, with methods to run and manage it</td></tr></tbody></table>
 <p>For a machine with instruction set <code>I</code>, use <code>LocalModule&#x3C;I></code> and <code>Image&#x3C;I></code>.
 Both default to <code>NoInfo</code>. If the header carries application metadata such as
 <code>ExperimentInfo</code>, use <code>LocalModule&#x3C;I, ExperimentInfo></code> and
 <code>Image&#x3C;I, ExperimentInfo></code>. Function signatures and struct fields use
-<code>vihaco::Type</code>.</p>
+<code>vihaco::TypeRef</code>. Each <code>TypeRef::Defined(TypeId(i))</code> selects entry <code>i</code> of the
+section’s <code>types</code> table. Resolve IDs against the module that issued them.</p>
+<h3 id="building-types-in-rust">Building types in Rust</h3>
+<p>This example declares two distinct array types that share an element type.
+The two inline arrays share a third ID.</p>
+<pre><code class="language-rust">use vihaco::{ScalarType, TypeId, TypeRef};
+use vihaco::module::{ModuleBuilder, NoInfo, ProgramDirective, TypeBody, TypeDirective};
+
+let mut builder = ModuleBuilder::&#x3C;TypeId>::new();
+for name in ["Path", "Samples"] {
+    builder.declare(ProgramDirective::Type(TypeDirective {
+        name: name.into(),
+        body: TypeBody::Array(ScalarType::F64.into()),
+    }));
+}
+builder.emit_with(|cx| cx.type_id("Path"));
+builder.emit_with(|cx| cx.type_id("Samples"));
+for _ in 0..2 {
+    builder.emit_with(|cx| cx.intern_array(TypeRef::Scalar(ScalarType::F64)));
+}
+let module = builder.finish(NoInfo)?;
+assert_eq!(module.code, [TypeId(0), TypeId(1), TypeId(2), TypeId(2)]);
+</code></pre>
+<p>Use <code>TypeBody::Scalar</code> for a nominal scalar and <code>TypeBody::Struct</code> for
+ordered fields. A <code>TypeExpr::named("Path")</code> may refer to a later declaration.
+Use <code>.array()</code> on an expression for an inline array. The Rust builder accepts
+these forms today. SST v2 supports struct declarations and inline arrays.
+Emitting a named scalar or named array as v2 returns an error because
+the text would lose the declared identity.</p>
 <p>First build a valid module by parsing and lowering source or decoding a binary
 program. Then wrap it in <code>Image::new(module)</code> and pair it with a machine using
 <code>Loadable::new(image, machine)</code>. These constructors don’t parse or validate the

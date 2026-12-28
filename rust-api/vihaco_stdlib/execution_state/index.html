@@ -6,7 +6,7 @@ Component authors choose messages/effects, without implementing stack logic.
 Custom drivers can wrap <a href="fn.run.html" title="fn vihaco_stdlib::execution_state::run"><code>run</code></a> and <a href="fn.execute_instruction.html" title="fn vihaco_stdlib::execution_state::execute_instruction"><code>execute_instruction</code></a> to change
 initialization, instruction selection, and when control returns to the host.</p>
 
-<div class="example-wrap"><pre class="rust rust-example-rendered"><code><span class="kw">use </span>vihaco_abi::Type;
+<div class="example-wrap"><pre class="rust rust-example-rendered"><code><span class="kw">use </span>vihaco_abi::ScalarType;
 <span class="kw">use </span>vihaco_module::module::{LocalModule, FunctionInfo, Signature};
 <span class="kw">use </span>vihaco_runtime::{composite, field, Apply, BuildMessage, ReusableMessageRecipe, Execute, HasInstructionSet, Step};
 <span class="kw">use </span>vihaco_stdlib::{ExecutionState, Image, execution_state::execute, program::program};
@@ -77,9 +77,9 @@ initialization, instruction selection, and when control returns to the host.</p>
         Instruction::V_execution__program__Return(program::Return(<span class="number">1</span>)),
     ],
     main_function: <span class="prelude-val">Some</span>(<span class="number">0</span>),
-    structs: <span class="macro">vec!</span>[],
+    types: <span class="macro">vec!</span>[],
     functions: <span class="macro">vec!</span>[FunctionInfo {
-        name: <span class="number">0</span>, signature: Signature { params: <span class="macro">vec!</span>[], ret: <span class="macro">vec!</span>[Type::U64] },
+        name: <span class="number">0</span>, signature: Signature { params: <span class="macro">vec!</span>[], ret: <span class="macro">vec!</span>[ScalarType::U64.into()] },
         local_count: <span class="number">0</span>, start_address: <span class="number">0</span>, end_address: <span class="number">4</span>, file: <span class="number">0</span>,
     }],
     ..Default::default()

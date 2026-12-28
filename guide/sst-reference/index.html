@@ -30,7 +30,7 @@ Use <code>instruction_at</code> to select a device, <code>label</code> to mark a
 address, and <code>emit_with</code> to resolve operands after all labels and declarations
 are known. Branches and direct calls use instruction addresses. Function
 references use function-table indices.</p>
-<pre><code class="language-rust">use vihaco::{HasInstructionSet, Type, field};
+<pre><code class="language-rust">use vihaco::{HasInstructionSet, ScalarType, field};
 use vihaco::module::{FunctionDirective, NoInfo, ProgramDirective};
 use vihaco_sst::{Emitter, FormatOptions};
 use vihaco_stdlib::program::program;
@@ -40,7 +40,7 @@ let mut builder = Machine::module_builder();
 builder.declare(ProgramDirective::Function(FunctionDirective {
     name: "main".into(),
     params: vec![],
-    ret: vec![Type::U64],
+    ret: vec![ScalarType::U64.into()],
     locals: 0,
 }));
 builder.declare(ProgramDirective::Entry("main".into()));
@@ -251,7 +251,11 @@ parentheses.</p>
 <ul>
 <li><strong>functions</strong>: one per <code>.func</code>, in order; <code>.entry</code> and <code>.const fn</code> resolve to
 these indices.</li>
-<li><strong>structs</strong>: one per <code>.struct</code>, in order, with each field in declaration order.</li>
+<li><strong>types</strong>: one entry per <code>.struct</code> in declaration order. Anonymous arrays
+follow the structs. The assembler visits fields first, then function
+parameters and results, then instruction operands in address order. Inner
+arrays precede outer arrays. Each distinct element type gets one anonymous
+array entry.</li>
 <li><strong>constants</strong>: one per <code>.const</code>, in order.</li>
 <li><strong>source symbols</strong>: one per <code>.source_symbol</code>, in order.</li>
 <li><strong>strings</strong>: each distinct string once, at its first occurrence, in this
@@ -343,12 +347,12 @@ and returns absolute, section-local addresses. Function lookup preserves the
 <code>.func</code> indices. Its string lookup interns: a string already in the table
 (including the header’s strings) keeps its index, and a new one is appended,
 so <code>.text</code> string literals need no header entry. Store the completed table with
-<code>metadata.strings = context.into_strings()</code> before assembling the module.</p>
+<code>context.finish(&#x26;mut metadata)</code> before assembling the module.</p>
 <h2 id="validate-compiler-output">Validate compiler output</h2>
 <p>Load emitted files through the same path as the target application:
 <code>SSTFile::from_text</code>, <code>ParsedModule::parse_section</code>, assembling the directives
 with <code>ProgramHeader</code>, <code>MetadataLoweringContext::new</code>, <code>lower_code_with_metadata</code>,
-storing the interned strings, then <code>metadata.into_module(code, symbols)</code>. This
+storing the interned strings and array types, then <code>metadata.into_module(code, symbols)</code>. This
 binds each function to its symbol, rejects duplicate or missing symbols,
 derives instruction ranges, resolves symbolic operands, and checks standard
 constant references. Loading preserves directive order and does not invent
@@ -381,7 +385,7 @@ fn validate(source: &#x26;str) -> eyre::Result&#x3C;()> {
     let mut metadata = header.into_iter().collect::&#x3C;ProgramHeader>().finish(NoInfo)?;
     let mut context = MetadataLoweringContext::new(&#x26;metadata, &#x26;symbols)?;
     let code = lower_code_with_metadata(code, &#x26;symbols, &#x26;metadata, &#x26;mut context)?;
-    metadata.strings = context.into_strings();
+    context.finish(&#x26;mut metadata);
     let module = metadata.into_module(code, symbols)?;
     assert_eq!(module.code.len(), 2);
     assert_eq!(module.main_function, Some(0));
@@ -705,7 +709,7 @@ fn load(source: &#x26;str) -> eyre::Result&#x3C;Program> {
     let mut metadata = header.into_iter().collect::&#x3C;ProgramHeader>().finish(NoInfo)?;
     let mut context = MetadataLoweringContext::new(&#x26;metadata, &#x26;symbols)?;
     let code = lower_code_with_metadata(code, &#x26;symbols, &#x26;metadata, &#x26;mut context)?;
-    metadata.strings = context.into_strings();
+    context.finish(&#x26;mut metadata);
     metadata.into_module(code, symbols)
 }
 
