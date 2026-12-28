@@ -296,15 +296,15 @@ where
         .map(|instruction| instruction.raise(&probe))
         .collect();
     let unlabeled = probe.unlabeled();
-    let code = if unlabeled.is_empty()
+    let (code, context) = if unlabeled.is_empty()
         && let Ok(code) = first
     {
-        code
+        (code, probe)
     } else {
         let labels = synthesize_labels(&symbols, &unlabeled);
         symbols.extend(labels);
         let context = RaiseContext::with_symbols(module, &symbols)?;
-        module
+        let code = module
             .code
             .iter()
             .enumerate()
@@ -313,7 +313,8 @@ where
                     .raise(&context)
                     .wrap_err_with(|| format!("cannot raise the instruction at {address:#06x}"))
             })
-            .collect::<eyre::Result<_>>()?
+            .collect::<eyre::Result<_>>()?;
+        (code, context)
     };
     for (address, instruction) in code.iter().enumerate() {
         faithful_instruction(instruction)
@@ -321,7 +322,7 @@ where
     }
 
     let standard = header_directives(module)?;
-    check_ranges(module, &standard, &symbols)?;
+    check_ranges(module, &standard, &symbols, &context)?;
     let mut header = module.extra.extra_directives()?;
     header.extend(standard.into_iter().map(D::from));
     for declaration in &header {
@@ -397,12 +398,14 @@ fn check_ranges<I, Info>(
     module: &LocalModule<I, Info>,
     standard: &[ProgramDirective],
     symbols: &[Symbol],
+    context: &RaiseContext,
 ) -> eyre::Result<()> {
-    let metadata = standard
+    let mut metadata = standard
         .iter()
         .cloned()
         .collect::<ProgramHeader>()
         .finish(NoInfo)?;
+    context.check_array_order(&mut metadata)?;
     let functions = metadata.resolve_functions(symbols, module.code.len())?;
     for (index, (function, rebuilt)) in module.functions.iter().zip(&functions).enumerate() {
         eyre::ensure!(

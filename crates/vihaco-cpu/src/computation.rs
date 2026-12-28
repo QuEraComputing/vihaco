@@ -7,28 +7,29 @@
 pub mod cpu {
     use crate::{
         FieldSlot, StructLayout,
-        field::{FieldOperand, StructOperand, TypeOperand},
+        field::{FieldOperand, StructOperand},
     };
-    use vihaco_abi::Type;
+    use vihaco_abi::TypeId;
+    use vihaco_module::module::TypeExpr;
 
     /// Pop `$1` values of the element type (pushed in order) and push a
     /// reference to a full array holding them.
     #[instruction]
-    #[pattern = "'array_new $0:TypeOperand `,` $1"]
-    pub struct ArrayNew(pub Type, pub u32);
+    #[pattern = "'array_new $0:TypeExpr `,` $1"]
+    pub struct ArrayNew(pub TypeId, pub u32);
 
     /// Pop an index (u64) and an array reference and push that element.
-    /// Fails unless the array's element type is the given type.
+    /// Fails unless the array's type is the given type.
     #[instruction]
-    #[pattern = "'array_get $0:TypeOperand"]
-    pub struct ArrayGet(pub Type);
+    #[pattern = "'array_get $0:TypeExpr"]
+    pub struct ArrayGet(pub TypeId);
 
     /// Pop a value, an index (u64), and an array reference (reference pushed
     /// first) and overwrite that element. The index must be below the current
-    /// length. Fails unless the array's element type is the given type.
+    /// length. Fails unless the array's type is the given type.
     #[instruction]
-    #[pattern = "'array_set $0:TypeOperand"]
-    pub struct ArraySet(pub Type);
+    #[pattern = "'array_set $0:TypeExpr"]
+    pub struct ArraySet(pub TypeId);
 
     /// Free a heap object of any kind.
     #[instruction]
@@ -36,17 +37,17 @@ pub mod cpu {
     pub struct HeapDealloc;
 
     /// Pop a capacity (u64) and push a reference to an empty array of the
-    /// element type that can be appended to up to that capacity.
+    /// given array type that can be appended to up to that capacity.
     #[instruction]
-    #[pattern = "'array_reserve $0:TypeOperand"]
-    pub struct ArrayReserve(pub Type);
+    #[pattern = "'array_reserve $0:TypeExpr"]
+    pub struct ArrayReserve(pub TypeId);
 
     /// Pop a value and an array reference, append the value (the array must be
     /// below capacity), and push the reference back. Fails unless the array's
-    /// element type is the given type.
+    /// type is the given type.
     #[instruction]
-    #[pattern = "'array_push $0:TypeOperand"]
-    pub struct ArrayPush(pub Type);
+    #[pattern = "'array_push $0:TypeExpr"]
+    pub struct ArrayPush(pub TypeId);
 
     /// Pop a reference to an array of any element type and push its current
     /// length as a u64.

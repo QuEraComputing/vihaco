@@ -400,7 +400,7 @@ mod tests {
     }
 
     /// `loadable.sst` in the formatter's canonical layout.
-    const FORMATTED: &str = r#"sst v2
+    const FORMATTED: &str = r#"sst v3
 
 .section controller
 .header

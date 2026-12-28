@@ -39,6 +39,7 @@ pub struct MetadataLoweringContext {
     names: HashMap<String, TypeId>,
     structs: HashMap<u32, StructFields>,
     arrays: ArrayInterner,
+    array_ids: std::collections::HashSet<TypeId>,
 }
 
 #[derive(Debug)]
@@ -114,6 +115,14 @@ impl MetadataLoweringContext {
             strings,
             functions,
             names,
+            array_ids: metadata
+                .types
+                .iter()
+                .enumerate()
+                .filter_map(|(i, d)| {
+                    matches!(d.kind, TypeKind::Array(_)).then_some(TypeId(i as u32))
+                })
+                .collect(),
             arrays: ArrayInterner::seeded(&metadata.types)?,
             structs,
             symbols: table,
@@ -130,11 +139,17 @@ impl MetadataLoweringContext {
 
     /// Resolve an instruction operand against the header and intern inline arrays.
     pub fn resolve_type(&mut self, expr: &crate::module::TypeExpr) -> eyre::Result<TypeRef> {
-        expr.resolve(
-            &self.names,
-            |i| self.structs.contains_key(&i),
-            &mut self.arrays,
-        )
+        expr.resolve(&self.names, &mut self.arrays)
+    }
+
+    /// Require a whole array type, preserving nominal identity.
+    pub fn array_id(&mut self, expr: &crate::module::TypeExpr) -> eyre::Result<TypeId> {
+        if let TypeRef::Defined(id) = self.resolve_type(expr)?
+            && (self.array_ids.contains(&id) || self.arrays.is_new(id))
+        {
+            return Ok(id);
+        }
+        eyre::bail!("expected an array type");
     }
 
     /// Resolve or append an anonymous array, preserving named identities.
@@ -142,7 +157,7 @@ impl MetadataLoweringContext {
         self.arrays.intern(element)
     }
 
-    /// Resolve a v2 struct operand against the unified table.
+    /// Resolve a struct operand against the unified table.
     pub fn struct_index(&self, name: &str) -> eyre::Result<u32> {
         let id = self
             .names

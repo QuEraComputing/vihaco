@@ -19,7 +19,7 @@ fn check(text: &str) -> Vec<String> {
 /// entry `main`). `.text` starts on line `6 + functions.len()`.
 fn program(functions: &[&str], text: &str) -> String {
     format!(
-        "sst v2\n.section main\n.header\n{}.text\n{text}",
+        "sst v3\n.section main\n.header\n{}.text\n{text}",
         header(functions)
     )
 }
@@ -36,7 +36,7 @@ fn a_well_formed_program_checks_clean() {
 
 #[test]
 fn framing_reports_every_error() {
-    let text = "sst v2\nstray content\nmore stray\n.section main\n.header\n.header\n.text\n\
+    let text = "sst v3\nstray content\nmore stray\n.section main\n.header\n.header\n.text\n\
                 .section main\n.global\n.section\n.section a b\n";
     let report = check_framing(&source(text));
     assert_eq!(
@@ -73,11 +73,11 @@ fn framing_reports_every_error() {
 #[test]
 fn version_line_problems() {
     for (text, expected) in [
-        ("", "1:1: expected `sst v2`"),
-        ("\n.section main\n", "2:1: expected `sst v2`"),
+        ("", "1:1: expected `sst v3`"),
+        ("\n.section main\n", "2:1: expected `sst v3`"),
         (
-            "sst v3\n.section main\n",
-            "1:1: unsupported sst version 3 (expected 2)",
+            "sst v2\n.section main\n",
+            "1:1: unsupported sst version 2 (expected 3)",
         ),
     ] {
         assert_eq!(
@@ -90,7 +90,7 @@ fn version_line_problems() {
 
 #[test]
 fn header_syntax_errors_are_all_reported() {
-    let text = "sst v2\n.section main\n.header\n.func @main(), locals 0\n.fnc @x(), locals 0\n\
+    let text = "sst v3\n.section main\n.header\n.func @main(), locals 0\n.fnc @x(), locals 0\n\
                 .func @y() -> u64\nbogus ; old terminator\n.func @z(\n.entry @main .entry @main\n\
                 .text\n@main:\n    t.halt\n";
     assert_eq!(
@@ -107,7 +107,7 @@ fn header_syntax_errors_are_all_reported() {
 
 #[test]
 fn malformed_header_declarations_do_not_hide_undefined_labels() {
-    let text = "sst v2\n.section main\n.header\n.func @main(), locals 0\n.fnc @x(), locals 0\n\
+    let text = "sst v3\n.section main\n.header\n.func @main(), locals 0\n.fnc @x(), locals 0\n\
                 .entry @main\n.text\n@main: t.br @missing\n";
     assert_eq!(
         check(text),
@@ -170,7 +170,7 @@ fn symbols_bindings_and_lowering_are_checked_together() {
 
 #[test]
 fn header_directive_errors_are_all_reported() {
-    let text = r#"sst v2
+    let text = r#"sst v3
 .section main
 .header
 .file "f.sst"
@@ -212,7 +212,7 @@ fn header_directive_errors_are_all_reported() {
 
 #[test]
 fn an_invalid_local_count_preserves_the_declared_function_for_lowering() {
-    let text = "sst v2\n.section main\n.header\n.func @main(x: u64), locals 0\n\
+    let text = "sst v3\n.section main\n.header\n.func @main(x: u64), locals 0\n\
                 .entry @main\n.const fn @main\n.text\n@main: t.call 0, @main\n  t.br @missing\n";
     assert_eq!(
         check(text),
@@ -226,7 +226,7 @@ fn an_invalid_local_count_preserves_the_declared_function_for_lowering() {
 #[test]
 fn sections_without_functions_are_valid() {
     assert_eq!(
-        check("sst v2\n.section main\n.text\n@start: t.halt\n"),
+        check("sst v3\n.section main\n.text\n@start: t.halt\n"),
         Vec::<String>::new()
     );
 }
@@ -237,14 +237,14 @@ fn global_context_and_required_sections() {
         ".global\n    unexpected\n{}",
         program(&["main"], "@main: t.halt\n")
     )
-    .replacen("sst v2\n", "", 1);
-    let text = format!("sst v2\n{text}");
+    .replacen("sst v3\n", "", 1);
+    let text = format!("sst v3\n{text}");
     assert_eq!(
         check(&text),
         ["2:1: invalid global context: NoContext accepts only an empty global section"]
     );
 
-    let broken = "sst v2\n.section main\n.text\n    t.bogus\n";
+    let broken = "sst v3\n.section main\n.text\n    t.bogus\n";
     let report = ProgramChecker::<Machine>::new()
         .require_sections(["controller"])
         .check(&source(broken));
@@ -261,7 +261,7 @@ fn every_section_is_checked() {
         )
     };
     let text = format!(
-        "sst v2\n{}{}",
+        "sst v3\n{}{}",
         section("first", "@main: t.push x\n"),
         section("second", "@main: t.br @nowhere\n")
     );
@@ -314,7 +314,7 @@ impl StandardDirective for Declaration {
 #[test]
 fn custom_header_declarations() {
     let text = format!(
-        "sst v2\n.section main\n.header\nexperiment.description \"x\"\n{}.text\n@main: t.halt\n",
+        "sst v3\n.section main\n.header\nexperiment.description \"x\"\n{}.text\n@main: t.halt\n",
         header(&["main"])
     );
     let report = ProgramChecker::<Machine>::new()

@@ -8,7 +8,7 @@ pub use crate::program_header::{
     StandardDirective,
 };
 pub use crate::program_metadata::ProgramMetadata;
-pub use crate::types::{TypeBody, TypeDef, TypeDirective, TypeExpr, TypeKind, v2_type};
+pub use crate::types::{TypeBody, TypeDef, TypeDirective, TypeExpr, TypeKind, type_expr};
 use vihaco_abi::{Scalar, TypeRef};
 
 /// Index into a section's interned strings.
@@ -193,21 +193,28 @@ where
                     .get(index as usize)
                     .map_or_else(|| format!("#{index}"), Clone::clone)
             };
+            let spelling = |ty: TypeRef| {
+                use vihaco_parser::Print;
+                type_expr(ty, &self.types, &self.strings)
+                    .ok()
+                    .and_then(|expr| expr.to_source().ok())
+                    .unwrap_or_else(|| ty.to_string())
+            };
             for (index, def) in self.types.iter().enumerate() {
                 write!(f, "0x{index:04X} ")?;
                 if let Some(id) = def.name {
-                    write!(f, "{} ", name(id))?;
+                    write!(f, "@{} ", name(id))?;
                 }
                 match &def.kind {
                     TypeKind::Scalar(ty) => writeln!(f, "{ty}")?,
-                    TypeKind::Array(elem) => writeln!(f, "array {elem}")?,
+                    TypeKind::Array(elem) => writeln!(f, "array {}", spelling(*elem))?,
                     TypeKind::Struct(fields) => {
                         write!(f, "struct(")?;
                         for (i, field) in fields.iter().enumerate() {
                             if i > 0 {
                                 write!(f, ", ")?;
                             }
-                            write!(f, "{}: {}", name(field.name), field.ty)?;
+                            write!(f, "{}: {}", name(field.name), spelling(field.ty))?;
                         }
                         writeln!(f, ")")?;
                     }

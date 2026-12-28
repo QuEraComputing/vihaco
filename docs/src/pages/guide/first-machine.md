@@ -26,7 +26,7 @@ and selects it as the entry, so the loader can check the program before running
 it.
 
 ```text
-sst v2
+sst v3
 
 .section main
 .header

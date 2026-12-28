@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The vihaco Authors
 // SPDX-License-Identifier: MIT
 
-use vihaco_abi::{Type, traits::Reset, word::*};
+use vihaco_abi::{TypeId, traits::Reset, word::*};
 use vihaco_cpu::CPU;
 use vihaco_module::module::LocalModule;
 use vihaco_module::module::{FunctionInfo, Signature};
@@ -150,48 +150,25 @@ impl Machine {
     }
 }
 
-struct NumericContext;
-
-impl vihaco_stdlib::program::lower::LabelLookup for NumericContext {
-    fn label_address(&self, _: &str) -> eyre::Result<u32> {
-        Err(eyre::eyre!("numeric fixture"))
-    }
-}
-
-impl vihaco_stdlib::program::lower::FunctionLookup for NumericContext {
-    fn function_address(&self, _: &str) -> eyre::Result<u32> {
-        Err(eyre::eyre!("numeric fixture"))
-    }
-    fn function_index(&self, _: &str) -> eyre::Result<u32> {
-        Err(eyre::eyre!("numeric fixture"))
-    }
-}
-
-impl vihaco_stdlib::program::lower::StringIntern for NumericContext {
-    fn intern_string(&mut self, _: &str) -> eyre::Result<u32> {
-        Err(eyre::eyre!("numeric fixture"))
-    }
-}
-
-// Numeric struct operands are still checked against a table: struct 0 has two
-// fields, struct 1 has one.
-impl vihaco_cpu::field::StructLookup for NumericContext {
-    fn struct_index(&self, _: &str) -> eyre::Result<u32> {
-        Err(eyre::eyre!("numeric fixture"))
-    }
-    fn struct_field_count(&self, struct_index: u32) -> eyre::Result<u32> {
-        match struct_index {
-            0 => Ok(2),
-            1 => Ok(1),
-            _ => Err(eyre::eyre!("numeric fixture has no struct {struct_index}")),
-        }
-    }
-    fn field_index(&self, _: u32, _: &str) -> eyre::Result<u32> {
-        Err(eyre::eyre!("numeric fixture"))
-    }
-}
-
 fn machine(code: &[&str]) -> (Program, Machine) {
+    use vihaco_module::{
+        loader::MetadataLoweringContext,
+        module::{NoInfo, ProgramDirective, ProgramHeader},
+    };
+    let header: ProgramHeader = [
+        ".type @Point struct(x: u64, y: u64)",
+        ".type @Unit struct(x: u64)",
+    ]
+    .map(|line| {
+        ProgramDirective::parser()
+            .parse(line)
+            .into_result()
+            .unwrap()
+    })
+    .into_iter()
+    .collect();
+    let mut metadata = header.finish(NoInfo).unwrap();
+    let mut context = MetadataLoweringContext::new(&metadata, &[]).unwrap();
     let module = LocalModule {
         code: code
             .iter()
@@ -200,11 +177,15 @@ fn machine(code: &[&str]) -> (Program, Machine) {
                     .parse(source)
                     .into_result()
                     .unwrap()
-                    .lower(&mut NumericContext)
+                    .lower(&mut context)
                     .unwrap()
             })
             .collect::<Vec<Instruction>>(),
-        types: vec![],
+        types: {
+            context.finish(&mut metadata);
+            metadata.types
+        },
+        strings: metadata.strings,
         main_function: Some(0),
         functions: vec![FunctionInfo {
             name: 0,
@@ -420,15 +401,14 @@ fn execution_failures_preserve_consumption_and_faulting_pc() {
     assert_eq!(vm.program.stack(), &[0, 999]); // Invalid reference remains unconsumed.
 }
 
+// Lowering interns the first array type after @Point and @Unit.
+const U64_ARRAY: TypeId = TypeId(2);
+
 fn machine_with_array_param(code: &[&str]) -> (Program, Machine) {
     let (mut module, vm) = machine(code);
-    module.types.push(vihaco_module::module::TypeDef {
-        name: None,
-        kind: vihaco_module::module::TypeKind::Array(vihaco_abi::ScalarType::U64.into()),
-    });
     module.functions[0].signature.params = vec![vihaco_module::module::Parameter {
         name: 0,
-        ty: vihaco_abi::TypeId(0).into(),
+        ty: U64_ARRAY.into(),
     }];
     (module, vm)
 }
@@ -438,18 +418,18 @@ fn instructions_can_read_and_free_a_moved_array() {
     let (module, mut vm) = machine_with_array_param(&[
         "program::program::load_u64 0",
         "program::program::const_u64 0",
-        "cpu::cpu::array_get u64",
+        "cpu::cpu::array_get array u64",
         "program::program::load_u64 0",
         "program::program::const_u64 1",
-        "cpu::cpu::array_get u64",
+        "cpu::cpu::array_get array u64",
         "program::program::load_u64 0",
         "cpu::cpu::heap_dealloc",
         "program::program::ret 2",
     ]);
-    let id = vm.cpu.alloc_array(Type::U64, vec![19, 7]);
+    let id = vm.cpu.alloc_array(U64_ARRAY, vec![19, 7]);
     execute(&module, &mut vm, &[id]).unwrap();
     assert_eq!(vm.program.stack(), &[19, 7]);
-    assert!(vm.cpu.array_slice(id, &Type::U64).is_err());
+    assert!(vm.cpu.array_slice(id, U64_ARRAY).is_err());
     assert!(vm.cpu.dealloc(id).is_err());
 }
 
@@ -459,49 +439,49 @@ fn moved_arrays_allow_updates_but_not_pushes_into_spare_capacity() {
         "program::program::load_u64 0",
         "program::program::const_u64 0",
         "program::program::const_u64 42",
-        "cpu::cpu::array_set u64",
+        "cpu::cpu::array_set array u64",
         "program::program::load_u64 0",
         "program::program::const_u64 7",
-        "cpu::cpu::array_push u64",
+        "cpu::cpu::array_push array u64",
     ]);
     let mut words = Vec::with_capacity(2);
     words.push(1);
-    let id = vm.cpu.alloc_array(Type::U64, words);
+    let id = vm.cpu.alloc_array(U64_ARRAY, words);
     let error = execute(&module, &mut vm, &[id]).unwrap_err();
     assert!(error.to_string().contains("is full"), "{error:#}");
-    assert_eq!(vm.cpu.array_slice(id, &Type::U64).unwrap(), &[42]);
+    assert_eq!(vm.cpu.array_slice(id, U64_ARRAY).unwrap(), &[42]);
 }
 
 #[test]
 fn host_can_borrow_and_free_instruction_allocations() {
     let (module, mut vm) = machine(&[
         "program::program::const_u64 3",
-        "cpu::cpu::array_reserve u64",
+        "cpu::cpu::array_reserve array u64",
         "program::program::const_u64 7",
-        "cpu::cpu::array_push u64",
+        "cpu::cpu::array_push array u64",
         "program::program::const_u64 9",
-        "cpu::cpu::array_push u64",
+        "cpu::cpu::array_push array u64",
         "program::program::const_u64 2",
-        "cpu::cpu::array_reserve u64",
+        "cpu::cpu::array_reserve array u64",
         "program::program::const_u64 1",
-        "cpu::cpu::struct_new 1",
+        "cpu::cpu::struct_new @Unit",
         "program::program::ret 3",
     ]);
     execute(&module, &mut vm, &[]).unwrap();
     let [array, empty, object] = vm.program.stack()[..] else {
         panic!("expected three heap references");
     };
-    assert_eq!(vm.cpu.array_slice(array, &Type::U64).unwrap(), &[7, 9]);
-    assert!(vm.cpu.array_slice(empty, &Type::U64).unwrap().is_empty());
-    assert!(vm.cpu.array_slice(empty, &Type::F64).is_err());
-    assert!(vm.cpu.array_slice(object, &Type::U64).is_err());
+    assert_eq!(vm.cpu.array_slice(array, U64_ARRAY).unwrap(), &[7, 9]);
+    assert!(vm.cpu.array_slice(empty, U64_ARRAY).unwrap().is_empty());
+    assert!(vm.cpu.array_slice(empty, TypeId(3)).is_err());
+    assert!(vm.cpu.array_slice(object, U64_ARRAY).is_err());
     vm.cpu.dealloc(object).unwrap();
     vm.cpu.dealloc(array).unwrap();
 
     let (read, _) = machine_with_array_param(&[
         "program::program::load_u64 0",
         "program::program::const_u64 0",
-        "cpu::cpu::array_get u64",
+        "cpu::cpu::array_get array u64",
     ]);
     vm.program.reset();
     let error = execute(&read, &mut vm, &[array]).unwrap_err();
@@ -517,10 +497,10 @@ fn heap_transfers_use_program_operands_and_preserve_device_state() {
     let (mut module, mut vm) = machine(&[
         "program::program::const_u64 7",
         "program::program::const_u64 9",
-        "cpu::cpu::array_new u64, 2",
+        "cpu::cpu::array_new array u64, 2",
         "program::program::dup",
         "program::program::const_u64 1",
-        "cpu::cpu::array_get u64",
+        "cpu::cpu::array_get array u64",
         "program::program::ret 2",
     ]);
     execute(&module, &mut vm, &[]).unwrap();
@@ -539,7 +519,7 @@ fn heap_transfers_use_program_operands_and_preserve_device_state() {
     let (readback, _) = machine_with_array_param(&[
         "program::program::load_u64 0",
         "program::program::const_u64 0",
-        "cpu::cpu::array_get u64",
+        "cpu::cpu::array_get array u64",
         "program::program::ret 1",
     ]);
     module = readback;
@@ -552,11 +532,11 @@ fn heap_transfers_use_program_operands_and_preserve_device_state() {
     // References use all 64 bits (slot + generation) and pass through locals intact.
     let (module, mut raw) = machine(&[
         "program::program::const_u64 1",
-        "cpu::cpu::array_reserve u64",
+        "cpu::cpu::array_reserve array u64",
         "program::program::store_u64 0",
         "program::program::load_u64 0",
         "program::program::const_u64 7",
-        "cpu::cpu::array_push u64",
+        "cpu::cpu::array_push array u64",
         "cpu::cpu::array_len",
         "program::program::ret 1",
     ]);
@@ -565,11 +545,11 @@ fn heap_transfers_use_program_operands_and_preserve_device_state() {
     // A number that only matches the slot index is not a reference.
     let (module, mut raw) = machine(&[
         "program::program::const_u64 1",
-        "cpu::cpu::array_reserve u64",
+        "cpu::cpu::array_reserve array u64",
         "program::program::store_u64 0",
         "program::program::const_u64 1",
         "program::program::const_u64 7",
-        "cpu::cpu::array_push u64",
+        "cpu::cpu::array_push array u64",
     ]);
     let error = execute(&module, &mut raw, &[]).unwrap_err();
     assert!(
@@ -578,7 +558,7 @@ fn heap_transfers_use_program_operands_and_preserve_device_state() {
             .contains("invalid or has been deallocated"),
         "{error:#}"
     );
-    for operation in ["array_new u64, 2", "array_push u64"] {
+    for operation in ["array_new array u64, 2", "array_push array u64"] {
         let operation = format!("cpu::cpu::{operation}");
         let (module, mut vm) = machine(&["program::program::const_u64 7", &operation]);
         assert!(execute(&module, &mut vm, &[]).is_err());
@@ -588,7 +568,7 @@ fn heap_transfers_use_program_operands_and_preserve_device_state() {
     let (module, mut vm) = machine(&[
         "program::program::const_u64 7",
         "program::program::const_u64 9",
-        "cpu::cpu::array_new u64, 2",
+        "cpu::cpu::array_new array u64, 2",
         "program::program::dup",
         "program::program::dup",
         "cpu::cpu::array_len",
@@ -596,7 +576,7 @@ fn heap_transfers_use_program_operands_and_preserve_device_state() {
         "cpu::cpu::heap_dealloc",
         // The remaining copy of the reference is now stale.
         "program::program::const_u64 0",
-        "cpu::cpu::array_get u64",
+        "cpu::cpu::array_get array u64",
     ]);
     let error = execute(&module, &mut vm, &[]).unwrap_err();
     assert!(error.to_string().contains("deallocated"));
@@ -610,18 +590,18 @@ fn struct_new_allocates_tagged_structs_and_fields_are_type_checked() {
     let (module, mut vm) = machine(&[
         "program::program::const_u64 7",
         "program::program::const_u64 9",
-        "cpu::cpu::struct_new 0",
+        "cpu::cpu::struct_new @Point",
         "program::program::dup",
         "program::program::const_u64 4",
-        "cpu::cpu::set_field 0, 1",
+        "cpu::cpu::set_field @Point.y",
         "program::program::dup",
-        "cpu::cpu::get_field 0, 0",
+        "cpu::cpu::get_field @Point.x",
         "program::program::store_u64 0",
-        "cpu::cpu::get_field 0, 1",
+        "cpu::cpu::get_field @Point.y",
         "program::program::load_u64 0",
         "program::program::ret 2",
     ]);
-    // `struct_new 0` popped exactly the table's two fields.
+    // `struct_new @Point` popped exactly the table's two fields.
     execute(&module, &mut vm, &[]).unwrap();
     assert_eq!(vm.program.stack(), &[4, 7]);
 
@@ -629,8 +609,8 @@ fn struct_new_allocates_tagged_structs_and_fields_are_type_checked() {
     // error at the faulting pc, even though slot 0 exists in both.
     let (module, mut vm) = machine(&[
         "program::program::const_u64 7",
-        "cpu::cpu::struct_new 1",
-        "cpu::cpu::get_field 0, 0",
+        "cpu::cpu::struct_new @Unit",
+        "cpu::cpu::get_field @Point.x",
     ]);
     let error = execute(&module, &mut vm, &[]).unwrap_err();
     assert!(
@@ -643,19 +623,17 @@ fn struct_new_allocates_tagged_structs_and_fields_are_type_checked() {
     let (module, mut vm) = machine(&[
         "program::program::const_u64 7",
         "program::program::const_u64 9",
-        "cpu::cpu::array_new u64, 2",
-        "cpu::cpu::get_field 0, 0",
+        "cpu::cpu::array_new array u64, 2",
+        "cpu::cpu::get_field @Point.x",
     ]);
     let error = execute(&module, &mut vm, &[]).unwrap_err();
     assert!(
-        error
-            .to_string()
-            .contains("is array u64, expected struct 0"),
+        error.to_string().contains("is array 2, expected struct 0"),
         "{error:#}"
     );
     let (module, mut vm) = machine(&[
         "program::program::const_u64 7",
-        "cpu::cpu::struct_new 1",
+        "cpu::cpu::struct_new @Unit",
         "cpu::cpu::array_len",
     ]);
     let error = execute(&module, &mut vm, &[]).unwrap_err();

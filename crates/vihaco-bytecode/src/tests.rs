@@ -458,7 +458,7 @@ fn parses_sst_with_crlf_line_endings_and_indented_directives() {
 
 #[test]
 fn parses_sst_file_with_no_sections() {
-    let parsed = SSTFile::<NoContext>::from_text("sst v2\n").unwrap();
+    let parsed = SSTFile::<NoContext>::from_text("sst v3\n").unwrap();
     assert_eq!(parsed.sections().len(), 0);
 }
 
@@ -485,15 +485,15 @@ fn rejects_sst_bad_or_missing_version() {
     let err = SSTFile::<NoContext>::from_text("sst v1\n.section main\n").unwrap_err();
     assert!(
         err.to_string()
-            .contains("unsupported sst version 1 (expected 2)"),
+            .contains("unsupported sst version 1 (expected 3)"),
         "{err}"
     );
 
     let err = SSTFile::<NoContext>::from_text(".section main\n").unwrap_err();
-    assert!(err.to_string().contains("expected `sst v2`"), "{err}");
+    assert!(err.to_string().contains("expected `sst v3`"), "{err}");
 
     let err = SSTFile::<NoContext>::from_text("").unwrap_err();
-    assert!(err.to_string().contains("expected `sst v2`"), "{err}");
+    assert!(err.to_string().contains("expected `sst v3`"), "{err}");
 }
 
 #[test]
@@ -535,7 +535,7 @@ fn rejects_sst_blocks_outside_a_section() {
 #[test]
 fn sst_comment_lines_are_allowed_outside_blocks() {
     let file = SSTFile::<TextContext>::from_text(
-        "; before the version\nsst v2\n; after it\n.section cpu\n; before .text\n.text\nhalt\n",
+        "; before the version\nsst v3\n; after it\n.section cpu\n; before .text\n.text\nhalt\n",
     )
     .unwrap();
     let cpu = file.section("cpu").unwrap();
@@ -598,7 +598,7 @@ fn rejects_sst_malformed_directives() {
 
 #[test]
 fn scan_reports_every_framing_error_with_locations() {
-    let text = "sst v2\nstray\nmore\n.section a b\n.section cpu\n.header\n.header\n.section cpu\n.text x\n";
+    let text = "sst v3\nstray\nmore\n.section a b\n.section cpu\n.header\n.header\n.section cpu\n.text x\n";
     let layout = crate::scan_sst(text);
     let errors: Vec<_> = layout
         .errors
@@ -644,7 +644,7 @@ fn scan_reports_every_framing_error_with_locations() {
 
 #[test]
 fn section_views_expose_file_spans() {
-    let text = "sst v2\n.section main\n.header\nh\n.text\nt\n";
+    let text = "sst v3\n.section main\n.header\nh\n.text\nt\n";
     let file = SSTFile::<NoContext>::from_text(text).unwrap();
     let section = file.section("main").unwrap();
     assert_eq!(&section.file_text()[section.header_span()], "h\n");

@@ -9,7 +9,7 @@
 //!     .file "loadable.sst"
 //!     .func @helper() -> u64, locals 0
 //!     .func @main(x: u64) -> (u64, bool), locals 2
-//!     .struct @Point(x: u64, y: u64)
+//!     .type @Point struct(x: u64, y: u64)
 //!     .entry @main
 //!     .const u64 42
 //!     .const str "hello"
@@ -25,7 +25,7 @@ use std::fmt;
 use chumsky::error::Simple;
 use chumsky::extra;
 use chumsky::prelude::*;
-use vihaco_abi::{Scalar, Type, TypeId, TypeRef};
+use vihaco_abi::{Scalar, ScalarType, TypeId, TypeRef};
 use vihaco_parser::{Parse, Print, QuotedString, print_quoted, trivia};
 
 use crate::module::{
@@ -44,7 +44,7 @@ fn name_char(c: char) -> bool {
         )
 }
 
-fn name<'src>() -> impl Parser<'src, &'src str, String, E<'src>> + Clone {
+pub(crate) fn name<'src>() -> impl Parser<'src, &'src str, String, E<'src>> + Clone {
     any()
         .filter(|c: &char| name_char(*c))
         .repeated()
@@ -52,7 +52,7 @@ fn name<'src>() -> impl Parser<'src, &'src str, String, E<'src>> + Clone {
         .collect::<String>()
 }
 
-fn print_name(text: &str, out: &mut dyn fmt::Write) -> fmt::Result {
+pub(crate) fn print_name(text: &str, out: &mut dyn fmt::Write) -> fmt::Result {
     // A name that starts like an arrow or a number is still a valid name;
     // only the characters matter.
     if text.is_empty() || !text.chars().all(name_char) {
@@ -109,7 +109,7 @@ pub enum ProgramDirective {
     File(String),
     /// `.func @name(...) -> ..., locals N`: a function declaration.
     Function(FunctionDirective),
-    /// `.struct @name(field: type, ...)`: a struct declaration.
+    /// `.type @name definition` declares a nominal type.
     Type(TypeDirective),
     /// `.entry @name`: the entry function.
     Entry(String),
@@ -130,14 +130,14 @@ impl<'src> Parse<'src> for ProgramDirective {
             .ignore_then(QuotedString::parser())
             .map(|path| ProgramDirective::File(path.into_inner()));
 
-        let ty = || Type::parser().map(TypeExpr::from).padded_by(trivia());
+        let ty = || TypeExpr::parser().padded_by(trivia());
         let param = || name().padded_by(trivia()).then_ignore(just(':')).then(ty());
         let ret = gap
             .ignore_then(just("->"))
             .ignore_then(gap)
             .ignore_then(choice((
                 parenthesized(ty()),
-                Type::parser().map(TypeExpr::from).map(|ty| vec![ty]),
+                TypeExpr::parser().map(|ty| vec![ty]),
             )))
             .or_not()
             .map(Option::unwrap_or_default);
@@ -159,15 +159,21 @@ impl<'src> Parse<'src> for ProgramDirective {
                 })
             });
 
-        let structure = keyword(".struct")
+        let body = choice((
+            just("struct")
+                .then_ignore(gap)
+                .ignore_then(parenthesized(param()))
+                .map(TypeBody::Struct),
+            keyword("array")
+                .ignore_then(TypeExpr::parser())
+                .map(TypeBody::Array),
+            ScalarType::parser().map(TypeBody::Scalar),
+        ));
+        let structure = keyword(".type")
             .ignore_then(symbol.clone())
-            .then(parenthesized(param()))
-            .map(|(name, fields)| {
-                ProgramDirective::Type(TypeDirective {
-                    name,
-                    body: TypeBody::Struct(fields),
-                })
-            });
+            .then_ignore(space)
+            .then(body)
+            .map(|(name, body)| ProgramDirective::Type(TypeDirective { name, body }));
 
         let entry = keyword(".entry")
             .ignore_then(symbol.clone())
@@ -247,11 +253,17 @@ impl Print for ProgramDirective {
                 write!(out, ", locals {}", function.locals)
             }
             ProgramDirective::Type(info) => {
-                let TypeBody::Struct(fields) = &info.body else {
-                    return Err(fmt::Error);
-                };
-                out.write_str(".struct @")?;
+                out.write_str(".type @")?;
                 print_name(&info.name, out)?;
+                let fields = match &info.body {
+                    TypeBody::Scalar(s) => return write!(out, " {s}"),
+                    TypeBody::Array(elem) => {
+                        out.write_str(" array ")?;
+                        return elem.print(out);
+                    }
+                    TypeBody::Struct(fields) => fields,
+                };
+                out.write_str(" struct")?;
                 out.write_char('(')?;
                 for (index, (name, ty)) in fields.iter().enumerate() {
                     if index > 0 {
@@ -370,7 +382,7 @@ impl std::error::Error for HeaderError {}
 /// - **functions**: one per `.func`, in `.func` order. A `.func` belongs to
 ///   the file named by the closest `.file` before it, or to the empty file
 ///   `""` if there is none.
-/// - **types**: one per declaration, followed by interned inline arrays. SST v2 declares only structs.
+/// - **types**: one per declaration, followed by interned inline arrays.
 /// - **entry**: `.entry @name` selects the function declared by
 ///   `.func @name`. It is optional and may appear at most once.
 /// - **constants**: one per `.const`, in `.const` order. `.const str "text"`
@@ -651,23 +663,17 @@ impl ProgramHeader {
             }
         }
         let mut arrays = crate::types::ArrayInterner::new(declarations.len());
-        let is_struct = |i: u32| {
-            declarations
-                .get(i as usize)
-                .is_some_and(|(_, decl)| matches!(decl.body, TypeBody::Struct(_)))
-        };
         let mut resolve = |ty: &TypeExpr, position: usize, errors: &mut Vec<HeaderError>| {
-            ty.resolve(&type_names, is_struct, &mut arrays)
-                .unwrap_or_else(|err| {
-                    errors.push(error(
-                        position,
-                        Focus::Directive,
-                        err.to_string(),
-                        "invalid type reference",
-                    ));
-                    // Continue collecting diagnostics. No table escapes on error.
-                    TypeRef::Undefined
-                })
+            ty.resolve(&type_names, &mut arrays).unwrap_or_else(|err| {
+                errors.push(error(
+                    position,
+                    Focus::Directive,
+                    err.to_string(),
+                    "invalid type reference",
+                ));
+                // Continue collecting diagnostics. No table escapes on error.
+                TypeRef::Undefined
+            })
         };
         let mut types = Vec::with_capacity(declarations.len());
         for (position, decl) in &declarations {
