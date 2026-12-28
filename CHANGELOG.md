@@ -18,6 +18,20 @@ below the `## [Unreleased]` heading, so do not remove or reword that line.
 
 ## [Unreleased]
 
+## [0.10.0](https://github.com/QuEraComputing/vihaco/compare/v0.9.1...v0.10.0) - 2026-12-28
+
+### Added
+
+- [**breaking**] introduce SST v3 and check CPU heap objects by type ID ([#242](https://github.com/QuEraComputing/vihaco/pull/242))
+
+### Other
+
+- [**breaking**] remove file-wide contexts from SST ([#244](https://github.com/QuEraComputing/vihaco/pull/244))
+- [**breaking**] retire legacy types and encode section-local type references ([#243](https://github.com/QuEraComputing/vihaco/pull/243))
+- [**breaking**] unify module type declarations and references ([#240](https://github.com/QuEraComputing/vihaco/pull/240))
+- [**breaking**] separate scalar literals from module constants ([#239](https://github.com/QuEraComputing/vihaco/pull/239))
+- [**breaking**] remove Value and Ty generics from LocalModule and use concrete ABI types throughout ([#238](https://github.com/QuEraComputing/vihaco/pull/238))
+
 ## [0.9.1](https://github.com/QuEraComputing/vihaco/compare/v0.9.0...v0.9.1) - 2026-12-18
 
 ### Added
