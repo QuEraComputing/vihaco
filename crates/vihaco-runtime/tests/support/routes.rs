@@ -24,7 +24,9 @@ pub use control::Issue;
 pub struct Cpu;
 
 pub struct Relay;
+
 pub struct Sink;
+
 pub struct Message;
 
 #[composite]
@@ -99,6 +101,7 @@ impl AsyncReusableMessageRecipe<Machine, CpuField, Issue, str> for Message {
 }
 
 pub struct Pending;
+
 impl WorkHandle for Pending {
     type Output = u32;
 

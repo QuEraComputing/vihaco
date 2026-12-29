@@ -14,8 +14,11 @@ use eyre::{Result, ensure, eyre};
 use super::inspection::{Link, NodeId};
 
 pub struct Unkeyed;
+
 pub struct Key<K>(PhantomData<fn() -> K>);
+
 pub struct After<K, Tail>(PhantomData<fn() -> (K, Tail)>);
+
 /// Records an operation's optional key and its list of success prerequisites.
 /// Each call to `after` adds a head to the list. Inspection visits the tail
 /// first to recover declaration order. The static proof uses the same list to
