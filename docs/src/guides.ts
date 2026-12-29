@@ -16,6 +16,7 @@ export const guides: Guide[] = [
   { slug: "stack", label: "Stack inputs and outputs", short: "Stack protocols" },
   { slug: "composites", label: "Writing composites", short: "Composites" },
   { slug: "execution", label: "Executing one instruction", short: "Execution traits" },
+  { slug: "routes", label: "Checked instruction routes", short: "Routes" },
   { slug: "effects", label: "Handling effects", short: "Effects" },
   { slug: "program-execution", label: "Running programs", short: "Programs" },
   { slug: "loadables", label: "Images and Loadables", short: "Loadables" },

@@ -1,0 +1,11 @@
+error: unknown route stage key `Missing`
+  --> tests/compile_fail/routes/attribute-unknown-key.rs:15:26
+   |
+15 |                 .after::<Missing>()
+   |                          ^^^^^^^
+
+error: unknown route stage key `AlsoMissing`
+  --> tests/compile_fail/routes/attribute-unknown-key.rs:16:26
+   |
+16 |                 .after::<AlsoMissing>(),
+   |                          ^^^^^^^^^^^

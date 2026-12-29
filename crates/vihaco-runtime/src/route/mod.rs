@@ -16,7 +16,8 @@
 
 //! Give an operation a typed identity with `stage::<Key>()` and add a
 //! prerequisite with `after::<Key>()`. At setup, [Topology::control_edges]
-//! resolves these prerequisites independently of payload edges.
+//! resolves these prerequisites independently of payload edges. A return bound of
+//! [StaticRouteDeclaration] also checks the dependencies at the route definition.
 
 // Keep tuple arities consistent across construction, inspection, and execution.
 macro_rules! for_each_branch_tuple {
@@ -68,6 +69,7 @@ mod inline;
 mod inspection;
 mod operations;
 mod payload;
+mod static_graph;
 
 pub use annotations::{Annotation, Metadata};
 pub use builder::{
@@ -83,3 +85,6 @@ pub use operations::{
     duplicate, execute_async_instruction_at, execute_instruction_at, handle_effect_at,
     prepare_message_at,
 };
+pub use static_graph::{KeyNext, KeyZero, StaticRouteDeclaration};
+#[cfg(feature = "derive")]
+pub use vihaco_runtime_derive::route;
