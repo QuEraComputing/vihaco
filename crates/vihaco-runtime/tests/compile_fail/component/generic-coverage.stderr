@@ -1,45 +1,41 @@
-error[E0599]: the method `check_execution` exists for reference `&&vihaco_runtime::__private::ExecutionProbe<Cpu<T>, Halt>`, but its trait bounds were not satisfied
+error[E0277]: the trait bound `Cpu<T>: Execute<Halt>` is not satisfied
   --> tests/compile_fail/component/generic-coverage.rs:10:8
    |
 10 | struct Cpu<T>(T);
-   | -------^^^---
-   | |      |
-   | |      method cannot be called due to unsatisfied trait bounds
-   | doesn't satisfy `Cpu<T>: AsyncExecute<Halt>` or `Cpu<T>: Execute<Halt>`
+   |        ^^^^^^ unsatisfied trait bound
    |
-   = note: the following trait bounds were not satisfied:
-           `Cpu<T>: AsyncExecute<Halt>`
-           which is required by `&&vihaco_runtime::__private::ExecutionProbe<Cpu<T>, Halt>: vihaco_runtime::__private::CheckExecution`
-           `Cpu<T>: Execute<Halt>`
-           which is required by `&vihaco_runtime::__private::ExecutionProbe<Cpu<T>, Halt>: vihaco_runtime::__private::CheckExecution`
-note: the traits `AsyncExecute` and `Execute` must be implemented
-  --> src/execute.rs
+help: the trait `Execute<Halt>` is not implemented for `Cpu<T>`
+  --> tests/compile_fail/component/generic-coverage.rs:10:1
    |
-   | pub trait Execute<I>: Component {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-...
-   | pub trait AsyncExecute<I>: Component {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+10 | struct Cpu<T>(T);
+   | ^^^^^^^^^^^^^
+note: required by a bound in `vihaco_runtime::__private::require_execute`
+  --> src/declarations.rs
+   |
+   | pub fn require_execute<C: Execute<I>, I>() {}
+   |                           ^^^^^^^^^^ required by this bound in `require_execute`
+help: consider introducing a `where` clause, but there might be an alternative better way to express this requirement
+   |
+ 1 | #[vihaco_runtime::dialect] where Cpu<T>: Execute<Halt>
+   |                            +++++++++++++++++++++++++++
 
-error[E0599]: the method `check_execution` exists for reference `&&vihaco_runtime::__private::ExecutionProbe<Cpu<T>, NewlyAdded>`, but its trait bounds were not satisfied
+error[E0277]: the trait bound `Cpu<T>: Execute<NewlyAdded>` is not satisfied
   --> tests/compile_fail/component/generic-coverage.rs:10:8
    |
 10 | struct Cpu<T>(T);
-   | -------^^^---
-   | |      |
-   | |      method cannot be called due to unsatisfied trait bounds
-   | doesn't satisfy `Cpu<T>: AsyncExecute<NewlyAdded>` or `Cpu<T>: Execute<NewlyAdded>`
+   |        ^^^^^^ unsatisfied trait bound
    |
-   = note: the following trait bounds were not satisfied:
-           `Cpu<T>: AsyncExecute<NewlyAdded>`
-           which is required by `&&vihaco_runtime::__private::ExecutionProbe<Cpu<T>, NewlyAdded>: vihaco_runtime::__private::CheckExecution`
-           `Cpu<T>: Execute<NewlyAdded>`
-           which is required by `&vihaco_runtime::__private::ExecutionProbe<Cpu<T>, NewlyAdded>: vihaco_runtime::__private::CheckExecution`
-note: the traits `AsyncExecute` and `Execute` must be implemented
-  --> src/execute.rs
+help: the trait `Execute<NewlyAdded>` is not implemented for `Cpu<T>`
+  --> tests/compile_fail/component/generic-coverage.rs:10:1
    |
-   | pub trait Execute<I>: Component {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-...
-   | pub trait AsyncExecute<I>: Component {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+10 | struct Cpu<T>(T);
+   | ^^^^^^^^^^^^^
+note: required by a bound in `vihaco_runtime::__private::require_execute`
+  --> src/declarations.rs
+   |
+   | pub fn require_execute<C: Execute<I>, I>() {}
+   |                           ^^^^^^^^^^ required by this bound in `require_execute`
+help: consider introducing a `where` clause, but there might be an alternative better way to express this requirement
+   |
+ 1 | #[vihaco_runtime::dialect] where Cpu<T>: Execute<NewlyAdded>
+   |                            +++++++++++++++++++++++++++++++++

@@ -505,9 +505,7 @@ fn emit(collection: Collection) -> Result<TokenStream> {
         let instructions = entries.iter().map(|entry| &entry.instruction);
         let checks = instructions.map(|instruction| {
             quote_spanned! {name.span()=>
-                (&&#root::__private::ExecutionProbe::<#name #type_generics, #instruction>(
-                    ::core::marker::PhantomData,
-                )).check_execution();
+                #root::__private::require_execute::<#name #type_generics, #instruction>();
             }
         });
         quote! {
@@ -515,7 +513,6 @@ fn emit(collection: Collection) -> Result<TokenStream> {
                 // Rust checks this unused body under the exact authored bounds.
                 #[allow(dead_code, clippy::multiple_bound_locations)]
                 fn __vihaco_check_coverage #impl_generics () #where_clause {
-                    use #root::__private::CheckExecution as _;
                     #(#checks)*
                 }
             };

@@ -8,6 +8,12 @@
 //! storage. Composites implement Steps and choose how to handle effects.
 //! The standard execution loop lives in `vihaco-stdlib`.
 //!
+//! Message preparation ([`BuildMessage`], [`ReusableMessageRecipe`]), execution
+//! ([`Execute`]), and effect handling ([`Apply`], [`HandleEffect`]) each run
+//! synchronously. A driver may park a route only after a call returns. For
+//! example, an instruction can return a [`route::WorkHandle`] and the route
+//! can declare a wait with [`route::await_work`] before the next handler.
+//!
 //! The `#[dialect]` macro gives public runtime instruction structs syntax parsers. Operand types retain their authored scope. Only
 //! immediate marked nongeneric unit/tuple structs belong to a dialect. Differing
 //! annotated operands generate a phase parameter defaulting to [`Runtime`].
@@ -61,7 +67,7 @@ mod observe;
 
 mod apply;
 
-pub use apply::{Apply, AsyncApply};
+pub use apply::Apply;
 
 mod build_message;
 
@@ -84,17 +90,15 @@ pub mod route;
 #[path = "declarations.rs"]
 pub mod __private;
 
-pub use build_message::{
-    AsyncBuildMessage, AsyncReusableMessageRecipe, BuildMessage, ReusableMessageRecipe,
-};
+pub use build_message::{BuildMessage, ReusableMessageRecipe};
 
 pub use dispatch::Dispatch;
 
-pub use execute::{AsyncExecute, Execute, ExecutionCapability};
+pub use execute::{Execute, ExecutionCapability};
 
 pub use field::{Field, FieldPath};
 
-pub use handle_effect::{AsyncHandleEffect, HandleEffect};
+pub use handle_effect::HandleEffect;
 
 pub use step::Step;
 
@@ -267,9 +271,8 @@ pub use vihaco_runtime_derive::dialect;
 ///
 /// Apply to any struct with exactly one
 /// nonempty `#[instructions { dialect_paths, ... }]` helper. Paths name whole
-/// dialect modules, including imported aliases. Implement [`Execute`],
-/// [`AsyncExecute`], or both for every instruction in each listed dialect under
-/// the struct's original bounds.
+/// dialect modules, including imported aliases. Implement [`Execute`] for every
+/// instruction in each listed dialect under the struct's original bounds.
 /// Each implementation may choose its own message, effect, and error types.
 /// The declaration preserves the struct and implements [`Component`] without
 /// requiring an aggregate instruction set. Canonical instruction overlaps are

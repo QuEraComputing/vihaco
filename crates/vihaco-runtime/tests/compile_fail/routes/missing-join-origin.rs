@@ -10,7 +10,7 @@ fn main() {
         .then(execute_instruction_at::<CpuField>())
         .then(fork_join(
             split_with(apply_effect_at::<RelayField>())
-                .then(async_apply_effect_at::<RelayField>())
+                .then(apply_effect_at::<RelayField>())
                 .then(attribute_to::<RelayField>()),
         ))
         .then(handle_effect_at::<SinkField>())

@@ -19,25 +19,3 @@ pub trait Apply<E> {
     /// already made by this handler or previous handlers are retained.
     fn apply(&mut self, effect: E) -> Result<Self::Effect, Self::Error>;
 }
-
-/// Start effect handling with a short borrow of the receiving field.
-///
-/// The returned future owns the data it needs. It can finish after the
-/// caller releases the field borrow.
-pub trait AsyncApply<E> {
-    /// The effect emitted after successful application.
-    type Effect: 'static;
-    /// The failure reported by this destination.
-    type Error;
-
-    /// Apply an effect and return the next value in the chain.
-    ///
-    /// # Errors
-    ///
-    /// The future reports validation or application errors. Mutations
-    /// made before an error are retained.
-    fn apply(
-        &mut self,
-        effect: E,
-    ) -> impl Future<Output = Result<Self::Effect, Self::Error>> + 'static;
-}

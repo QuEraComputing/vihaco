@@ -27,29 +27,21 @@ macro_rules! execute {
 
 execute!(imported::Add, imported::Halt);
 
-// The component's own generic bound must suffice for async support of a
+// The component's own generic bound must suffice for execution of a
 // leaf in a dialect published by another crate.
 #[rt::component]
 #[instructions { imported }]
-struct AsyncCpu<T: Copy>(T);
+struct GenericCpu<T: Copy>(T);
 
-impl<T: Copy> rt::AsyncExecute<imported::Add> for AsyncCpu<T> {
+impl<T: Copy> rt::Execute<imported::Add> for GenericCpu<T> {
     type Message = ();
     type Effect = ();
     type Error = std::convert::Infallible;
 
-    async fn execute(&mut self, _: &imported::Add, _: ()) -> Result<(), Self::Error> { Ok(()) }
+    fn execute(&mut self, _: &imported::Add, _: ()) -> Result<(), Self::Error> { Ok(()) }
 }
 
-impl<T: Copy> rt::AsyncExecute<imported::Halt> for AsyncCpu<T> {
-    type Message = ();
-    type Effect = ();
-    type Error = std::convert::Infallible;
-
-    async fn execute(&mut self, _: &imported::Halt, _: ()) -> Result<(), Self::Error> { Ok(()) }
-}
-
-impl<T: Copy> rt::Execute<imported::Halt> for AsyncCpu<T> {
+impl<T: Copy> rt::Execute<imported::Halt> for GenericCpu<T> {
     type Message = ();
     type Effect = ();
     type Error = std::convert::Infallible;
@@ -58,22 +50,22 @@ impl<T: Copy> rt::Execute<imported::Halt> for AsyncCpu<T> {
 }
 
 #[rt::composite]
-struct AsyncMachine {
+struct GenericMachine {
     #[device(9)]
-    cpu: AsyncCpu<u8>,
+    cpu: GenericCpu<u8>,
 }
 
-impl<I> rt::Step<rt::field!(AsyncMachine::cpu), I> for AsyncMachine
-where AsyncCpu<u8>: rt::ExecutionCapability<I> {
+impl<I> rt::Step<rt::field!(GenericMachine::cpu), I> for GenericMachine
+where GenericCpu<u8>: rt::ExecutionCapability<I> {
     fn step(&mut self, _: &I, _: &()) -> rt::eyre::Result<()> { self.cpu.0 += 1; Ok(()) }
 }
 
 #[test]
-fn generated_dispatch_accepts_async_only_and_dual_mode_leaves() {
+fn generated_dispatch_accepts_generic_components_with_imported_leaves() {
     use rt::Dispatch;
-    let mut machine = AsyncMachine { cpu: AsyncCpu(0) };
-    machine.dispatch(&__vihaco_AsyncMachineInstruction::V_cpu__arithmetic__Add(imported::Add(2)), &()).unwrap();
-    machine.dispatch(&__vihaco_AsyncMachineInstruction::V_cpu__arithmetic__Halt(imported::Halt), &()).unwrap();
+    let mut machine = GenericMachine { cpu: GenericCpu(0) };
+    machine.dispatch(&__vihaco_GenericMachineInstruction::V_cpu__arithmetic__Add(imported::Add(2)), &()).unwrap();
+    machine.dispatch(&__vihaco_GenericMachineInstruction::V_cpu__arithmetic__Halt(imported::Halt), &()).unwrap();
     assert_eq!(machine.cpu.0, 2);
 }
 

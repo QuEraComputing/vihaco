@@ -1,22 +1,18 @@
-error[E0599]: the method `check_execution` exists for reference `&&vihaco_runtime::__private::ExecutionProbe<Cpu, NewlyAdded>`, but its trait bounds were not satisfied
+error[E0277]: the trait bound `Cpu: Execute<NewlyAdded>` is not satisfied
   --> tests/compile_fail/component/missing-execute.rs:10:8
    |
 10 | struct Cpu;
-   | -------^^^
-   | |      |
-   | |      method cannot be called due to unsatisfied trait bounds
-   | doesn't satisfy `Cpu: AsyncExecute<NewlyAdded>` or `Cpu: Execute<NewlyAdded>`
+   |        ^^^ unsatisfied trait bound
    |
-   = note: the following trait bounds were not satisfied:
-           `Cpu: AsyncExecute<NewlyAdded>`
-           which is required by `&&vihaco_runtime::__private::ExecutionProbe<Cpu, NewlyAdded>: vihaco_runtime::__private::CheckExecution`
-           `Cpu: Execute<NewlyAdded>`
-           which is required by `&vihaco_runtime::__private::ExecutionProbe<Cpu, NewlyAdded>: vihaco_runtime::__private::CheckExecution`
-note: the traits `AsyncExecute` and `Execute` must be implemented
-  --> src/execute.rs
+help: the trait `Execute<NewlyAdded>` is not implemented for `Cpu`
+      but trait `Execute<Halt>` is implemented for it
+  --> tests/compile_fail/component/missing-execute.rs:11:1
    |
-   | pub trait Execute<I>: Component {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-...
-   | pub trait AsyncExecute<I>: Component {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+11 | impl vihaco_runtime::Execute<control::Halt> for Cpu {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: for that trait implementation, expected `Halt`, found `NewlyAdded`
+note: required by a bound in `vihaco_runtime::__private::require_execute`
+  --> src/declarations.rs
+   |
+   | pub fn require_execute<C: Execute<I>, I>() {}
+   |                           ^^^^^^^^^^ required by this bound in `require_execute`

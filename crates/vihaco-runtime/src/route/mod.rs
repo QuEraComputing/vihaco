@@ -64,8 +64,6 @@ pub use builder::{
 };
 pub use inspection::{EdgeId, Link, NodeId, Topology, Vertex};
 pub use operations::{
-    WorkHandle, apply_effect_at, async_apply_effect_at, async_build_message_at,
-    async_handle_effect_at, async_prepare_message_at, attribute_to, await_work, build_message_at,
-    duplicate, execute_async_instruction_at, execute_instruction_at, handle_effect_at,
-    prepare_message_at,
+    WorkHandle, apply_effect_at, attribute_to, await_work, build_message_at, duplicate,
+    execute_instruction_at, handle_effect_at, prepare_message_at,
 };
