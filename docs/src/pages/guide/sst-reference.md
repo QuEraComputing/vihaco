@@ -321,9 +321,9 @@ program settings into custom section headers and pass shared settings
 to each loader from the application.
 
 Use `SSTFile::from_text(source)` without a type argument and
-`SSTSectionView<'src>` for a borrowed section. For binary loaders, replace
-a combined `GlobalContext` bound with `BytecodeGlobalContext`. VHBC stays
-at v2 and retains its global payload and section name resolver.
+`SSTSectionView<'src>` for a borrowed section. To store lowered modules, regenerate
+them in the [VBC3 format](/guide/bytecode-reference). Each section
+keeps its own metadata. The application selects the machine for each section.
 
 Read the old declarations in order to map struct ordinals and field slots
 to names. Resolve every index before reordering declarations. Stop on an

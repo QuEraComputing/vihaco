@@ -52,6 +52,7 @@ dependencies.
 | [Loading SST programs](/guide/parser-advanced) | Read sections, prepare metadata, and resolve symbols |
 | [Emitting SST from a compiler](/guide/sst-reference) | Produce the file structure, instruction syntax, and metadata a loader expects |
 | [Binary formats](/guide/instructions-advanced) | Encode programs and plan for compatibility |
+| [VBC3 bytecode reference](/guide/bytecode-reference) | Read and write images byte by byte, validate sections and look up opcodes |
 | [Larger machines](/guide/patterns) | Share message preparation and steps, and swap backends |
 | [Testing and extending](/guide/testing) | Check behavior and add new pieces |
 
@@ -82,9 +83,10 @@ that, you can follow the chapters in order or focus on the part you're building.
 
 For a component, read about dialects, execution, and the messages and effects
 that connect it to a machine. For a composite, keep going through routing,
-steps, and program ownership. If you're writing a source or binary frontend,
-start with [emitting SST from a compiler](/guide/sst-reference) for the producer
-contract, or [binary formats](/guide/instructions-advanced) for encoded programs.
+steps, and program ownership. For a compiler, see [emitting SST from a
+compiler](/guide/sst-reference) for source output. Use [binary formats](/guide/instructions-advanced)
+for the Rust API or the [VBC3 bytecode reference](/guide/bytecode-reference)
+to implement a reader or writer.
 
 Keep the [pattern reference](/guide/parser-patterns) nearby for parser grammar
 details. The [API reference](/reference) covers individual Rust types and methods.

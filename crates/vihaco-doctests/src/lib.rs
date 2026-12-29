@@ -34,6 +34,95 @@ mod ex_quickstart {
         main().expect("quickstart example should run");
     }
 
+    #[cfg(test)]
+    const BYTECODE_REFERENCE: &str =
+        include_str!("../../../docs/src/pages/guide/bytecode-reference.md");
+
+    /// Each complete image in the guide pairs SST with the expected file bytes.
+    #[test]
+    fn bytecode_reference_images() -> eyre::Result<()> {
+        use vihaco::bytecode::{decode, encode};
+
+        let mut images = 0;
+        for section in BYTECODE_REFERENCE.replace("\r\n", "\n").split("\n## ") {
+            let mut blocks = section
+                .split("```text\n")
+                .skip(1)
+                .map(|block| block.split_once("```").unwrap().0);
+            let Some(source) = blocks.next().filter(|s| s.starts_with("sst v3\n")) else {
+                continue;
+            };
+            let bytes = blocks
+                .next()
+                .expect("missing image dump")
+                .split_whitespace()
+                .map(|byte| u8::from_str_radix(byte, 16))
+                .collect::<Result<Vec<_>, _>>()?;
+            let file = SSTFile::from_text(source)?;
+            let ParsedModule { header, code, symbols } =
+                ParsedModule::<SourceInstruction, HeaderDeclarations<ProgramDirective>>::parse_section(
+                    file.section("main").unwrap(),
+                )?;
+            let mut metadata = ProgramHeader::from_iter(header).finish(NoInfo)?;
+            let mut context = MetadataLoweringContext::new(&metadata, &symbols)?;
+            let code = lower_code_with_metadata(code, &symbols, &metadata, &mut context)?;
+            context.finish(&mut metadata);
+            let module = metadata.into_module(code, symbols)?;
+            assert_eq!(encode::<Machine>("main", &module)?, bytes);
+            assert_eq!(decode::<Machine>(&bytes, "main")?, module);
+            images += 1;
+        }
+        assert_eq!(images, 2);
+        Ok(())
+    }
+
+    /// The standard instruction tests pin this catalog to the generated routes.
+    #[test]
+    fn bytecode_reference_opcodes() {
+        let catalog = include_str!("../../vihaco/tests/fixtures/catalog.tsv");
+        let mut expected = catalog.lines().skip(1);
+        let mut dialect = "";
+        let (_, tables) = BYTECODE_REFERENCE
+            .split_once("## Standard opcodes")
+            .unwrap();
+        for line in tables.lines() {
+            if let Some(heading) = line.strip_prefix("### ") {
+                dialect = heading.split_whitespace().next().unwrap();
+            }
+            if !line.starts_with("| `") {
+                continue;
+            }
+            let row = expected.next().expect("unexpected opcode");
+            let fields: Vec<_> = row.split('\t').collect();
+            assert!(dialect.eq_ignore_ascii_case(fields[0]), "{row}");
+            let mut size = 0;
+            let operands = fields[3]
+                .split_whitespace()
+                .map(|field| {
+                    if field == "-" {
+                        return "—".to_owned();
+                    }
+                    size += match field.split_once(':').unwrap().1 {
+                        "bool" => 1,
+                        "u32" | "i32" | "f32" => 4,
+                        "u64" | "i64" | "f64" => 8,
+                        ty => panic!("unknown operand type {ty}"),
+                    };
+                    format!("`{field}`")
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert_eq!(
+                line,
+                format!(
+                    "| `{}` | `{}` | {operands} | {size} |",
+                    fields[1], fields[2]
+                )
+            );
+        }
+        assert_eq!(expected.next(), None);
+    }
+
     /// Printing is the inverse of parsing for the quick-start section.
     #[test]
     fn first_machine_sst_prints_back_to_its_source() {
@@ -229,6 +318,8 @@ mod authors {
 
     #[doc = include_str!("../../../docs/src/pages/guide/instructions-advanced.md")]
     mod guide_instructions_advanced {}
+    #[doc = include_str!("../../../docs/src/pages/guide/bytecode-reference.md")]
+    mod guide_bytecode_reference {}
 
     #[doc = include_str!("../../../docs/src/pages/guide/parser.md")]
     mod guide_parser {}

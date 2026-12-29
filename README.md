@@ -27,8 +27,8 @@ The guide examples are compiled and tested in CI. [First machine](https://querac
 | [`vihaco-stdlib`](crates/vihaco-stdlib) | Program images, execution state, standard instructions, debugger, and observers. |
 | [`vihaco-cpu`](crates/vihaco-cpu) | Standard computation and heap component. |
 | [`vihaco-abi`](crates/vihaco-abi) and [`vihaco-abi-derive`](crates/vihaco-abi-derive) | Instruction encoding, values and types, effects, and the `Instruction` derive. |
-| [`vihaco-bytecode`](crates/vihaco-bytecode) and [`vihaco-module`](crates/vihaco-module) | Bytecode and SST containers, loaded modules, and program metadata. |
-| [`vihaco-parser`](crates/vihaco-parser), [`vihaco-parser-derive`](crates/vihaco-parser-derive), and [`vihaco-syntax`](crates/vihaco-syntax) | Pattern-derived parsing and printing, SST parsing, and lowering to runtime instructions. |
+| [`vihaco-bytecode`](crates/vihaco-bytecode) and [`vihaco-module`](crates/vihaco-module) | Indexed VBC3 images, loaded modules, and program metadata. |
+| [`vihaco-parser`](crates/vihaco-parser), [`vihaco-parser-derive`](crates/vihaco-parser-derive), and [`vihaco-syntax`](crates/vihaco-syntax) | Pattern-derived parsing and printing, SST framing and parsing, and lowering to runtime instructions. |
 | [`vihaco-sst`](crates/vihaco-sst) | SST diagnostics, checking, formatting, and disassembly. |
 
 ## Contributing

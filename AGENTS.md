@@ -69,12 +69,12 @@ self-contained component you can use directly or copy as a starting point.
 | `vihaco-cpu` | Standard computation and heap component. Use directly or as a reference component. |
 | `vihaco-abi` | ISA vocabulary: `Instruction`/`Effects`, `Scalar`/`ScalarType` and `TypeId`/`TypeRef`, encoding + host-VM traits. Re-exports `#[derive(Instruction)]` via its `derive` feature. |
 | `vihaco-abi-derive` | `#[derive(Instruction)]`. Consumed via `vihaco-abi`. |
-| `vihaco-bytecode` | Binary/SST container format: headers, sections, instruction (de)coding, the `container/` codec. |
+| `vihaco-bytecode` | VBC3 directory, PC index, metadata codec and machine binding. The facade generates bytecode support via `#[composite]` and supplies standard payload codecs. |
 | `vihaco-module` | `LocalModule`, program metadata, lowering contexts, and assembly-style `Display`. |
 | `vihaco-runtime` | Component and composite contracts, typed dispatch, stack protocols, and effect observation. Re-exports its derives via its `derive` feature. |
 | `vihaco-runtime-derive` | The proc macros behind `#[derive(Message)]`, `#[dialect]`, `#[component]`, `#[composite]`, and `#[observe]`. Consumed via `vihaco-runtime`. |
 | `vihaco-stdlib` | Program images, execution state, standard instructions, debugger, and observers. |
-| `vihaco-syntax` | Typed SST parsing and module construction through lowering. |
+| `vihaco-syntax` | SST framing, typed parsing and module construction through lowering. |
 | `vihaco-sst` | SST tooling: `Diagnostic`/`Report` (rendered via `codespan-reporting`); the `check` layers — `check_framing`, pluggable `SectionChecker`/`check_file`, the typed `ProgramChecker`/`check_program::<M>` for a composite machine, and `FileChecker` for one machine per section; the `Formatter`/`FileFormatter`; and the `Disassembler` (loaded `LocalModule`s back to SST via `Raise`). |
 | `vihaco-parser` | The `Parse<'src>` and `SurfaceInstruction` traits plus lexical, primitive, and collection impls shared by the parser derive. |
 | `vihaco-parser-derive` | `#[derive(Parse)]` — turns instruction, value, and type enums or structs into [chumsky](https://github.com/zesterer/chumsky) parsers via `#[syntax_class]` and `#[pattern]` (see `attr.rs`/`codegen.rs`). |

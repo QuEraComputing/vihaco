@@ -2,90 +2,151 @@
 layout: ../../layouts/Guide.astro
 title: Binary formats
 slug: instructions-advanced
-description: "Separate container framing, instruction encoding, and complete program metadata."
+description: "Store lowered modules as indexed VBC3 images and load them with your composite type."
 ---
 
 # Binary formats
 
-> **Warning:** The bytecode container and format are currently unstable and may
-> change. Don't rely on compatibility between versions.
+The experimental VBC3 format stores complete lowered modules. Regenerate
+older binary artifacts from SST v3 or the compiler's module output. The
+reader accepts only VBC3. See the [VBC3 bytecode reference](/guide/bytecode-reference)
+for the file layout, complete hex dumps and [standard opcodes](/guide/bytecode-reference#standard-opcodes).
 
-A binary format needs to describe both the sections in a file and the complete
-module you want to execute. Reading the container is the first part; you still
-need to construct a runnable image from its contents.
+## Encode and decode one section
 
-## Container and section data
+Use your composite type directly. The `vihaco` facade's `#[composite]`
+generates the encoder and decoder from the same instruction inventory
+that drives dispatch. This example stores a single instruction and
+checks its exact bytes. A runnable program would also supply an entry
+function and its label.
 
-`BytecodeFile<C>::from_bytes(bytes)` reads the container: a global context
-followed by a flat section table. Your `C` implements `BytecodeGlobalContext` to
-read global data and `SectionNameResolver` to look up section names stored as
-indices. Use `section(name)` or `sections()` to choose independently loaded
-units.
+```rust
+use vihaco::{
+    bytecode,
+    HasInstructionSet, composite, field, module::LocalModule,
+};
+use vihaco_stdlib::program::program;
 
-Section views expose the section name, header bytes, and instruction bytes.
-Read your header representation with `decode_header::<H>()`. If `I` implements
-the required bytecode traits, `decode_instructions::<I>()` can decode its
-instruction stream.
+#[composite]
+#[vihaco(crate = ::vihaco)]
+struct Controller {
+    #[device(0)]
+    execution: vihaco_stdlib::ExecutionState,
+}
 
-You'll need to supply any instruction codecs those helpers require. Typed
-composition and persistent encoding are separate: a composite declaration
-doesn't give you a stable hierarchical wire format.
+let execution = Controller::instruction_at::<field!(Controller::execution)>();
+let module = LocalModule {
+    code: vec![execution.build(program::Halt)],
+    ..Default::default()
+};
+let bytes = bytecode::encode::<Controller>("main", &module)?;
+let decoded = bytecode::decode::<Controller>(&bytes, "main")?;
+assert_eq!(decoded, module);
 
-## Define instruction identities deliberately
+// Optional inspection of the raw instruction at PC 0.
+let directory = bytecode::Directory::open(&bytes)?;
+assert_eq!(directory.select("main")?.record(0)?, [0, 0, 5]);
+# Ok::<(), eyre::Report>(())
+```
 
-The ABI's `Instruction` derive and bytecode traits let you define encoded types.
-Your wire types can differ from the types you execute. Choose how to represent
-device routes, opcodes, operand widths, and payloads, then decode them into the
-module's runtime instruction type.
+`encode` returns a complete VBC3 image as a `Vec<u8>`. `decode` reads the
+named section using the default limits and returns an owned `LocalModule`.
+A missing section name is an error.
 
-Generated inventory positions and hidden enum variant order aren't persistent
-compatibility contracts. If your codec needs access to a particular
-representation, keep that dependency in the codec, away from component execution
-and step behavior.
+For a parsed program, finish interning strings and types before writing
+the module. The writer checks that each function's cached range still
+matches its label and the next distinct function start. Loading binds
+the declarations again. The owned module can outlive the image bytes.
 
-## Preserve the whole program
+## Read the instruction key
 
-Code is only part of what a program needs. Keep its function signatures and
-ranges, reserved locals, entry selection, symbols, constants, strings, source
-symbols, and application configuration too. Check references and table bounds
-before pairing the decoded result with a machine. An instruction round trip
-alone doesn't show that the decoded program will behave the same way.
+Each device contributes its explicit one-byte code, from outermost to
+innermost. Next comes the zero-based position of the dialect in the
+component's `#[instructions { ... }]` list. The last key byte counts
+marked instruction declarations within that dialect, starting at zero.
+Aliases add no bytes. The remaining bytes carry that instruction's operands.
 
-Choose a format version and decide when to change it. Reassigning an opcode,
-changing a payload, or interpreting metadata differently can break compatibility
-even when the Rust types still compile. Reject unsupported versions clearly,
-or write an explicit conversion policy.
+For the controller above, `00 00 05` is the entire halt instruction.
+`00 00 06 02 00 00 00` loads local 2 as an i32. Branch targets and
+labels count instructions. A separate table of little-endian u32 end
+offsets lets `record(pc)` locate a raw slice without parsing earlier
+instructions. Use `load` for typed validation of the complete section.
 
-## Verify source and binary agreement
+## Extend a machine
 
-Load equivalent source and binary programs, then compare their results, control
-flow, and retained metadata. Include malformed lengths, bad references,
-unsupported opcodes, numeric limits, and floating-point bit patterns in your
-tests. Keep exact wire layouts with the codec's reference documentation.
+Unit leaves work automatically. Implement `vihaco::bytecode::Payload` for
+a custom runtime leaf with operands. Encode only its operands, and check
+the entire supplied slice on decode. The generated code passes the section's
+type definitions to both operations. The standard program, CPU and debug
+dialects have built-in support.
 
-Next, see some [patterns for larger machines](/guide/patterns).
+To preserve an application header, implement `vihaco::bytecode::Extra`
+for its metadata type. For example, if the module carries a `Calibration`,
+use `bytecode::encode_with_extra::<Controller, Calibration>("main", &module)` and
+`bytecode::decode_with_extra::<Controller, Calibration>(&bytes, "main")`. The same composite
+can load ordinary sections using `decode::<Controller>()`, which requires
+an empty application tail.
 
-## Type encodings
+Payload codecs are required only when using bytecode. A composite with
+a custom leaf that lacks a codec can still parse SST and run instructions.
+Using `vihaco-runtime` alone keeps binary support out of the build.
 
-VHBC remains at version 2. Its container stores application-defined headers
-and section bytes. It has no standard `LocalModule` payload. The independent
-SST text reader accepts version 3. Version your own dialect and raw payloads
-before decoding them, including streams passed to `decode_instruction_stream`.
-Regenerate old CPU binaries from migrated source. A raw four-byte operand
-cannot identify which table or schema produced it.
+## Choose the machine for each section
 
-A `TypeId` operand is an unsigned little-endian 32-bit integer. A `TypeRef`
-starts with one byte. A defined reference adds the four ID bytes.
+As with SST v3, the application chooses the machine for each named section.
+To write several sections, create each with `Encoded::new` and pass them
+to `assemble`. You can call `decode` for any one of them. To read several
+sections efficiently, open the directory once and reuse it.
+A directory entry stores the section name, metadata size, instruction count
+and code size. You can inspect the directory without a machine, then call
+`section.load::<Controller>()` for a section intended for `Controller`.
 
-| Hex tag | Meaning |
-|---|---|
-| `01`, `07` | `str`, `fn` |
-| `02`, `03`, `04`, `05`, `06` | `bool`, `i64`, `u32`, `u64`, `f64` |
-| `09`, `0a` | `i32`, `f32` |
-| `0d` | Defined type followed by a `TypeId` |
+The reader rejects unknown instruction keys and malformed operands. Two
+machines can give the same bytes different meanings, so a successful decode
+alone cannot identify the intended machine. Keep the writer and reader in
+sync and review `Machine::ROUTES` when changing declarations. Every device,
+dialect and leaf index must fit one byte.
 
-Scalar references use the same tags as `ScalarType`. A scalar literal also
-carries its value. Other reference tags, including the old undefined, heap,
-struct and recursive-array tags, are invalid. Decoding only checks the bytes.
-Bind IDs to the section and validate metadata before execution. Dialects must
-check the kind, bounds, counts and slots of raw instructions themselves.
+## Configure reader limits
+
+Use `Directory::open_with_limits` to set independent limits. For example,
+this reader accepts at most 64 MiB per image and 128 parameters per function.
+Two functions with 128 parameters each both fit.
+
+```rust
+use vihaco::bytecode::{Directory, Limits, assemble};
+
+let limits = Limits {
+    max_image_bytes: 64 * 1024 * 1024,
+    max_params_per_function: 128,
+    ..Limits::default()
+};
+let bytes = assemble(vec![])?;
+let directory = Directory::open_with_limits(&bytes, &limits)?;
+assert!(directory.sections().is_empty());
+# Ok::<(), eyre::Report>(())
+```
+
+`Directory::open` uses these inclusive defaults.
+
+| Scope | Resource | Maximum |
+| --- | --- | ---: |
+| Image | File size | 1 GiB |
+| Image | Sections | 100,000 |
+| Section | Instructions, strings, symbols, functions, types, constants, source symbols | 1,000,000 each |
+| Function | Parameters and results | 1,000 each |
+| Function | Local slots, including parameters | 50,000 |
+| Struct | Fields | 10,000 |
+
+Opening the directory checks the image limits. Loading a section checks
+its own counts. You can still inspect raw records and load other sections
+if one section exceeds a limit. Writers check the VBC3 field widths and
+module invariants, so an image may require higher reader limits.
+
+These counts do not bound total memory usage. Custom codecs must manage
+their own allocations. A valid image can still contain an instruction that
+fails at execution, such as a load from an absent local. Apply your machine's
+launch checks before running untrusted programs.
+
+Next, inspect a [complete VBC3 image](/guide/bytecode-reference#a-complete-image)
+or continue to [patterns for larger machines](/guide/patterns).

@@ -213,8 +213,8 @@ requirements), then publish in dependency order. Publish `vihaco-cpu` and
 development dependencies during packaging.
 
 ```text
-vihaco-abi-derive → vihaco-parser → vihaco-abi → vihaco-bytecode →
-vihaco-parser-derive → vihaco-module → vihaco-runtime-derive → vihaco-runtime →
+vihaco-abi-derive → vihaco-parser → vihaco-abi → vihaco-parser-derive →
+vihaco-module → vihaco-bytecode → vihaco-runtime-derive → vihaco-runtime →
 vihaco-syntax → vihaco-sst → vihaco-cpu → vihaco-stdlib → vihaco
 ```
 
