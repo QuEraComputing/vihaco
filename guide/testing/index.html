@@ -15,44 +15,44 @@
 computation without loading any source files. A loaded-program test can then
 check that the routing, metadata, and result handling all work together.</p>
 <h2 id="test-each-boundary">Test each boundary</h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Boundary</th><th>What to check</th></tr></thead><tbody><tr><td>Component execution</td><td>Results, state changes, and instruction-specific errors</td></tr><tr><td>Message preparation</td><td>Input order, reference lookup, validation, and input consumed before an error</td></tr><tr><td>Step policy</td><td>The destination, effect application, and propagated errors</td></tr><tr><td>Program execution</td><td>Entry arguments, calls/returns, branch targets, protected locals, and results</td></tr><tr><td>Loading</td><td>Preserved metadata, checked declarations, resolved symbols, and source ownership</td></tr><tr><td>Loadable lifecycle</td><td>Reset, replacement restrictions, and retained device state</td></tr><tr><td>Binary format</td><td>Round trips, malformed input rejection, and agreement with source execution</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Boundary</th>
+<th>What to check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Component execution</td>
+<td>Results, state changes, and instruction-specific errors</td>
+</tr>
+<tr>
+<td>Message preparation</td>
+<td>Input order, reference lookup, validation, and input consumed before an error</td>
+</tr>
+<tr>
+<td>Step policy</td>
+<td>The destination, effect application, and propagated errors</td>
+</tr>
+<tr>
+<td>Program execution</td>
+<td>Entry arguments, calls/returns, branch targets, protected locals, and results</td>
+</tr>
+<tr>
+<td>Loading</td>
+<td>Preserved metadata, checked declarations, resolved symbols, and source ownership</td>
+</tr>
+<tr>
+<td>Loadable lifecycle</td>
+<td>Reset, replacement restrictions, and retained device state</td>
+</tr>
+<tr>
+<td>Binary format</td>
+<td>Round trips, malformed input rejection, and agreement with source execution</td>
+</tr>
+</tbody>
+</table>
 <p>For a shared builder or step, check the behavior it promises rather than
 recreating its body in the test. Use different operand values for operations
 where order matters, so swapping them can’t pass unnoticed.</p>
@@ -233,7 +233,7 @@ when you need an exact trait or method signature.</p> </article>  <nav class="se
         sync();
       })();
     </script> <footer class="foot"> <div class="foot-inner"> <span>vihaco · QuEra Computing · open source, MIT License</span> <span> <a href="https://github.com/QuEraComputing/vihaco">source</a> ·
-          documentation generated <time>2026-12-28</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
+          documentation generated <time>2026-12-29</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
       (() => {
         if (typeof hljs === "undefined") return;
         for (const el of document.querySelectorAll("pre code[class*='language-']")) {

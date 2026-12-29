@@ -52,28 +52,28 @@ assert_eq!(counter.execute(&#x26;counter::Add(5), NoMessage::new())?, 5);
 <p><code>#[component]</code> keeps your ordinary Rust struct and marks it as a component.
 <code>#[instructions { counter }]</code> says it supports the whole <code>counter</code> dialect.
 For each instruction, you choose the associated types in <code>Execute&#x3C;I></code>:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Associated type</th><th>What you choose</th></tr></thead><tbody><tr><td><code>Message</code></td><td>The runtime input the caller must supply</td></tr><tr><td><code>Effect</code></td><td>The result of successful execution</td></tr><tr><td><code>Error</code></td><td>The failure type, usually <code>eyre::Report</code></td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Associated type</th>
+<th>What you choose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Message</code></td>
+<td>The runtime input the caller must supply</td>
+</tr>
+<tr>
+<td><code>Effect</code></td>
+<td>The result of successful execution</td>
+</tr>
+<tr>
+<td><code>Error</code></td>
+<td>The failure type, usually <code>eyre::Report</code></td>
+</tr>
+</tbody>
+</table>
 <p>Execution borrows the instruction and takes the message by value. This counter
 uses <code>NoMessage</code> because the instruction already contains everything it needs.
 Construct it with <code>NoMessage::new()</code>; it is a different type from <code>()</code>.</p>
@@ -256,7 +256,7 @@ bounds must therefore support every instruction the component advertises.</p>
         sync();
       })();
     </script> <footer class="foot"> <div class="foot-inner"> <span>vihaco · QuEra Computing · open source, MIT License</span> <span> <a href="https://github.com/QuEraComputing/vihaco">source</a> ·
-          documentation generated <time>2026-12-28</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
+          documentation generated <time>2026-12-29</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
       (() => {
         if (typeof hljs === "undefined") return;
         for (const el of document.querySelectorAll("pre code[class*='language-']")) {

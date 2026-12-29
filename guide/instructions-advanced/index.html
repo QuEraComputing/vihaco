@@ -65,32 +65,32 @@ Regenerate old CPU binaries from migrated source. A raw four-byte operand
 cannot identify which table or schema produced it.</p>
 <p>A <code>TypeId</code> operand is an unsigned little-endian 32-bit integer. A <code>TypeRef</code>
 starts with one byte. A defined reference adds the four ID bytes.</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Hex tag</th><th>Meaning</th></tr></thead><tbody><tr><td><code>01</code>, <code>07</code></td><td><code>str</code>, <code>fn</code></td></tr><tr><td><code>02</code>, <code>03</code>, <code>04</code>, <code>05</code>, <code>06</code></td><td><code>bool</code>, <code>i64</code>, <code>u32</code>, <code>u64</code>, <code>f64</code></td></tr><tr><td><code>09</code>, <code>0a</code></td><td><code>i32</code>, <code>f32</code></td></tr><tr><td><code>0d</code></td><td>Defined type followed by a <code>TypeId</code></td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Hex tag</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>01</code>, <code>07</code></td>
+<td><code>str</code>, <code>fn</code></td>
+</tr>
+<tr>
+<td><code>02</code>, <code>03</code>, <code>04</code>, <code>05</code>, <code>06</code></td>
+<td><code>bool</code>, <code>i64</code>, <code>u32</code>, <code>u64</code>, <code>f64</code></td>
+</tr>
+<tr>
+<td><code>09</code>, <code>0a</code></td>
+<td><code>i32</code>, <code>f32</code></td>
+</tr>
+<tr>
+<td><code>0d</code></td>
+<td>Defined type followed by a <code>TypeId</code></td>
+</tr>
+</tbody>
+</table>
 <p>Scalar references use the same tags as <code>ScalarType</code>. A scalar literal also
 carries its value. Other reference tags, including the old undefined, heap,
 struct and recursive-array tags, are invalid. Decoding only checks the bytes.
@@ -247,7 +247,7 @@ check the kind, bounds, counts and slots of raw instructions themselves.</p> </a
         sync();
       })();
     </script> <footer class="foot"> <div class="foot-inner"> <span>vihaco · QuEra Computing · open source, MIT License</span> <span> <a href="https://github.com/QuEraComputing/vihaco">source</a> ·
-          documentation generated <time>2026-12-28</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
+          documentation generated <time>2026-12-29</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
       (() => {
         if (typeof hljs === "undefined") return;
         for (const el of document.querySelectorAll("pre code[class*='language-']")) {

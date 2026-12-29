@@ -105,37 +105,37 @@ symbol lookup and similar work can require capabilities on the loading context.<
 <p>Instruction declarations get their syntax support from <code>#[dialect]</code>. Use the
 other syntax classes when deriving parsers for the values and headers around
 those instructions:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Declaration</th><th>What it parses</th><th>Pattern rules</th></tr></thead><tbody><tr><td><code>#[instruction]</code> inside <code>#[dialect]</code></td><td>An instruction’s local spelling</td><td>Start with an instruction token such as <code>'load</code>.</td></tr><tr><td><code>#[syntax_class(metadata, head = "device")]</code></td><td>Metadata in the <code>device </code> namespace</td><td>Use bare names such as <code>module.setting</code>; instruction tokens aren’t required.</td></tr><tr><td><code>#[syntax_class(value)]</code></td><td>A value expression</td><td>No instruction tokens. Simple defaults are available.</td></tr><tr><td><code>#[syntax_class(type)]</code></td><td>A type expression</td><td>No instruction tokens. Every variant or struct needs an explicit pattern.</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Declaration</th>
+<th>What it parses</th>
+<th>Pattern rules</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>#[instruction]</code> inside <code>#[dialect]</code></td>
+<td>An instruction’s local spelling</td>
+<td>Start with an instruction token such as <code>'load</code>.</td>
+</tr>
+<tr>
+<td><code>#[syntax_class(metadata, head = "device")]</code></td>
+<td>Metadata in the <code>device </code> namespace</td>
+<td>Use bare names such as <code>module.setting</code>; instruction tokens aren’t required.</td>
+</tr>
+<tr>
+<td><code>#[syntax_class(value)]</code></td>
+<td>A value expression</td>
+<td>No instruction tokens. Simple defaults are available.</td>
+</tr>
+<tr>
+<td><code>#[syntax_class(type)]</code></td>
+<td>A type expression</td>
+<td>No instruction tokens. Every variant or struct needs an explicit pattern.</td>
+</tr>
+</tbody>
+</table>
 <p>Put <code>#[syntax_class]</code> on the value, type, or metadata enum or struct, rather than
 on a variant or field. A metadata <code>head</code> is optional. Leaving it off is useful
 for nested records, where you don’t want to repeat a declaration prefix.
@@ -163,42 +163,42 @@ assert_eq!(
 <p>If the default spelling fits, leave out <code>#[pattern]</code>. The parser uses the
 lowercase Rust name without splitting acronyms: <code>HttpServer</code> becomes
 <code>httpserver</code>.</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Rust declaration</th><th>Generated pattern</th><th>Local source spelling</th></tr></thead><tbody><tr><td>Instruction struct <code>Halt</code></td><td><code>'halt</code></td><td><code>halt</code></td></tr><tr><td>Instruction struct <code>Move(i64, bool)</code></td><td><code>‘move $0 <code>,</code> $1</code></td><td><code>move 3, true</code></td></tr><tr><td>Value variant <code>Nothing</code></td><td><code>`nothing`</code></td><td><code>nothing</code></td></tr><tr><td>Value variant <code>Number(i64)</code></td><td><code>$0</code></td><td><code>3</code></td></tr><tr><td>Value struct <code>Wrapper { value: i64 }</code></td><td><code>$value</code></td><td><code>3</code></td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Rust declaration</th>
+<th>Generated pattern</th>
+<th>Local source spelling</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Instruction struct <code>Halt</code></td>
+<td><code>'halt</code></td>
+<td><code>halt</code></td>
+</tr>
+<tr>
+<td>Instruction struct <code>Move(i64, bool)</code></td>
+<td><code>‘move $0 <code>,</code> $1</code></td>
+<td><code>move 3, true</code></td>
+</tr>
+<tr>
+<td>Value variant <code>Nothing</code></td>
+<td><code>`nothing`</code></td>
+<td><code>nothing</code></td>
+</tr>
+<tr>
+<td>Value variant <code>Number(i64)</code></td>
+<td><code>$0</code></td>
+<td><code>3</code></td>
+</tr>
+<tr>
+<td>Value struct <code>Wrapper { value: i64 }</code></td>
+<td><code>$value</code></td>
+<td><code>3</code></td>
+</tr>
+</tbody>
+</table>
 <p>Dialect instructions use unit or tuple structs. Use value or metadata types
 for richer nested operands and records.</p>
 <p>For the other cases, supply a little more information:</p>
@@ -221,52 +221,52 @@ binding       = "$", (ascii-identifier | decimal-index) ;
 literal       = "`", (ascii-identifier | "," | "@" | ":" | ";" | "{" | "}" | "[" | "]" | "(" | ")"), "`" ;
 </code></pre>
 <p>Each atom has a specific job:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Form</th><th>Purpose</th><th>Example</th></tr></thead><tbody><tr><td><code>'name</code></td><td>Match an instruction mnemonic. It is not included in the constructed value.</td><td><code>'load</code></td></tr><tr><td><code>name</code> or <code>name.part</code></td><td>Match a metadata name. It is not included in the constructed value.</td><td><code>module.setting</code></td></tr><tr><td><code>$0</code>, <code>$1</code>, …</td><td>Parse and capture a tuple field by zero-based index.</td><td><code>$1</code></td></tr><tr><td><code>$field</code></td><td>Parse and capture a named field. Raw Rust identifiers bind by their unraw name, so <code>r#type</code> uses <code>$type</code>.</td><td><code>$address</code></td></tr><tr><td><code>`word`</code></td><td>Match an exact, case-sensitive keyword.</td><td><code>`before`</code></td></tr><tr><td><code>`,`</code></td><td>Match a comma with punctuation-aware spacing.</td><td><code>$0 <code>,</code> $1</code></td></tr><tr><td><code>`@`</code></td><td>Match an at sign with punctuation-aware spacing.</td><td><code>$0 <code>@</code> $1</code></td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Form</th>
+<th>Purpose</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>'name</code></td>
+<td>Match an instruction mnemonic. It is not included in the constructed value.</td>
+<td><code>'load</code></td>
+</tr>
+<tr>
+<td><code>name</code> or <code>name.part</code></td>
+<td>Match a metadata name. It is not included in the constructed value.</td>
+<td><code>module.setting</code></td>
+</tr>
+<tr>
+<td><code>$0</code>, <code>$1</code>, …</td>
+<td>Parse and capture a tuple field by zero-based index.</td>
+<td><code>$1</code></td>
+</tr>
+<tr>
+<td><code>$field</code></td>
+<td>Parse and capture a named field. Raw Rust identifiers bind by their unraw name, so <code>r#type</code> uses <code>$type</code>.</td>
+<td><code>$address</code></td>
+</tr>
+<tr>
+<td><code>`word`</code></td>
+<td>Match an exact, case-sensitive keyword.</td>
+<td><code>`before`</code></td>
+</tr>
+<tr>
+<td><code>`,`</code></td>
+<td>Match a comma with punctuation-aware spacing.</td>
+<td><code>$0 <code>,</code> $1</code></td>
+</tr>
+<tr>
+<td><code>`@`</code></td>
+<td>Match an at sign with punctuation-aware spacing.</td>
+<td><code>$0 <code>@</code> $1</code></td>
+</tr>
+</tbody>
+</table>
 <p>Punctuation literals support commas, at signs, colons, semicolons, braces,
 brackets, and parentheses. Metadata names can also contain dots without
 backticks. Other punctuation and quoted strings aren’t pattern literals.
@@ -457,32 +457,32 @@ several alternatives can parse the same input.</p>
 <p>Where possible, errors point to the <code>#[pattern = "..."]</code> string. Validation
 happens in stages, so the first error usually describes the earliest rule that
 needs attention:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Stage</th><th>Examples of rejected input</th></tr></thead><tbody><tr><td>Pattern syntax</td><td>Empty patterns; leading, trailing, or repeated spaces; tabs; malformed bindings; unsupported symbols; unterminated literals; indices larger than <code>u32</code>.</td></tr><tr><td>Syntax class</td><td>Missing <code>#[syntax_class]</code> on a standalone value/type/metadata derive; an instruction pattern not beginning with <code>'name</code>; instruction tokens in value/type patterns; implicit type patterns; implicit multi-field value patterns.</td></tr><tr><td>Field mapping</td><td>Mixed binding styles; named bindings on tuple fields; indexed bindings on named fields; missing, duplicate, unknown, or out-of-bounds fields; bindings on unit forms.</td></tr><tr><td>Attribute placement</td><td>Instruction helpers outside a dialect’s marked structs; <code>#[pattern]</code> without its owning derive or declaration; <code>#[syntax_class]</code> on a variant or field instead of a value/type/metadata definition.</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Examples of rejected input</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pattern syntax</td>
+<td>Empty patterns; leading, trailing, or repeated spaces; tabs; malformed bindings; unsupported symbols; unterminated literals; indices larger than <code>u32</code>.</td>
+</tr>
+<tr>
+<td>Syntax class</td>
+<td>Missing <code>#[syntax_class]</code> on a standalone value/type/metadata derive; an instruction pattern not beginning with <code>'name</code>; instruction tokens in value/type patterns; implicit type patterns; implicit multi-field value patterns.</td>
+</tr>
+<tr>
+<td>Field mapping</td>
+<td>Mixed binding styles; named bindings on tuple fields; indexed bindings on named fields; missing, duplicate, unknown, or out-of-bounds fields; bindings on unit forms.</td>
+</tr>
+<tr>
+<td>Attribute placement</td>
+<td>Instruction helpers outside a dialect’s marked structs; <code>#[pattern]</code> without its owning derive or declaration; <code>#[syntax_class]</code> on a variant or field instead of a value/type/metadata definition.</td>
+</tr>
+</tbody>
+</table>
 <p>Rust’s type checker then checks that every captured field type implements
 <code>Parse&#x3C;'src></code> and <code>Print</code>.</p>
 <h2 id="compose-nested-syntax">Compose nested syntax</h2>
@@ -645,7 +645,7 @@ sugar, see <a href="/vihaco/guide/parser-advanced">loading SST programs</a>.</p>
         sync();
       })();
     </script> <footer class="foot"> <div class="foot-inner"> <span>vihaco · QuEra Computing · open source, MIT License</span> <span> <a href="https://github.com/QuEraComputing/vihaco">source</a> ·
-          documentation generated <time>2026-12-28</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
+          documentation generated <time>2026-12-29</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
       (() => {
         if (typeof hljs === "undefined") return;
         for (const el of document.querySelectorAll("pre code[class*='language-']")) {

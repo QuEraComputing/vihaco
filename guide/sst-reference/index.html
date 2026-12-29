@@ -83,32 +83,32 @@ with an <code>execution</code> device.</p>
     execution::program::ret 1
 </code></pre>
 <p>The block directives are:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Directive</th><th>Meaning</th></tr></thead><tbody><tr><td><code>sst v3</code></td><td>Format version. Only comments and blank lines may precede it.</td></tr><tr><td><code>.section &#x3C;name></code></td><td>Starts a new section. Names are required, unique within the file, and contain no whitespace.</td></tr><tr><td><code>.header</code></td><td>The current section’s header: one directive per line, such as <code>.func @main() -> u64, locals 0</code>.</td></tr><tr><td><code>.text</code></td><td>The current section’s code: a flat instruction stream with <code>@name:</code> symbol definitions.</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Directive</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sst v3</code></td>
+<td>Format version. Only comments and blank lines may precede it.</td>
+</tr>
+<tr>
+<td><code>.section &#x3C;name></code></td>
+<td>Starts a new section. Names are required, unique within the file, and contain no whitespace.</td>
+</tr>
+<tr>
+<td><code>.header</code></td>
+<td>The current section’s header: one directive per line, such as <code>.func @main() -> u64, locals 0</code>.</td>
+</tr>
+<tr>
+<td><code>.text</code></td>
+<td>The current section’s code: a flat instruction stream with <code>@name:</code> symbol definitions.</td>
+</tr>
+</tbody>
+</table>
 <p>Sections are a flat list; there is no nesting and no implicit root. Each may
 contain at most one <code>.header</code> and one <code>.text</code>, in either order. An omitted block
 yields empty text to the consumer; a runnable program still needs the content
@@ -200,40 +200,40 @@ or string table is written by hand:</p>
     .source_symbol 12 "user"
     experiment.description "an example"   ; an application directive
 </code></pre>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Directive</th><th>Meaning</th></tr></thead><tbody><tr><td><code>.file "path"</code></td><td>The source file of the <code>.func</code> directives that follow, until the next <code>.file</code>. A <code>.func</code> before any <code>.file</code> belongs to the empty file <code>""</code>.</td></tr><tr><td><code>.func @name(param: type, ...) -> ret, locals N</code></td><td>Declares a function. The return is omitted (no results), one type (<code>-> u64</code>), or a parenthesized list (<code>-> (u64, bool)</code>). <code>locals N</code> is the total number of reserved local slots, including parameters, and must be at least the parameter count; the loader does not infer extra locals. The function table is in <code>.func</code> order, and each name must match a <code>@name:</code> symbol in <code>.text</code> and be unique.</td></tr><tr><td><code>.type @name definition</code></td><td>Declares a scalar, struct or array with its own identity.</td></tr><tr><td><code>.entry @name</code></td><td>Selects the entry function, by name. Optional; at most one.</td></tr><tr><td><code>.const &#x3C;value></code></td><td>Appends to the constant pool; the pool is in <code>.const</code> order. <code>.const str "text"</code> is a string constant and <code>.const fn @name</code> a reference to a declared function. Heap references and undefined values cannot be constants. Other constants use <code>Scalar</code> literals such as <code>u64 42</code>, <code>i64 -1</code>, <code>bool true</code>, <code>f64 -0.5</code>, or <code>f64_bits</code> followed by a decimal <code>u64</code> (and <code>f32_bits</code> with a <code>u32</code>) to preserve exact floating-point bits, including NaNs. A table index such as <code>str 3</code> or <code>fn 0</code> is rejected.</td></tr><tr><td><code>.source_symbol &#x3C;index> "&#x3C;name>"</code></td><td>A source-level symbol. Indices are unique; agree with the consumer on their meaning.</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Directive</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.file "path"</code></td>
+<td>The source file of the <code>.func</code> directives that follow, until the next <code>.file</code>. A <code>.func</code> before any <code>.file</code> belongs to the empty file <code>""</code>.</td>
+</tr>
+<tr>
+<td><code>.func @name(param: type, ...) -> ret, locals N</code></td>
+<td>Declares a function. The return is omitted (no results), one type (<code>-> u64</code>), or a parenthesized list (<code>-> (u64, bool)</code>). <code>locals N</code> is the total number of reserved local slots, including parameters, and must be at least the parameter count; the loader does not infer extra locals. The function table is in <code>.func</code> order, and each name must match a <code>@name:</code> symbol in <code>.text</code> and be unique.</td>
+</tr>
+<tr>
+<td><code>.type @name definition</code></td>
+<td>Declares a scalar, struct or array with its own identity.</td>
+</tr>
+<tr>
+<td><code>.entry @name</code></td>
+<td>Selects the entry function, by name. Optional; at most one.</td>
+</tr>
+<tr>
+<td><code>.const &#x3C;value></code></td>
+<td>Appends to the constant pool; the pool is in <code>.const</code> order. <code>.const str "text"</code> is a string constant and <code>.const fn @name</code> a reference to a declared function. Heap references and undefined values cannot be constants. Other constants use <code>Scalar</code> literals such as <code>u64 42</code>, <code>i64 -1</code>, <code>bool true</code>, <code>f64 -0.5</code>, or <code>f64_bits</code> followed by a decimal <code>u64</code> (and <code>f32_bits</code> with a <code>u32</code>) to preserve exact floating-point bits, including NaNs. A table index such as <code>str 3</code> or <code>fn 0</code> is rejected.</td>
+</tr>
+<tr>
+<td><code>.source_symbol &#x3C;index> "&#x3C;name>"</code></td>
+<td>A source-level symbol. Indices are unique; agree with the consumer on their meaning.</td>
+</tr>
+</tbody>
+</table>
 <p>Directives may appear in any order; their relative order matters only within a
 kind (<code>.func</code>, <code>.type</code>, and <code>.const</code> order, and which <code>.file</code> precedes a
 <code>.func</code>). The
@@ -292,52 +292,52 @@ shares one anonymous ID, distinct from both <code>@Path</code> and <code>@Sample
 <p>The standard CPU dialect provides these instructions. Prefix each mnemonic
 with the CPU’s device route and dialect, for example
 <code>cpu::cpu::get_field @Point.y</code>.</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Instruction</th><th>Operation</th></tr></thead><tbody><tr><td><code>struct_new @Point</code></td><td>Consume the field values in declaration order and return a struct reference.</td></tr><tr><td><code>get_field @Point.y</code></td><td>Consume a struct reference and return the field value.</td></tr><tr><td><code>set_field @Point.y</code></td><td>Consume a struct reference and a value and replace that field.</td></tr><tr><td><code>array_new T, N</code></td><td>Consume N elements and return an array reference.</td></tr><tr><td><code>array_reserve T</code></td><td>Consume a capacity and return a reference to an empty array.</td></tr><tr><td><code>array_push T</code></td><td>Consume an array reference and element, append within capacity, and return the reference.</td></tr><tr><td><code>array_get T</code> / <code>array_set T</code></td><td>Read or replace a slot within the current length. Indices are <code>u64</code>.</td></tr><tr><td><code>array_len</code></td><td>Consume an array reference and return its length.</td></tr><tr><td><code>heap_dealloc</code></td><td>Consume and free a reference to any heap object.</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Instruction</th>
+<th>Operation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>struct_new @Point</code></td>
+<td>Consume the field values in declaration order and return a struct reference.</td>
+</tr>
+<tr>
+<td><code>get_field @Point.y</code></td>
+<td>Consume a struct reference and return the field value.</td>
+</tr>
+<tr>
+<td><code>set_field @Point.y</code></td>
+<td>Consume a struct reference and a value and replace that field.</td>
+</tr>
+<tr>
+<td><code>array_new T, N</code></td>
+<td>Consume N elements and return an array reference.</td>
+</tr>
+<tr>
+<td><code>array_reserve T</code></td>
+<td>Consume a capacity and return a reference to an empty array.</td>
+</tr>
+<tr>
+<td><code>array_push T</code></td>
+<td>Consume an array reference and element, append within capacity, and return the reference.</td>
+</tr>
+<tr>
+<td><code>array_get T</code> / <code>array_set T</code></td>
+<td>Read or replace a slot within the current length. Indices are <code>u64</code>.</td>
+</tr>
+<tr>
+<td><code>array_len</code></td>
+<td>Consume an array reference and return its length.</td>
+</tr>
+<tr>
+<td><code>heap_dealloc</code></td>
+<td>Consume and free a reference to any heap object.</td>
+</tr>
+</tbody>
+</table>
 <p>In these instructions <code>T</code> is the whole array type. With two point references
 on the stack, <code>array_new @Path, 2</code> creates a path. Push index zero and use
 <code>array_get @Path</code> to read the first point. Reading it with <code>array_get @Samples</code>
@@ -357,56 +357,56 @@ at v2 and retains its global payload and section name resolver.</p>
 to names. Resolve every index before reordering declarations. Stop on an
 unknown ordinal or slot. Change the version line to <code>sst v3</code> after rewriting
 the operands. The v3 reader rejects a file marked <code>sst v2</code>.</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>SST v2</th><th>SST v3</th></tr></thead><tbody><tr><td><code>.struct @Point(x: f64, y: f64)</code></td><td><code>.type @Point struct(x: f64, y: f64)</code></td></tr><tr><td><code>struct 0</code> in a signature or field</td><td><code>@Point</code> if Point was first</td></tr><tr><td><code>array struct 0</code> in a signature</td><td><code>array @Point</code></td></tr><tr><td><code>array array f64</code> in a signature</td><td><code>array array f64</code></td></tr><tr><td><code>array_get struct @Point</code></td><td><code>array_get array @Point</code></td></tr><tr><td><code>array_new f64, 8</code></td><td><code>array_new array f64, 8</code></td></tr><tr><td><code>array_get array f64</code></td><td><code>array_get array array f64</code></td></tr><tr><td><code>struct_new 0</code></td><td><code>struct_new @Point</code></td></tr><tr><td><code>get_field 0, 1</code></td><td><code>get_field @Point.y</code></td></tr><tr><td><code>set_field 0, 0</code></td><td><code>set_field @Point.x</code></td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>SST v2</th>
+<th>SST v3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.struct @Point(x: f64, y: f64)</code></td>
+<td><code>.type @Point struct(x: f64, y: f64)</code></td>
+</tr>
+<tr>
+<td><code>struct 0</code> in a signature or field</td>
+<td><code>@Point</code> if Point was first</td>
+</tr>
+<tr>
+<td><code>array struct 0</code> in a signature</td>
+<td><code>array @Point</code></td>
+</tr>
+<tr>
+<td><code>array array f64</code> in a signature</td>
+<td><code>array array f64</code></td>
+</tr>
+<tr>
+<td><code>array_get struct @Point</code></td>
+<td><code>array_get array @Point</code></td>
+</tr>
+<tr>
+<td><code>array_new f64, 8</code></td>
+<td><code>array_new array f64, 8</code></td>
+</tr>
+<tr>
+<td><code>array_get array f64</code></td>
+<td><code>array_get array array f64</code></td>
+</tr>
+<tr>
+<td><code>struct_new 0</code></td>
+<td><code>struct_new @Point</code></td>
+</tr>
+<tr>
+<td><code>get_field 0, 1</code></td>
+<td><code>get_field @Point.y</code></td>
+</tr>
+<tr>
+<td><code>set_field 0, 0</code></td>
+<td><code>set_field @Point.x</code></td>
+</tr>
+</tbody>
+</table>
 <p>For <code>array_new</code>, <code>array_get</code>, <code>array_set</code>, <code>array_push</code> and <code>array_reserve</code>,
 prefix the old element operand with <code>array</code> exactly once. This preserves
 structural equality. To give a collection its own identity, declare a named
@@ -652,44 +652,44 @@ removed and fresh ones are written. Without them
 comments are still removed. Each note is written on the line above the item it
 describes. Directives that only restate their operand, <code>.entry</code> and <code>.file</code>,
 get none:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Item</th><th>Generated comment</th></tr></thead><tbody><tr><td><code>.func @main(...)</code></td><td><code>;; functions[1], @main = 0x0000..0x0006</code> (its index and range)</td></tr><tr><td><code>.const u64 42</code></td><td><code>;; constants[0]</code></td></tr><tr><td><code>.const str "hello"</code> / <code>.const fn @helper</code></td><td><code>;; constants[1] = strings[3]</code> / <code>;; constants[2] = functions[0]</code></td></tr><tr><td>Function symbol <code>@main:</code></td><td><code>;; fn main() -> u64, locals 0, functions[1]</code></td></tr><tr><td>Other symbol <code>@done:</code></td><td><code>;; 0x0005</code> (its address)</td></tr><tr><td>Instruction with an <code>@name</code> operand</td><td><code>;; @done = 0x0005</code>; functions add their index: <code>;; @helper = 0x0006 (functions[0])</code></td></tr><tr><td>Instruction with a string literal</td><td><code>;; "hi" = strings[3]</code></td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Generated comment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.func @main(...)</code></td>
+<td><code>;; functions[1], @main = 0x0000..0x0006</code> (its index and range)</td>
+</tr>
+<tr>
+<td><code>.const u64 42</code></td>
+<td><code>;; constants[0]</code></td>
+</tr>
+<tr>
+<td><code>.const str "hello"</code> / <code>.const fn @helper</code></td>
+<td><code>;; constants[1] = strings[3]</code> / <code>;; constants[2] = functions[0]</code></td>
+</tr>
+<tr>
+<td>Function symbol <code>@main:</code></td>
+<td><code>;; fn main() -> u64, locals 0, functions[1]</code></td>
+</tr>
+<tr>
+<td>Other symbol <code>@done:</code></td>
+<td><code>;; 0x0005</code> (its address)</td>
+</tr>
+<tr>
+<td>Instruction with an <code>@name</code> operand</td>
+<td><code>;; @done = 0x0005</code>; functions add their index: <code>;; @helper = 0x0006 (functions[0])</code></td>
+</tr>
+<tr>
+<td>Instruction with a string literal</td>
+<td><code>;; "hi" = strings[3]</code></td>
+</tr>
+</tbody>
+</table>
 <p>For example:</p>
 <pre><code class="language-text">;; fn main() -> u64, locals 0, functions[1]
 @main:
@@ -837,42 +837,42 @@ operands are the same get an identity <code>Raise</code> from <code>#[dialect]</
 <code>$0:Target</code>-style operands needs a hand-written <code>Raise</code> next to its <code>Lower</code>;
 <code>vihaco-cpu</code> and the standard <code>program</code> dialect ship theirs. The
 capabilities, in <code>vihaco::raising</code>, mirror the lowering ones:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Lowering capability</th><th>Raising capability</th><th><code>RaiseContext</code> answer</th></tr></thead><tbody><tr><td><code>LabelLookup::label_address(name)</code></td><td><code>LabelNames::label_name(address)</code></td><td>the first symbol at the address</td></tr><tr><td><code>FunctionLookup::function_address(name)</code></td><td><code>FunctionNames::function_at(address)</code></td><td>the function that starts there</td></tr><tr><td><code>FunctionLookup::function_index(name)</code></td><td><code>FunctionNames::function_name(index)</code></td><td>the function’s name</td></tr><tr><td><code>StringIntern::intern_string(text)</code></td><td><code>StringTable::string(index)</code></td><td>the string’s text</td></tr><tr><td><code>StructLookup::struct_field_count(index)</code></td><td><code>StructLayouts::struct_field_count(index)</code></td><td>the number of fields in the struct layout</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Lowering capability</th>
+<th>Raising capability</th>
+<th><code>RaiseContext</code> answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LabelLookup::label_address(name)</code></td>
+<td><code>LabelNames::label_name(address)</code></td>
+<td>the first symbol at the address</td>
+</tr>
+<tr>
+<td><code>FunctionLookup::function_address(name)</code></td>
+<td><code>FunctionNames::function_at(address)</code></td>
+<td>the function that starts there</td>
+</tr>
+<tr>
+<td><code>FunctionLookup::function_index(name)</code></td>
+<td><code>FunctionNames::function_name(index)</code></td>
+<td>the function’s name</td>
+</tr>
+<tr>
+<td><code>StringIntern::intern_string(text)</code></td>
+<td><code>StringTable::string(index)</code></td>
+<td>the string’s text</td>
+</tr>
+<tr>
+<td><code>StructLookup::struct_field_count(index)</code></td>
+<td><code>StructLayouts::struct_field_count(index)</code></td>
+<td>the number of fields in the struct layout</td>
+</tr>
+</tbody>
+</table>
 <p>A raise only looks names up and never invents one: <code>RaiseContext</code> records each
 address it was asked to name but has no symbol for, and the disassembler
 names those addresses and raises again. <code>vihaco::raising::decode_canonical</code>
@@ -1031,7 +1031,7 @@ and compatibility planning.</p> </article>  <nav class="section-pager" aria-labe
         sync();
       })();
     </script> <footer class="foot"> <div class="foot-inner"> <span>vihaco · QuEra Computing · open source, MIT License</span> <span> <a href="https://github.com/QuEraComputing/vihaco">source</a> ·
-          documentation generated <time>2026-12-28</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
+          documentation generated <time>2026-12-29</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
       (() => {
         if (typeof hljs === "undefined") return;
         for (const el of document.querySelectorAll("pre code[class*='language-']")) {
