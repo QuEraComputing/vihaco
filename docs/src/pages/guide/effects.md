@@ -24,9 +24,9 @@ emits another effect, the step decides where to apply it next.
 
 Implement `HandleEffect<Source, Destination, E>` on a composite for policy
 specific to that handoff. An implementation can apply the effect to a field
-or emit another effect. `AsyncApply` and `AsyncHandleEffect` return futures
-that own the data they need, allowing the caller to release its field or
-composite borrow while the work is pending.
+or emit another effect. `AsyncApply` can borrow the destination field across
+suspension. `AsyncHandleEffect` can borrow the composite and context across
+suspension.
 
 ## Handle several effects
 

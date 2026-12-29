@@ -70,7 +70,7 @@ where
     fn step(&mut self, instruction: &I, module: &Program) -> Result<()> {
         control_route::<I>()
             .finish()
-            .start(self, instruction, module)
+            .run_inline(self, instruction, module)
     }
 }
 
@@ -81,7 +81,9 @@ where
     ExecutionState: Apply<<CPU as Execute<I>>::Effect, Effect = (), Error: Into<eyre::Report>>,
 {
     fn step(&mut self, instruction: &I, module: &Program) -> Result<()> {
-        cpu_route::<I>().finish().start(self, instruction, module)
+        cpu_route::<I>()
+            .finish()
+            .run_inline(self, instruction, module)
     }
 }
 

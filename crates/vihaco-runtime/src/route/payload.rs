@@ -3,7 +3,7 @@
 
 //! Type checking for the values flowing through a declared path.
 
-use super::builder::{Branch, DeliverFork, ForkJoin, Node, Sequence};
+use super::builder::{Branch, DeliverFork, ForkJoin, Node, PreserveOrigin, Sequence};
 
 /// Input available to message preparation at the start of a route.
 pub struct Entry;
@@ -16,7 +16,8 @@ pub trait Payload<M, I, C: ?Sized, Input> {
     type Output;
 }
 
-impl<M, I, C: ?Sized, Input, N, A, Execution> Payload<M, I, C, Input> for Node<N, A, Execution>
+impl<M, I, C: ?Sized, Input, N, A, Execution, S> Payload<M, I, C, Input>
+    for Node<N, A, Execution, PreserveOrigin, S>
 where
     N: Payload<M, I, C, Input>,
 {

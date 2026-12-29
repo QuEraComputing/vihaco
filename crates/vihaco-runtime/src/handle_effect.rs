@@ -25,13 +25,12 @@ pub trait HandleEffect<Source, Destination, E, Context: ?Sized = ()>:
 
 /// Handle an effect asynchronously using composite policy.
 ///
-/// The caller can release the composite and context borrows once this hook
-/// returns. The future owns what it needs across suspension.
+/// The returned future may borrow the composite and context across suspension.
 pub trait AsyncHandleEffect<Source, Destination, E, Context: ?Sized = ()>:
     Field<Source> + Field<Destination>
 {
     /// The effect emitted after successful handling.
-    type Effect: 'static;
+    type Effect;
 
     /// Handle the effect in the composite's shared context.
     ///
@@ -43,5 +42,5 @@ pub trait AsyncHandleEffect<Source, Destination, E, Context: ?Sized = ()>:
         &mut self,
         effect: E,
         context: &Context,
-    ) -> impl Future<Output = eyre::Result<Self::Effect>> + 'static;
+    ) -> impl Future<Output = eyre::Result<Self::Effect>>;
 }

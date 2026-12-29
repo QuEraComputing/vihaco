@@ -53,9 +53,9 @@ pub trait Execute<I>: Component {
 
 /// Execute one instruction asynchronously with runtime-supplied input.
 ///
-/// The returned future may borrow the component and instruction. A driver
-/// that stores the future must arrange for it to own its inputs, for example
-/// by moving the component, instruction, and message into an outer future.
+/// The returned future may borrow the component and instruction across
+/// suspension. A backend must keep those borrows valid until the future
+/// completes or is dropped.
 pub trait AsyncExecute<I>: Component {
     /// Input supplied by the runtime.
     type Message;

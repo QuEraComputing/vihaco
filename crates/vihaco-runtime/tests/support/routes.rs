@@ -81,7 +81,7 @@ impl AsyncBuildMessage<CpuField, Issue, str> for Machine {
         &mut self,
         _: &Issue,
         _: &str,
-    ) -> impl Future<Output = Result<NoMessage, Infallible>> + 'static {
+    ) -> impl Future<Output = Result<NoMessage, Infallible>> {
         std::future::ready(Ok(NoMessage::new()))
     }
 }
@@ -93,7 +93,7 @@ impl AsyncReusableMessageRecipe<Machine, CpuField, Issue, str> for Message {
         _: &mut Machine,
         _: &Issue,
         _: &str,
-    ) -> impl Future<Output = Result<Self, Infallible>> + 'static {
+    ) -> impl Future<Output = Result<Self, Infallible>> {
         std::future::ready(Ok(Message))
     }
 }
@@ -101,6 +101,10 @@ impl AsyncReusableMessageRecipe<Machine, CpuField, Issue, str> for Message {
 pub struct Pending;
 impl WorkHandle for Pending {
     type Output = u32;
+
+    async fn wait(self) -> Result<u32> {
+        Ok(0)
+    }
 }
 
 impl Apply<u32> for Relay {
@@ -131,7 +135,7 @@ impl AsyncApply<u16> for Relay {
     type Effect = u64;
     type Error = Infallible;
 
-    fn apply(&mut self, value: u16) -> impl Future<Output = Result<u64, Infallible>> + 'static {
+    fn apply(&mut self, value: u16) -> impl Future<Output = Result<u64, Infallible>> {
         std::future::ready(Ok(u64::from(value)))
     }
 }
@@ -163,11 +167,7 @@ impl HandleEffect<RelayField, SinkField, (u64, u8), str> for Machine {
 impl AsyncHandleEffect<CpuField, RelayField, u32, str> for Machine {
     type Effect = u32;
 
-    fn handle_effect(
-        &mut self,
-        effect: u32,
-        _: &str,
-    ) -> impl Future<Output = Result<u32>> + 'static {
+    fn handle_effect(&mut self, effect: u32, _: &str) -> impl Future<Output = Result<u32>> {
         std::future::ready(Ok(effect))
     }
 }

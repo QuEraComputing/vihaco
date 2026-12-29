@@ -6,8 +6,17 @@
 //! Use [step_graph] to declare preparation, one execution, and effect delivery.
 //! [StepBuilder::finish] checks the path against the machine and context types
 //! and returns a zero-sized route. [StepBuilder::registered_topology] projects
-//! the same path with its authored names for host configuration. Call
-//! [Route::start] on a finished synchronous route to run it inline.
+//! the same path with its authored names for host configuration.
+//!
+//! Calling [Route::run_inline] selects the inline interpreter for a finished
+//! synchronous route and runs it under the current machine borrow.
+//! Async operations and [await_work] mark where a route may park. The route
+//! declaration checks the payloads across those stages. A runtime backend
+//! provides storage and drives suspended work.
+
+//! Give an operation a typed identity with `stage::<Key>()` and add a
+//! prerequisite with `after::<Key>()`. At setup, [Topology::control_edges]
+//! resolves these prerequisites independently of payload edges.
 
 // Keep tuple arities consistent across construction, inspection, and execution.
 macro_rules! for_each_branch_tuple {
@@ -54,6 +63,7 @@ macro_rules! for_each_branch_tuple {
 
 mod annotations;
 mod builder;
+mod control;
 mod inline;
 mod inspection;
 mod operations;
@@ -64,6 +74,7 @@ pub use builder::{
     Edge, Fork, Plan, Route, RouteDeclaration, Start, StepBuilder, edge, fork_join, split_with,
     step_graph,
 };
+pub use control::ControlEdge;
 pub use inline::InlinePath;
 pub use inspection::{EdgeId, Link, NodeId, Topology, Vertex};
 pub use operations::{
