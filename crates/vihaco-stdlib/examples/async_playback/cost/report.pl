@@ -66,7 +66,7 @@ srand(4521);
 my @bootstrap = sort {$a <=> $b} map {
     exp(sum(map { $ratios[int(rand @ratios)] } @ratios) / @ratios)
 } 1..5000;
-for my $v (($candidate, $baseline)) {
+for my $v ($candidate, $baseline) {
     my @sorted = sort {$a <=> $b} @{$samples{$v}};
     printf "%s median %.2f ns in stream poll per replay\n", $v, ($sorted[11]+$sorted[12])/2;
 }
