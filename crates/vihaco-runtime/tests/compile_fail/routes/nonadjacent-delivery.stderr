@@ -1,0 +1,5 @@
+error: concurrent annotated delivery requires a direct sibling prerequisite
+  --> tests/compile_fail/routes/nonadjacent-delivery.rs:18:49
+   |
+18 |             .then_via(edge().annotate::<Bus>(), apply_effect_at::<SinkField>().after::<Valid>())
+   |                                                 ^^^^^^^^^^^^^^^

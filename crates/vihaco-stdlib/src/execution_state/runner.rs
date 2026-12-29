@@ -129,6 +129,20 @@ pub fn execute_instruction<M, I, Info, S>(
 where
     M: HasProgram<Program = ExecutionState<S>> + Dispatch<LocalModule<I, Info>, Instruction = I>,
 {
+    execute_instruction_with_context(module, machine, instruction_override, module)
+}
+
+/// Fetch a borrowed instruction with the standard PC semantics, then dispatch
+/// it with a caller-supplied context.
+pub fn execute_instruction_with_context<M, I, V, Ty, Info, S, C: ?Sized>(
+    module: &LocalModule<I, V, Ty, Info>,
+    machine: &mut M,
+    instruction_override: Option<&I>,
+    context: &C,
+) -> eyre::Result<()>
+where
+    M: HasProgram<Program = ExecutionState<S>> + Dispatch<C, Instruction = I>,
+{
     let program = machine.program_mut();
     program.ensure_running()?;
     let position = program.pc;
@@ -140,7 +154,7 @@ where
     program.pc = position
         .checked_add(1)
         .ok_or_else(|| eyre::eyre!("program counter overflow"))?;
-    let result = machine.dispatch(instruction, module);
+    let result = machine.dispatch(instruction, context);
     let program = machine.program_mut();
     if result.is_err() || !matches!(program.run_state, RunState::Runnable) {
         program.pc = position;

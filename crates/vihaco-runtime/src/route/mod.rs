@@ -77,9 +77,12 @@ pub use builder::{
     Edge, Fork, Plan, Route, RouteDeclaration, Start, StepBuilder, edge, fork_join, split_with,
     step_graph,
 };
+#[doc(hidden)]
+pub use compiled::join_delivery;
 pub use compiled::{
-    AsyncCompiledRouteDeclaration, AsyncRouteBody, Compiled, CompiledEdge, CompiledNode,
-    CompiledSite, CompiledTag, CompiledTopology, SyncCompiledRouteDeclaration, SyncRouteBody,
+    Admit, AsyncCompiledRouteDeclaration, AsyncRouteBody, Compiled, CompiledEdge, CompiledNode,
+    CompiledSite, CompiledTag, CompiledTopology, Deliver, RouteBodyMetadata, RoutePolicy,
+    SyncCompiledRouteDeclaration, SyncRouteBody,
 };
 pub use control::ControlEdge;
 pub use inline::InlinePath;

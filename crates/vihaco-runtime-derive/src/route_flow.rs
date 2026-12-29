@@ -145,6 +145,48 @@ impl Value {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Hooks {
+    Immediate,
+    Synchronous,
+    Asynchronous,
+}
+
+/// Indices used to order annotation delivery against logical prerequisites.
+struct DeliverySchedule<'graph, 'syntax> {
+    transfers: Vec<&'graph [&'syntax Type]>,
+    prerequisites: Vec<Vec<usize>>,
+    positions: Vec<usize>,
+}
+
+impl<'graph, 'syntax> DeliverySchedule<'graph, 'syntax> {
+    /// Resolve occurrence IDs against the final schedule after wait fusion.
+    fn new(graph: &'graph Graph<'syntax>, steps: &[Step<'_>], hooks: Hooks) -> Self {
+        let mut transfers = vec![&[][..]; graph.nodes.len()];
+        let mut prerequisites = vec![Vec::new(); graph.nodes.len()];
+        for e in &graph.edges {
+            if hooks != Hooks::Immediate && !e.site.annotations.is_empty() {
+                transfers[e.to] = &e.site.annotations;
+            }
+        }
+        for &(p, d) in &graph.controls {
+            prerequisites[d].push(p);
+        }
+        let mut positions = vec![0; graph.nodes.len()];
+        for (index, step) in steps.iter().enumerate() {
+            positions[step.id] = index;
+            for &wait in &step.waits {
+                positions[wait] = index;
+            }
+        }
+        Self {
+            transfers,
+            prerequisites,
+            positions,
+        }
+    }
+}
+
 impl Program<'_> {
     /// Inspect the optimized program, including waits folded into a producer.
     /// A fork's operations appear in this same schedule, so a wait in either
@@ -210,63 +252,140 @@ impl Program<'_> {
         Self { steps }
     }
 
-    pub fn body(&self, root: &Path) -> TokenStream {
+    /// Surround each scheduled operation with its delivery and admission hooks.
+    pub fn body(&self, root: &Path, graph: &Graph<'_>, hooks: Hooks) -> Result<TokenStream> {
+        let synchronous = hooks == Hooks::Synchronous;
         let rt = quote!(#root::runtime);
-        let mut code = TokenStream::new();
-        for step in &self.steps {
+        let mut code = Vec::new();
+        let DeliverySchedule {
+            transfers,
+            prerequisites,
+            positions,
+        } = DeliverySchedule::new(graph, &self.steps, hooks);
+        for (index, step) in self.steps.iter().enumerate() {
             let args: Vec<_> = step.inputs.iter().map(|v| v.read()).collect();
             // Rust checks arity and types on the builder witness. Missing inputs
             // in an invalid declaration must still yield a regular diagnostic.
-            let arg = args.first().cloned().unwrap_or_else(|| quote!(()));
-            let child = |field: &Type| quote!(<_ as #rt::Field<#field>>::get_mut(machine));
-            let hook = |sync, asynchronous, flag| if flag { asynchronous } else { sync };
-            let wait = |flag: bool| flag.then(|| quote!(.await));
-            let error = quote!(.map_err(::core::convert::Into::<#rt::eyre::Report>::into)?);
-            let mut expr = match &step.operation {
-                Operation::Recipe(field, msg, a) => {
-                    let tr = hook(
-                        quote!(ReusableMessageRecipe),
-                        quote!(AsyncReusableMessageRecipe),
-                        *a,
-                    );
-                    let w = wait(*a);
-                    quote!(<#msg as #rt::#tr<_,#field,_,_>>::prepare(machine,instruction,context)#w #error)
-                }
-                Operation::Build(field, msg) => {
-                    quote!(<_ as #rt::BuildMessage<#field,_,_,#msg>>::build_message(machine,instruction,context)?)
-                }
-                Operation::AsyncBuild(field) => {
-                    quote!(<_ as #rt::AsyncBuildMessage<#field,_,_>>::build_message(machine,instruction,context).await #error)
-                }
-                Operation::Execute(field, a) => {
-                    let tr = hook(quote!(Execute), quote!(AsyncExecute), *a);
-                    let w = wait(*a);
-                    let child = child(field);
-                    quote!(#rt::#tr::execute(#child,instruction,#arg)#w #error)
-                }
-                Operation::Apply(field, a) => {
-                    let tr = hook(quote!(Apply), quote!(AsyncApply), *a);
-                    let w = wait(*a);
-                    let child = child(field);
-                    quote!(#rt::#tr::apply(#child,#arg)#w #error)
-                }
-                Operation::Handle(src, dest, a) => {
-                    let tr = hook(quote!(HandleEffect), quote!(AsyncHandleEffect), *a);
-                    let w = wait(*a);
-                    quote!(<_ as #rt::#tr<#src,#dest,_,_>>::handle_effect(machine,#arg,context)#w?)
-                }
-                Operation::Move => arg,
-                Operation::Duplicate => quote!((::core::clone::Clone::clone(&#arg), #arg)),
-                Operation::Wait => quote!(#rt::route::WorkHandle::wait(#arg).await?),
-                Operation::Join => quote!((#(#args,)*)),
+            let mut arg = args.first().cloned().unwrap_or_else(|| quote!(()));
+            let tags = transfers[step.id];
+            let consume = if synchronous {
+                quote!(.into_inner())
+            } else {
+                quote!(.await)
             };
+            let mut delivery = quote!(#(let () = <__VihacoPolicy as #rt::route::Deliver<#tags>>::deliver(_policy)#consume;)*);
+            if !tags.is_empty()
+                && let [input] = step.inputs.as_slice()
+                && prerequisites[step.id]
+                    .iter()
+                    .any(|&p| positions[p] > positions[input.producer])
+            {
+                // An annotated handoff can begin as soon as its split produces
+                // the payload. Waiting for the sibling first would serialize
+                // independent clocks and could deadlock mutually waking policies.
+                let previous = &self.steps[index - 1];
+                if positions[input.producer] + 2 != index
+                    || !prerequisites[step.id].contains(&previous.id)
+                    || input.field.is_none()
+                    || !matches!(previous.inputs.as_slice(), [v] if v.producer == input.producer && v.field.is_some())
+                {
+                    return Err(Error::new(
+                        step.span,
+                        "concurrent annotated delivery requires a direct sibling prerequisite",
+                    ));
+                }
+                let sibling = variable(previous.output());
+                let preceding = code
+                    .pop()
+                    .expect("sibling was emitted immediately before its dependent");
+                let received =
+                    format_ident!("__vihaco_received_{}", step.id, span = Span::mixed_site());
+                delivery = if synchronous {
+                    quote!(#delivery #preceding)
+                } else {
+                    quote! {
+                        let #received = #arg;
+                        let (#received,#sibling) = #rt::route::join_delivery(
+                            async { #delivery Ok(#received) },
+                            async { #preceding Ok(#sibling) },
+                        ).await?;
+                    }
+                };
+                if !synchronous {
+                    arg = quote!(#received);
+                }
+            }
+            let admission = if hooks == Hooks::Immediate {
+                &[]
+            } else {
+                graph.nodes[step.id].site.annotations.as_slice()
+            };
+            let mut expr = step.operation.emit_expression(&rt, arg, &args);
             for _ in &step.waits {
                 expr = quote!(#rt::route::WorkHandle::wait(#expr).await?);
             }
             let output = variable(step.output());
-            code.extend(quote_spanned!(step.span=> let #output = #expr;));
+            code.push(quote_spanned! {step.span=>
+                #delivery
+                #(let () = <__VihacoPolicy as #rt::route::Admit<#admission>>::admit(_policy)#consume;)*
+                let #output = #expr;
+            });
         }
-        quote!({ #code ::core::result::Result::<(), #rt::eyre::Report>::Ok(()) })
+        Ok(quote!({ #(#code)* ::core::result::Result::<(), #rt::eyre::Report>::Ok(()) }))
+    }
+}
+
+impl Operation<'_> {
+    /// Emit only the operation's payload computation. Its caller surrounds this
+    /// expression with policy hooks, fused waits and terminal error handling.
+    fn emit_expression(
+        &self,
+        rt: &TokenStream,
+        arg: TokenStream,
+        args: &[TokenStream],
+    ) -> TokenStream {
+        let child = |field: &Type| quote!(<_ as #rt::Field<#field>>::get_mut(machine));
+        let hook = |sync, asynchronous, flag| if flag { asynchronous } else { sync };
+        let wait = |flag: bool| flag.then(|| quote!(.await));
+        let error = quote!(.map_err(::core::convert::Into::<#rt::eyre::Report>::into)?);
+        match self {
+            Operation::Recipe(field, msg, a) => {
+                let tr = hook(
+                    quote!(ReusableMessageRecipe),
+                    quote!(AsyncReusableMessageRecipe),
+                    *a,
+                );
+                let w = wait(*a);
+                quote!(<#msg as #rt::#tr<_,#field,_,_>>::prepare(machine,instruction,context)#w #error)
+            }
+            Operation::Build(field, msg) => {
+                quote!(<_ as #rt::BuildMessage<#field,_,_,#msg>>::build_message(machine,instruction,context)?)
+            }
+            Operation::AsyncBuild(field) => {
+                quote!(<_ as #rt::AsyncBuildMessage<#field,_,_>>::build_message(machine,instruction,context).await #error)
+            }
+            Operation::Execute(field, a) => {
+                let tr = hook(quote!(Execute), quote!(AsyncExecute), *a);
+                let w = wait(*a);
+                let child = child(field);
+                quote!(#rt::#tr::execute(#child,instruction,#arg)#w #error)
+            }
+            Operation::Apply(field, a) => {
+                let tr = hook(quote!(Apply), quote!(AsyncApply), *a);
+                let w = wait(*a);
+                let child = child(field);
+                quote!(#rt::#tr::apply(#child,#arg)#w #error)
+            }
+            Operation::Handle(src, dest, a) => {
+                let tr = hook(quote!(HandleEffect), quote!(AsyncHandleEffect), *a);
+                let w = wait(*a);
+                quote!(<_ as #rt::#tr<#src,#dest,_,_>>::handle_effect(machine,#arg,context)#w?)
+            }
+            Operation::Move => arg,
+            Operation::Duplicate => quote!((::core::clone::Clone::clone(&#arg), #arg)),
+            Operation::Wait => quote!(#rt::route::WorkHandle::wait(#arg).await?),
+            Operation::Join => quote!((#(#args,)*)),
+        }
     }
 }
 

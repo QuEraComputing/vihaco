@@ -273,10 +273,113 @@ fn broadcast() -> impl RouteDeclaration<Broadcast, Machine, bool> {
         .then(execute_instruction_at::<CpuField>())
         .then(fork_join(
             duplicate()
-                .then(handle_effect_at::<RelayField>().after::<Valid>())
-                .then(handle_effect_at::<SinkField>().stage::<Valid>()),
+                .then_via(
+                    edge().annotate::<Transfer>(),
+                    handle_effect_at::<RelayField>().after::<Valid>(),
+                )
+                .then(
+                    handle_effect_at::<SinkField>()
+                        .stage::<Valid>()
+                        .annotate::<Validation>(),
+                ),
         ))
         .then(apply_effect_at::<SinkField>())
+}
+
+struct Transfer;
+
+struct Validation;
+
+impl Annotation for Transfer {
+    type Value = ();
+    const VALUE: &'static () = &();
+}
+
+impl Annotation for Validation {
+    type Value = ();
+    const VALUE: &'static () = &();
+}
+
+#[derive(Default)]
+struct Gate {
+    open: std::cell::Cell<bool>,
+    waker: RefCell<Option<Waker>>,
+}
+
+impl Gate {
+    async fn wait(&self) {
+        poll_fn(|cx| {
+            if self.open.get() {
+                Poll::Ready(())
+            } else {
+                self.waker.replace(Some(cx.waker().clone()));
+                Poll::Pending
+            }
+        })
+        .await;
+    }
+    fn release(&self) {
+        self.open.set(true);
+        self.waker.take().expect("wait already started").wake();
+    }
+}
+
+#[derive(Default)]
+struct Delayed {
+    stage: Gate,
+    edge: Gate,
+    calls: RefCell<Vec<&'static str>>,
+}
+
+impl RoutePolicy for Delayed {}
+
+impl Admit<Validation> for Delayed {
+    type Wait<'a> = std::pin::Pin<Box<dyn Future<Output = ()> + 'a>>;
+    fn admit(&self) -> Self::Wait<'_> {
+        self.calls.borrow_mut().push("admit");
+        Box::pin(self.stage.wait())
+    }
+}
+
+impl Deliver<Transfer> for Delayed {
+    type Wait<'a> = std::pin::Pin<Box<dyn Future<Output = ()> + 'a>>;
+    fn deliver(&self) -> Self::Wait<'_> {
+        self.calls.borrow_mut().push("deliver");
+        Box::pin(self.edge.wait())
+    }
+}
+
+#[test]
+fn independent_policy_waits_hold_the_payload_until_both_conditions_succeed() {
+    for release_edge_first in [false, true] {
+        let instruction = Broadcast(Log::default());
+        let policy = Delayed::default();
+        let mut machine = machine();
+        let bound = broadcast().bind_async(&instruction, &false, &policy);
+        let mut invocation = std::pin::pin!(bound(&mut machine));
+        let mut cx = Context::from_waker(Waker::noop());
+        assert!(invocation.as_mut().poll(&mut cx).is_pending());
+        assert_eq!(*instruction.0.borrow(), ["clone"]);
+        let (first, second) = if release_edge_first {
+            (&policy.edge, &policy.stage)
+        } else {
+            (&policy.stage, &policy.edge)
+        };
+        first.release();
+        assert!(invocation.as_mut().poll(&mut cx).is_pending());
+        if release_edge_first {
+            assert_eq!(*instruction.0.borrow(), ["clone"]);
+        } else {
+            assert_eq!(*instruction.0.borrow(), ["clone", "validate"]);
+        }
+        second.release();
+        assert!(matches!(
+            invocation.as_mut().poll(&mut cx),
+            Poll::Ready(Ok(()))
+        ));
+        assert_eq!(*instruction.0.borrow(), ["clone", "validate", "publish"]);
+        assert_eq!(*policy.calls.borrow(), ["deliver", "admit"]);
+    }
 }
 
 #[test]
@@ -317,4 +420,43 @@ fn direct_binding_delays_machine_access_and_preserves_prerequisites() {
             assert_eq!(*instruction.0.borrow(), ["clone", "validate", "publish"]);
         }
     }
+}
+
+#[path = "support/policy_route.rs"]
+mod policy_route;
+
+#[test]
+fn synchronous_policy_runs_each_occurrence_in_both_binding_modes() {
+    use policy_route::{Bus, publish};
+    use std::future::{Ready, ready};
+    #[derive(Default)]
+    struct Trace(RefCell<Vec<&'static str>>);
+    impl RoutePolicy for Trace {}
+    impl Admit<Bus> for Trace {
+        type Wait<'a> = Ready<()>;
+        fn admit(&self) -> Ready<()> {
+            self.0.borrow_mut().push("admit");
+            ready(())
+        }
+    }
+    impl Deliver<Bus> for Trace {
+        type Wait<'a> = Ready<()>;
+        fn deliver(&self) -> Ready<()> {
+            self.0.borrow_mut().push("deliver");
+            ready(())
+        }
+    }
+    let trace = Trace::default();
+    let instruction = support::Issue;
+    let run = publish().bind_sync(&instruction, "", &trace);
+    assert!(trace.0.borrow().is_empty());
+    run(&mut machine()).unwrap();
+    assert_eq!(trace.0.take(), ["admit", "admit", "deliver"]);
+    let mut machine = machine();
+    let run = publish().bind_async(&instruction, "", &trace);
+    assert!(matches!(
+        std::pin::pin!(run(&mut machine)).poll(&mut Context::from_waker(Waker::noop())),
+        Poll::Ready(Ok(()))
+    ));
+    assert_eq!(trace.0.take(), ["admit", "admit", "deliver"]);
 }

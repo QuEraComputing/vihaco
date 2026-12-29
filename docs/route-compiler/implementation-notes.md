@@ -215,8 +215,61 @@ fork sizes, doubling repeats doubled elapsed time. These measurements cover
 macro expansion; rustc's subsequent type checking and optimization take
 place outside the timed section.
 
+## PR 3, step 1 — Define the backend policy hooks
+
+`RoutePolicy` supplies typed `admit<A>()` and `deliver<A>()` waits.
+The binder accepts a borrowed policy and preserves the independent machine
+borrow. The existing unit argument now implements the immediate policy.
+The four compiled-route invocation tests pass through the generic binder.
+
+## PR 3, step 2 — Emit typed waits at annotated sites
+
+Every stage tag generates an admission wait before its operation and each
+payload-edge tag generates a delivery wait before consumption. Unannotated
+sites generate no policy call. In the two-arm validation/publication case,
+delivery and validation run under the same task waker. Publication starts
+after both complete. Tests release the waits in both orders and assert the
+policy calls, ownership of the pending payload, and device outcomes.
+
+Concurrent annotated delivery currently supports a direct sibling
+prerequisite. A longer prerequisite chain gets a source-spanned compile
+error, since serializing those waits could change backend behavior.
+
+## PR 3, step 3 — Run the loaded job under both policies
+
+The job example loads one SST image and runs the same routes under immediate
+and timed backends. It reuses the prototype's program, device, timer and
+scheduler. The recorder consumes the joined receipts, stores the record, and
+returns unit. Both runs produce records (1, 42) and (2, 28), retire two
+publications and halt at PC 5. The immediate backend finishes at tick 0 and
+the delayed backend at tick 30. Tests also exercise an earlier transfer, a
+validation fault, timer cancellation and inspection of the transfer tag.
+
+The checked runner gained a context-taking entry point so the machine's
+existing Step can receive the backend and originating module. The job policy
+compares monomorphized annotation type IDs and needs no string keys.
+
+An annotated release fixture initially retained a policy reference, growing
+the future from 64 to 72 bytes. Returning a zero-sized policy binding
+recovered the layout but left four extra machine instructions. The final
+binder selects the immediate or annotated callable through the policy type
+before constructing the future. Stateful policies default to all typed waits.
+The unit policy selects the plain body. Routes without tags emit one body.
+The annotated paired build again has a 64-byte future, identical issue and
+dispatch assembly (264 and 2,656 bytes), and identical allocations and polls.
 ## PR 2 revision — Bind synchronous routes directly
 
 The compiler classifies the optimized operations, including waits folded into a producer. Eligible factories expose synchronous binding through their opaque declaration, and all factories support asynchronous binding. The first implementation accepts the immediate unit policy. See the [compiler pass reference](compiled-bodies.md) and the [route guide](../src/pages/guide/routes.md).
 
 On aarch64-apple-darwin with rustc 1.99.0, the paired release fixture emitted identical assembly for synchronous issue (136 bytes), suspending issue (264 bytes) and checked dispatch (2,656 bytes). Fault traces, allocations, polls and the 64-byte suspending future matched their handwritten counterparts.
+
+## PR 3 revision — Bind typed backend hooks
+
+Stage and edge annotations independently require Admit and Deliver implementations. Returning Ready enables direct synchronous binding, including observable tracing hooks. The named body marker carries each policy-dependent implementation across the opaque factory boundary. The simulator exposes its real timer future and removes its runtime annotation type comparisons.
+
+The first release comparison found that awaiting immediate hooks increased the suspending future from 64 to 72 bytes. Keeping the existing empty RoutePolicy implementation for a custom backend and performing unit-policy selection at binding recovered the handwritten layout and assembly. The unit-policy optimization skips only the unit implementation's known no-op hooks.
+
+## Review of the route compiler stack
+
+- **Validation and futures (PRs 1–2).** Fragment validation, operation lowering and node descriptor emission have separate entry points. The async declaration is named `AsyncCompiledRouteDeclaration`. Message, execution and effect-handling primitives keep their existing names.
+- **Policy (PR 3).** The declaration’s sync extension requires a synchronous body for the chosen policy. The compiler builds delivery indices after wait fusion so control prerequisites continue to address the correct schedule position. Operation emission owns the payload expression and the enclosing schedule owns hook timing.
