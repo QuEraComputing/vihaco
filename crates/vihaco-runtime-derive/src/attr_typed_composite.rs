@@ -387,6 +387,7 @@ pub(crate) fn expand(options: TokenStream, item: TokenStream) -> Result<TokenStr
         let mut source = vec![LitStr::new(&field.source, marker.span())];
         source.extend(args.aliases.clone());
         requests.push(crate::inventory::Request {
+            dialect_index: None,
             callback: syn::parse_quote!(#companion::__enumerate),
             provider: syn::parse_quote!(#companion::Provider),
             prefix: vec![crate::inventory::Segment {

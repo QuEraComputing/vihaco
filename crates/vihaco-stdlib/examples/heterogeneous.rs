@@ -10,7 +10,6 @@
 //! section, loads both sections, disassembles the loaded programs back into
 //! one SST file, and reloads that file to show nothing changed.
 
-use vihaco_bytecode::SSTFile;
 use vihaco_module::{
     loader::MetadataLoweringContext,
     module::{LocalModule, ProgramDirective},
@@ -18,6 +17,7 @@ use vihaco_module::{
 use vihaco_parser::Parse;
 use vihaco_runtime::{Execute, HasInstructionSet, Lower, NoMessage, component, composite, dialect};
 use vihaco_sst::{Disassembler, FileChecker, FileFormatter, FormatOptions, SourceFile};
+use vihaco_syntax::SSTFile;
 use vihaco_syntax::{HeaderDeclarations, ParsedModule};
 
 /// The controller: program control plus CPU arithmetic.

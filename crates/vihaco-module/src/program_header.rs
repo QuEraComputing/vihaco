@@ -35,31 +35,7 @@ use crate::module::{
 
 type E<'src> = extra::Err<Simple<'src, char>>;
 
-/// Characters allowed in a symbol or parameter name.
-fn name_char(c: char) -> bool {
-    !c.is_whitespace()
-        && !matches!(
-            c,
-            ':' | '@' | ',' | ';' | '(' | ')' | '{' | '}' | '[' | ']' | '"' | '\'' | '`'
-        )
-}
-
-pub(crate) fn name<'src>() -> impl Parser<'src, &'src str, String, E<'src>> + Clone {
-    any()
-        .filter(|c: &char| name_char(*c))
-        .repeated()
-        .at_least(1)
-        .collect::<String>()
-}
-
-pub(crate) fn print_name(text: &str, out: &mut dyn fmt::Write) -> fmt::Result {
-    // A name that starts like an arrow or a number is still a valid name;
-    // only the characters matter.
-    if text.is_empty() || !text.chars().all(name_char) {
-        return Err(fmt::Error);
-    }
-    out.write_str(text)
-}
+use crate::names::{name, print_name};
 
 /// `( item, item, ... )` with trivia (and so line breaks) inside.
 fn parenthesized<'src, T>(

@@ -126,7 +126,9 @@ fn emit(component: Component) -> TokenStream {
     };
     let requests = dialects
         .iter()
-        .map(|path| crate::inventory::Request {
+        .enumerate()
+        .map(|(index, path)| crate::inventory::Request {
+            dialect_index: Some(index),
             callback: syn::parse_quote!(#path::__vihaco_inventory::__enumerate),
             provider: syn::parse_quote!(#path::__VihacoDialect),
             prefix: vec![],

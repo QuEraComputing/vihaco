@@ -18,8 +18,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::module::{
-    Constant, FunctionDecl, FunctionId, FunctionInfo, LocalModule, NoInfo, SourceSymbolInfo,
-    StringId, Symbol, TypeDef,
+    Constant, FunctionDecl, FunctionId, FunctionInfo, LocalModule, NoInfo, Signature,
+    SourceSymbolInfo, StringId, Symbol, TypeDef,
 };
 use crate::types::{check_ref, validate_table};
 use eyre::WrapErr;
@@ -105,8 +105,7 @@ impl<Info> ProgramMetadata<Info> {
     /// Validate table references and bind declarations to the symbol table,
     /// without altering the supplied metadata.
     pub fn validate(&self, symbols: &[Symbol], instruction_count: usize) -> eyre::Result<()> {
-        self.resolve_functions(symbols, instruction_count)
-            .map(|_| ())
+        self.ranges(symbols, instruction_count).map(|_| ())
     }
 
     /// Bind every function declaration to its symbol and derive its range.
@@ -119,92 +118,49 @@ impl<Info> ProgramMetadata<Info> {
         symbols: &[Symbol],
         instruction_count: usize,
     ) -> eyre::Result<Vec<FunctionInfo>> {
-        eyre::ensure!(
-            u32::try_from(instruction_count).is_ok(),
-            "instruction stream exceeds u32 address space"
-        );
-        let table = index_symbols(symbols, instruction_count)?;
-        if let Some(main) = self.main_function {
-            check_index(main, self.functions.len(), "metadata.main_function")?;
-        }
-
-        let mut starts = Vec::with_capacity(self.functions.len());
-        let mut names = BTreeMap::new();
-        for (index, function) in self.functions.iter().enumerate() {
-            let path = format!("metadata.functions[{index}]");
-            let name = self.function_name(index)?;
-            check_index(function.file, self.strings.len(), &format!("{path}.file"))?;
-            if let Some(previous) = names.insert(name, index) {
-                eyre::bail!(
-                    "function `@{name}` is declared by both metadata.functions[{previous}] and {path}"
-                );
-            }
-            eyre::ensure!(
-                function.local_count as usize >= function.signature.params.len(),
-                "{path}.local_count: fewer slots than parameters"
-            );
-            for parameter in &function.signature.params {
-                check_index(
-                    parameter.name,
-                    self.strings.len(),
-                    &format!("{path}.signature.params.name"),
-                )?;
-            }
-            let start = *table.get(name).ok_or_else(|| {
-                eyre::eyre!("function `@{name}` ({path}) has no `@{name}:` symbol definition")
-            })?;
-            starts.push(start);
-        }
-
-        self.validate_types()?;
-
-        let mut boundaries = starts.clone();
-        boundaries.sort_unstable();
-        boundaries.dedup();
-        let end_of = |start: u32| {
-            boundaries
-                .iter()
-                .copied()
-                .find(|&boundary| boundary > start)
-                .unwrap_or(instruction_count as u32)
-        };
-
-        let mut seen = std::collections::BTreeSet::new();
-        for symbol in &self.source_symbols {
-            eyre::ensure!(
-                seen.insert(symbol.index),
-                "metadata.source_symbols: duplicate index {}",
-                symbol.index
-            );
-        }
-
+        let ranges = self.ranges(symbols, instruction_count)?;
         Ok(self
             .functions
             .iter()
-            .zip(starts)
-            .map(|(function, start)| FunctionInfo {
+            .zip(ranges)
+            .map(|(function, range)| FunctionInfo {
                 name: function.name,
                 signature: function.signature.clone(),
                 local_count: function.local_count,
-                start_address: start,
-                end_address: end_of(start),
+                start_address: range.start,
+                end_address: range.end,
                 file: function.file,
             })
             .collect())
+    }
+
+    fn ranges(
+        &self,
+        symbols: &[Symbol],
+        instruction_count: usize,
+    ) -> eyre::Result<Vec<std::ops::Range<u32>>> {
+        validate_table(&self.types, &self.strings)?;
+        function_ranges(
+            &self.strings,
+            self.types.len(),
+            self.main_function,
+            &self.source_symbols,
+            self.functions.iter().map(|f| Declaration {
+                name: f.name,
+                file: f.file,
+                local_count: f.local_count,
+                signature: &f.signature,
+            }),
+            symbols,
+            instruction_count,
+        )
     }
 
     /// Validate the type graph and references in all function signatures.
     pub fn validate_types(&self) -> eyre::Result<()> {
         validate_table(&self.types, &self.strings)?;
         for (index, function) in self.functions.iter().enumerate() {
-            for (slot, param) in function.signature.params.iter().enumerate() {
-                check_ref(param.ty, self.types.len())
-                    .wrap_err_with(|| format!("functions[{index}].params[{slot}]"))?;
-            }
-            for (slot, ty) in function.signature.ret.iter().enumerate() {
-                check_ref(*ty, self.types.len())
-                    .wrap_err_with(|| format!("functions[{index}].ret[{slot}]"))?;
-            }
+            validate_signature(index, &function.signature, self.types.len())?;
         }
         Ok(())
     }
@@ -222,21 +178,7 @@ impl<Info> ProgramMetadata<Info> {
         symbols: Vec<Symbol>,
     ) -> eyre::Result<LocalModule<I, Info>> {
         let functions = self.resolve_functions(&symbols, code.len())?;
-        for (index, constant) in self.constants.iter().enumerate() {
-            match *constant {
-                Constant::String(StringId(id)) => check_index(
-                    id,
-                    self.strings.len(),
-                    &format!("metadata.constants[{index}] string"),
-                )?,
-                Constant::Function(FunctionId(id)) => check_index(
-                    id,
-                    self.functions.len(),
-                    &format!("metadata.constants[{index}] function"),
-                )?,
-                _ => {}
-            }
-        }
+        validate_constants(&self.constants, self.strings.len(), self.functions.len())?;
         Ok(LocalModule {
             code,
             functions,
@@ -248,5 +190,157 @@ impl<Info> ProgramMetadata<Info> {
             source_symbols: self.source_symbols,
             extra: self.extra,
         })
+    }
+}
+
+/// A borrowed declaration lets an image writer check resolved functions
+/// using the same binding rules as the SST loader.
+struct Declaration<'a> {
+    name: u32,
+    file: u32,
+    local_count: u32,
+    signature: &'a Signature,
+}
+
+fn function_ranges<'a>(
+    strings: &[String],
+    type_count: usize,
+    main_function: Option<u32>,
+    source_symbols: &[SourceSymbolInfo],
+    functions: impl ExactSizeIterator<Item = Declaration<'a>>,
+    symbols: &[Symbol],
+    instruction_count: usize,
+) -> eyre::Result<Vec<std::ops::Range<u32>>> {
+    eyre::ensure!(
+        u32::try_from(instruction_count).is_ok(),
+        "instruction stream exceeds u32 address space"
+    );
+    let table = index_symbols(symbols, instruction_count)?;
+    if let Some(main) = main_function {
+        check_index(main, functions.len(), "metadata.main_function")?;
+    }
+
+    let mut starts = Vec::with_capacity(functions.len());
+    let mut names = BTreeMap::new();
+    for (index, function) in functions.enumerate() {
+        let path = format!("metadata.functions[{index}]");
+        let name = strings.get(function.name as usize).ok_or_else(|| {
+            eyre::eyre!(
+                "metadata.functions[{index}].name: index {} is outside table of length {}",
+                function.name,
+                strings.len()
+            )
+        })?;
+        check_index(function.file, strings.len(), &format!("{path}.file"))?;
+        if let Some(previous) = names.insert(name, index) {
+            eyre::bail!(
+                "function `@{name}` is declared by both metadata.functions[{previous}] and {path}"
+            );
+        }
+        eyre::ensure!(
+            function.local_count as usize >= function.signature.params.len(),
+            "{path}.local_count: fewer slots than parameters"
+        );
+        for parameter in &function.signature.params {
+            check_index(
+                parameter.name,
+                strings.len(),
+                &format!("{path}.signature.params.name"),
+            )?;
+        }
+        let start = *table.get(name.as_str()).ok_or_else(|| {
+            eyre::eyre!("function `@{name}` ({path}) has no `@{name}:` symbol definition")
+        })?;
+        validate_signature(index, function.signature, type_count)?;
+        starts.push(start);
+    }
+
+    let mut boundaries = starts.clone();
+    boundaries.sort_unstable();
+    boundaries.dedup();
+    let end_of = |start: u32| {
+        boundaries
+            .get(boundaries.partition_point(|&boundary| boundary <= start))
+            .copied()
+            .unwrap_or(instruction_count as u32)
+    };
+
+    let mut seen = std::collections::BTreeSet::new();
+    for symbol in source_symbols {
+        eyre::ensure!(
+            seen.insert(symbol.index),
+            "metadata.source_symbols: duplicate index {}",
+            symbol.index
+        );
+    }
+
+    Ok(starts
+        .into_iter()
+        .map(|start| start..end_of(start))
+        .collect())
+}
+
+fn validate_signature(index: usize, signature: &Signature, type_count: usize) -> eyre::Result<()> {
+    for (slot, param) in signature.params.iter().enumerate() {
+        check_ref(param.ty, type_count)
+            .wrap_err_with(|| format!("functions[{index}].params[{slot}]"))?;
+    }
+    for (slot, ty) in signature.ret.iter().enumerate() {
+        check_ref(*ty, type_count).wrap_err_with(|| format!("functions[{index}].ret[{slot}]"))?;
+    }
+
+    Ok(())
+}
+
+fn validate_constants(
+    constants: &[Constant],
+    string_count: usize,
+    function_count: usize,
+) -> eyre::Result<()> {
+    for (index, constant) in constants.iter().enumerate() {
+        match *constant {
+            Constant::String(StringId(id)) => check_index(
+                id,
+                string_count,
+                &format!("metadata.constants[{index}] string"),
+            )?,
+            Constant::Function(FunctionId(id)) => check_index(
+                id,
+                function_count,
+                &format!("metadata.constants[{index}] function"),
+            )?,
+            _ => {}
+        }
+    }
+
+    Ok(())
+}
+
+impl<I, Info> LocalModule<I, Info> {
+    /// Recheck table references and derived function ranges without copying
+    /// the module or re-encoding application data.
+    pub fn validate_metadata(&self) -> eyre::Result<()> {
+        validate_table(&self.types, &self.strings)?;
+        let ranges = function_ranges(
+            &self.strings,
+            self.types.len(),
+            self.main_function,
+            &self.source_symbols,
+            self.functions.iter().map(|f| Declaration {
+                name: f.name,
+                file: f.file,
+                local_count: f.local_count,
+                signature: &f.signature,
+            }),
+            &self.symbols,
+            self.code.len(),
+        )?;
+        for (i, (function, range)) in self.functions.iter().zip(ranges).enumerate() {
+            eyre::ensure!(
+                (function.start_address..function.end_address) == range,
+                "functions[{i}]: inconsistent function range"
+            );
+        }
+        validate_constants(&self.constants, self.strings.len(), self.functions.len())
     }
 }

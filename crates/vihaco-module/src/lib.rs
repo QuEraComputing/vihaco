@@ -10,6 +10,7 @@ pub mod raising;
 
 mod builder;
 mod lowering;
+mod names;
 mod program_header;
 mod program_metadata;
 /// Typed operand access for program-owned execution storage.

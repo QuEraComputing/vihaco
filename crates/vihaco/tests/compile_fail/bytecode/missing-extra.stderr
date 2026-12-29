@@ -1,0 +1,23 @@
+error[E0277]: the trait bound `Calibration: Extra` is not satisfied
+  --> tests/compile_fail/bytecode/missing-extra.rs:12:48
+   |
+12 |     let _ = section.load_with_extra::<Machine, Calibration>();
+   |                     ---------------            ^^^^^^^^^^^ unsatisfied trait bound
+   |                     |
+   |                     required by a bound introduced by this call
+   |
+help: the trait `Extra` is not implemented for `Calibration`
+  --> tests/compile_fail/bytecode/missing-extra.rs:9:1
+   |
+ 9 | struct Calibration;
+   | ^^^^^^^^^^^^^^^^^^
+help: the trait `Extra` is implemented for `NoInfo`
+  --> $WORKSPACE/crates/vihaco-bytecode/src/lib.rs
+   |
+   | impl Extra for NoInfo {
+   | ^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `Section::<'a>::load_with_extra`
+  --> $WORKSPACE/crates/vihaco-bytecode/src/index.rs
+   |
+   |     pub fn load_with_extra<M: Machine, E: Extra>(&self) -> Result<LocalModule<M::Op, E>> {
+   |                                           ^^^^^ required by this bound in `Section::<'a>::load_with_extra`

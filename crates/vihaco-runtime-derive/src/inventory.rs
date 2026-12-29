@@ -13,7 +13,7 @@
 //!         requests [(child_macro; Provider; [(cpu ["cpu"])] [7])]
 //!         entries []
 //!     }
-//!     [([] arithmetic Add 0 [])]
+//!     [([] arithmetic Add 0 [] 0 0 false)]
 //! }
 //! ```
 //!
@@ -26,8 +26,8 @@
 //! it emits the inventory associations and, for composites, the flat enums and
 //! dispatch implementation. `start` uses the same three sections without a response.
 //!
-//! Request rows are `(enumerator; provider; [segments] [codes])`.
-//! Response rows are `([segments] dialect leaf slot [codes])`; a segment is
+//! Request rows are `(enumerator; provider; [segments] [codes] dialect_index?)`.
+//! Response rows are `([segments] dialect leaf slot [codes] dialect_index opcode unit)`; a segment is
 //! `(identifier [source_names])`. Collected entries pair a response row with its
 //! resolved instruction projection. Slots select
 //! `LeafAt` associations; producers never transport leaf type spellings.
@@ -84,6 +84,7 @@ pub(crate) struct Request {
     pub provider: Type,
     pub prefix: Vec<Segment>,
     pub codes: Vec<LitInt>,
+    pub dialect_index: Option<usize>,
 }
 
 impl Parse for Request {
@@ -112,6 +113,10 @@ impl Parse for Request {
             provider,
             prefix: segments,
             codes,
+            dialect_index: body
+                .parse::<Option<LitInt>>()?
+                .map(|n| n.base10_parse())
+                .transpose()?,
         })
     }
 }
@@ -124,8 +129,9 @@ impl ToTokens for Request {
             provider,
             prefix,
             codes,
+            dialect_index,
         } = self;
-        tokens.extend(quote!((#callback; #provider; [#(#prefix)*] [#(#codes),*])));
+        tokens.extend(quote!((#callback; #provider; [#(#prefix)*] [#(#codes),*] #dialect_index)));
     }
 }
 
@@ -134,6 +140,11 @@ struct Record {
     dialect: Ident,
     leaf: Ident,
     slot: usize,
+    // These are fixed by the originating declarations, even when the
+    // provider assigns a different slot to the leaf at every level.
+    dialect_index: usize,
+    opcode: usize,
+    unit: bool,
     codes: Vec<LitInt>,
 }
 
@@ -163,6 +174,9 @@ impl Parse for Record {
             leaf,
             slot,
             codes,
+            dialect_index: body.parse::<LitInt>()?.base10_parse()?,
+            opcode: body.parse::<LitInt>()?.base10_parse()?,
+            unit: body.parse::<syn::LitBool>()?.value,
         })
     }
 }
@@ -190,18 +204,26 @@ impl Parse for Entry {
     }
 }
 
-impl ToTokens for Record {
-    /// Serialize leaf metadata without exposing the actual leaf type spelling.
-    fn to_tokens(&self, tokens: &mut TokenStream) {
+impl Record {
+    fn at_slot(&self, slot: usize) -> TokenStream {
         let Self {
             segments,
             dialect,
             leaf,
-            slot,
             codes,
+            dialect_index,
+            opcode,
+            unit,
+            ..
         } = self;
         let slot = LitInt::new(&slot.to_string(), leaf.span());
-        tokens.extend(quote!(([#(#segments)*] #dialect #leaf #slot [#(#codes),*])));
+        quote!(([#(#segments)*] #dialect #leaf #slot [#(#codes),*] #dialect_index #opcode #unit))
+    }
+}
+
+impl ToTokens for Record {
+    fn to_tokens(&self, tokens: &mut TokenStream) {
+        tokens.extend(self.at_slot(self.slot));
     }
 }
 
@@ -370,6 +392,9 @@ pub(crate) fn collect(input: TokenStream) -> Result<TokenStream> {
         let root = &collection.target.root;
         let provider = &current.provider;
         for mut record in records {
+            if let Some(position) = current.dialect_index {
+                record.dialect_index = position;
+            }
             let slot = LitInt::new(&record.slot.to_string(), record.leaf.span());
             let instruction =
                 syn::parse_quote!(<#provider as #root::__private::LeafAt<#slot>>::Instruction);
@@ -453,6 +478,10 @@ fn variant(record: &Record) -> Ident {
     variant_ident(names, record.leaf.span())
 }
 
+fn phase_ident(name: &Ident) -> Ident {
+    format_ident!("__vihaco_{}InstructionPhase", name.unraw())
+}
+
 pub(crate) fn runtime_ident(composite: &Ident) -> Ident {
     format_ident!(
         "__vihaco_{}Instruction",
@@ -471,20 +500,12 @@ fn emit(collection: Collection) -> Result<TokenStream> {
     let name = &item.ident;
     let module = module_ident(name);
     let provider = quote!(#module::Provider);
+    // Re-export each record with its new provider slot. Its originating
+    // dialect and opcode travel unchanged through nested composites.
     let records = entries
         .iter()
         .enumerate()
-        .map(|(slot, entry)| {
-            let Record {
-                segments,
-                dialect,
-                leaf,
-                codes,
-                ..
-            } = &entry.record;
-            let slot = LitInt::new(&slot.to_string(), leaf.span());
-            quote!(([#(#segments)*] #dialect #leaf #slot [#(#codes),*]))
-        })
+        .map(|(slot, entry)| entry.record.at_slot(slot))
         .collect::<TokenStream>();
     let producer = producer(&module, records, true);
     let associations = entries.iter().enumerate().map(|(slot, entry)| {
@@ -534,7 +555,7 @@ fn emit(collection: Collection) -> Result<TokenStream> {
 fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenStream> {
     let name = &item.ident;
     let runtime = runtime_ident(name);
-    let phase = format_ident!("__vihaco_{}InstructionPhase", name.unraw());
+    let phase = phase_ident(name);
     let provider = module_ident(name);
     let (impl_generics, type_generics, where_clause) = item.generics.split_for_impl();
     let variants: Vec<_> = entries.iter().map(|entry| variant(&entry.record)).collect();
@@ -736,6 +757,15 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
             },
         )
     };
+    let bytecode = adapter::emit(
+        root,
+        item,
+        entries,
+        &variants,
+        &types,
+        &members,
+        &phase_parameter,
+    );
     let inspection = inspection_impl(root, &runtime, entries, &variants, &types);
     // A distinct inventory slot keeps constructor impls disjoint during
     // coherence checking, including when leaf types resolve in another crate.
@@ -780,6 +810,7 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
             type Syntax = #syntax;
         }
         #inspection
+        #bytecode
         #(#constructors)*
         #(#leaf_dispatch_impls)*
 
@@ -860,6 +891,8 @@ pub(crate) fn fresh_aggregate_ident(base: &str, tokens: TokenStream) -> Ident {
     Ident::new(&candidate, proc_macro2::Span::call_site())
 }
 
+mod adapter;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -884,6 +917,9 @@ mod tests {
                 dialect: syn::parse_quote!(arithmetic),
                 leaf: syn::parse_quote!(Add),
                 slot: 0,
+                dialect_index: 0,
+                opcode: 0,
+                unit: false,
                 codes: vec![],
             },
             instruction: syn::parse_quote!(arithmetic::Add),
@@ -964,6 +1000,9 @@ mod tests {
                 dialect: syn::parse_quote!(arithmetic),
                 leaf: syn::parse_quote!(Add),
                 slot: 0,
+                dialect_index: 0,
+                opcode: 0,
+                unit: false,
                 codes: vec![],
             })
             .to_string()

@@ -1089,7 +1089,7 @@ pub(crate) fn write_file(frame: &FileFrame, bodies: &[String]) -> String {
     };
     push_lines(&frame.preamble, &mut output);
     directive_line(
-        &format!("sst v{}", vihaco_bytecode::SST_VERSION),
+        &format!("sst v{}", vihaco_syntax::SST_VERSION),
         &frame.version_comment,
         &mut output,
     );

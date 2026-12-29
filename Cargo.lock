@@ -465,6 +465,7 @@ dependencies = [
  "trybuild",
  "vihaco-abi",
  "vihaco-bytecode",
+ "vihaco-cpu",
  "vihaco-module",
  "vihaco-parser",
  "vihaco-parser-derive",
@@ -499,9 +500,9 @@ dependencies = [
 name = "vihaco-bytecode"
 version = "0.9.1"
 dependencies = [
- "byteorder",
  "eyre",
  "vihaco-abi",
+ "vihaco-module",
 ]
 
 [[package]]
@@ -575,7 +576,6 @@ dependencies = [
  "smallvec",
  "trybuild",
  "vihaco-abi",
- "vihaco-bytecode",
  "vihaco-module",
  "vihaco-parser",
  "vihaco-parser-derive",
@@ -602,7 +602,6 @@ dependencies = [
  "codespan-reporting",
  "eyre",
  "vihaco-abi",
- "vihaco-bytecode",
  "vihaco-module",
  "vihaco-parser",
  "vihaco-parser-derive",
@@ -617,7 +616,6 @@ dependencies = [
  "chumsky",
  "eyre",
  "vihaco-abi",
- "vihaco-bytecode",
  "vihaco-cpu",
  "vihaco-module",
  "vihaco-parser",
@@ -634,7 +632,6 @@ dependencies = [
  "chumsky",
  "eyre",
  "vihaco-abi",
- "vihaco-bytecode",
  "vihaco-module",
  "vihaco-parser",
  "vihaco-parser-derive",

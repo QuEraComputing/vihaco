@@ -238,9 +238,7 @@ impl<'src> Parse<'src> for TypeExpr {
             .repeated()
             .count();
         let base = choice((
-            just('@')
-                .ignore_then(crate::program_header::name())
-                .map(Self::named),
+            just('@').ignore_then(crate::names::name()).map(Self::named),
             ScalarType::parser().map(Self::from),
             just("str").to(Self::from(TypeRef::StringRef)),
             just("fn").to(Self::from(TypeRef::FunctionRef)),
@@ -366,7 +364,7 @@ impl Print for TypeExpr {
         match &self.base {
             Base::Name(name) => {
                 out.write_str("@")?;
-                crate::program_header::print_name(name, out)
+                crate::names::print_name(name, out)
             }
             Base::Resolved(TypeRef::Defined(_)) => Err(std::fmt::Error),
             Base::Resolved(ty) => write!(out, "{ty}"),
@@ -388,8 +386,10 @@ pub fn type_expr(mut ty: TypeRef, types: &[TypeDef], strings: &[String]) -> Resu
             let name = strings
                 .get(name as usize)
                 .ok_or_else(|| eyre!("invalid name for type {id}"))?;
-            crate::program_header::print_name(name, &mut String::new())
-                .map_err(|_| eyre!("unprintable type name {name:?}"))?;
+            ensure!(
+                crate::names::is_program_name(name),
+                "unprintable type name {name:?}"
+            );
             break Base::Name(name.clone());
         }
         let TypeKind::Array(elem) = def.kind else {

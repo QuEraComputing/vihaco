@@ -3,7 +3,7 @@
 
 //! Instruction-set-independent framing checks.
 
-use vihaco_bytecode::{SSTBlockLayout, scan_sst};
+use vihaco_syntax::{SSTBlockLayout, scan_sst};
 
 use crate::diagnostic::{Diagnostics, Report};
 use crate::source::{SourceFile, Span};

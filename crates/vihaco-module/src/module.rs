@@ -3,6 +3,7 @@
 
 pub use crate::builder::ModuleBuilder;
 use crate::color::Themed;
+pub use crate::names::is_program_name;
 pub use crate::program_header::{
     ConstantDirective, Focus, FunctionDirective, HeaderError, ProgramDirective, ProgramHeader,
     StandardDirective,

@@ -107,7 +107,6 @@ pub use chumsky;
 pub use eyre;
 pub use vihaco_abi::traits::{EffectSink, Reset};
 pub use vihaco_abi::{Effects, Lower, Raise, Runtime, Syntax, metadata};
-pub use vihaco_bytecode::{BytecodeSectionView, SSTSectionView};
 pub use vihaco_module::loader;
 #[doc(hidden)]
 pub use vihaco_parser::trivia;
