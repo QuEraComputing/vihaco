@@ -16,7 +16,14 @@ Components receive typed instructions and messages and return effects.
 Pattern-derived parsers let programs be written in SST, the framework's
 assembly-style source format.
 
-The guide examples are compiled and tested in CI. [First machine](https://queracomputing.github.io/vihaco/guide/first-machine/) · [Program execution](https://queracomputing.github.io/vihaco/guide/program-execution/) · [Full documentation](https://queracomputing.github.io/vihaco/)
+The [Vihaco guides on Bloqade](https://bloqade.quera.com/tools/vihaco/) cover version 0.8.1.
+Start with [First machine](https://bloqade.quera.com/tools/vihaco/tutorials/first-machine/),
+continue with [Program execution](https://bloqade.quera.com/tools/vihaco/tutorials/program-execution/),
+or browse the Rust API for [0.8.1](https://bloqade.quera.com/docs/reference/vihaco/0.8.1/generated/rust/)
+or [0.8.0](https://bloqade.quera.com/docs/reference/vihaco/0.8.0/generated/rust/).
+
+For this checkout, use the [in-tree guides](docs/src/pages/guide/index.md).
+The guide examples are compiled and tested in CI.
 
 ## Workspace
 
