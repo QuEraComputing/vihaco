@@ -1,0 +1,321 @@
+<!DOCTYPE html><html lang="en"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Store lowered modules as indexed VBC3 images and load them with your composite type."><title>Binary formats — vihaco</title><script>
+      (() => {
+        // localStorage can throw when storage is blocked (hardened privacy
+        // settings, sandboxed frames); fall back to "auto" so the theme still
+        // applies before first paint.
+        let stored = "auto";
+        try { stored = localStorage.getItem("vihaco-theme") || "auto"; } catch (e) {}
+        const sysDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        const resolved = stored === "auto" ? (sysDark ? "dark" : "light") : stored;
+        document.documentElement.setAttribute("data-theme", resolved);
+        document.documentElement.setAttribute("data-theme-pref", stored);
+      })();
+    </script><link rel="stylesheet" href="/vihaco/pr-preview/pr-257/_astro/Base.Wd5z-zFf.css"></head> <body> <header class="masthead"> <div class="masthead-inner"> <a class="brand" href="/vihaco/pr-preview/pr-257/"> <span class="brand-mark" aria-hidden="true"></span> <span class="brand-mono">vihaco</span> <span class="brand-sub">/ virtual ISA &amp; machine framework</span> </a> <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Open navigation menu"> <span class="nav-toggle-bars" aria-hidden="true"></span> </button> <nav class="nav-links" id="primary-nav"> <a href="/vihaco/pr-preview/pr-257/">Overview</a><a href="/vihaco/pr-preview/pr-257/quickstart">Quick Start</a><a href="/vihaco/pr-preview/pr-257/guide" aria-current="page">Author’s Guide</a><a href="/vihaco/pr-preview/pr-257/reference">Reference</a> <div class="theme-toggle" role="group" aria-label="Theme"> <button type="button" data-theme-set="light" title="Light theme" aria-label="Light theme" aria-pressed="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <circle cx="12" cy="12" r="4"></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path> </svg> </button> <button type="button" data-theme-set="dark" title="Dark theme" aria-label="Dark theme" aria-pressed="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path> </svg> </button> <button type="button" data-theme-set="auto" title="Match system theme" aria-label="Auto (follow system)" aria-pressed="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <rect x="3" y="4" width="18" height="13" rx="2"></rect> <path d="M8 21h8M12 17v4"></path> </svg> </button> </div> </nav> </div> </header> <main> <div class="page-shell page-shell--3col"> <details class="page-sections side-nav" aria-label="Author’s guide"> <summary class="page-toc-label">Author’s guide</summary> <ol> <li> <a href="/vihaco/pr-preview/pr-257/guide">Start here</a> </li><li> <a href="/vihaco/pr-preview/pr-257/guide/mental-model">The mental model</a> </li><li> <a href="/vihaco/pr-preview/pr-257/guide/first-machine">Your first machine</a> </li><li> <a href="/vihaco/pr-preview/pr-257/guide/essentials">Essential concepts</a> </li><li> <a href="/vihaco/pr-preview/pr-257/guide/instructions">Dialects and instructions</a> </li><li> <a href="/vihaco/pr-preview/pr-257/guide/components">Writing components</a> </li><li> <a href="/vihaco/pr-preview/pr-257/guide/messages">Preparing messages</a> </li><li> <a href="/vihaco/pr-preview/pr-257/guide/stack">Stack inputs and outputs</a> </li><li> <a href="/vihaco/pr-preview/pr-257/guide/composites">Writing composites</a> </li><li> <a href="/vihaco/pr-preview/pr-257/guide/execution">Executing one instruction</a> </li><li> <a href="/vihaco/pr-preview/pr-257/guide/effects">Handling effects</a> </li><li> <a href="/vihaco/pr-preview/pr-257/guide/program-execution">Running programs</a> </li><li> <a href="/vihaco/pr-preview/pr-257/guide/loadables">Images and Loadables</a> </li><li> <a href="/vihaco/pr-preview/pr-257/guide/parser">Parsing source</a> </li><li> <a href="/vihaco/pr-preview/pr-257/guide/parser-advanced">Loading SST programs</a> </li><li> <a href="/vihaco/pr-preview/pr-257/guide/sst-reference">Emitting SST from a compiler</a> </li><li> <a href="/vihaco/pr-preview/pr-257/guide/instructions-advanced" aria-current="page">Binary formats</a> </li><li> <a href="/vihaco/pr-preview/pr-257/guide/bytecode-reference">VBC3 bytecode reference</a> </li><li> <a href="/vihaco/pr-preview/pr-257/guide/patterns">Patterns for larger machines</a> </li><li> <a href="/vihaco/pr-preview/pr-257/guide/testing">Testing and extending</a> </li><li> <a href="/vihaco/pr-preview/pr-257/guide/parser-patterns">Pattern parser reference</a> </li> </ol> </details> <div class="page-toc-content">  <article class="shell narrow guide-body"> <h1 id="binary-formats">Binary formats</h1>
+<p>The experimental VBC3 format stores complete lowered modules. Regenerate
+older binary artifacts from SST v3 or the compiler’s module output. The
+reader accepts only VBC3. See the <a href="/vihaco/pr-preview/pr-257/guide/bytecode-reference">VBC3 bytecode reference</a>
+for the file layout, complete hex dumps and <a href="/vihaco/pr-preview/pr-257/guide/bytecode-reference#standard-opcodes">standard opcodes</a>.</p>
+<h2 id="encode-and-decode-one-section">Encode and decode one section</h2>
+<p>Use your composite type directly. The <code>vihaco</code> facade’s <code>#[composite]</code>
+generates the encoder and decoder from the same instruction inventory
+that drives dispatch. This example stores a single instruction and
+checks its exact bytes. A runnable program would also supply an entry
+function and its label.</p>
+<pre><code class="language-rust">use vihaco::{
+    bytecode,
+    HasInstructionSet, composite, field, module::LocalModule,
+};
+use vihaco_stdlib::program::program;
+
+#[composite]
+#[vihaco(crate = ::vihaco)]
+struct Controller {
+    #[device(0)]
+    execution: vihaco_stdlib::ExecutionState,
+}
+
+let execution = Controller::instruction_at::&#x3C;field!(Controller::execution)>();
+let module = LocalModule {
+    code: vec![execution.build(program::Halt)],
+    ..Default::default()
+};
+let bytes = bytecode::encode::&#x3C;Controller>("main", &#x26;module)?;
+let decoded = bytecode::decode::&#x3C;Controller>(&#x26;bytes, "main")?;
+assert_eq!(decoded, module);
+
+// Optional inspection of the raw instruction at PC 0.
+let directory = bytecode::Directory::open(&#x26;bytes)?;
+assert_eq!(directory.select("main")?.record(0)?, [0, 0, 5]);
+</code></pre>
+<p><code>encode</code> returns a complete VBC3 image as a <code>Vec&#x3C;u8></code>. <code>decode</code> reads the
+named section using the default limits and returns an owned <code>LocalModule</code>.
+A missing section name is an error.</p>
+<p>For a parsed program, finish interning strings and types before writing
+the module. The writer checks that each function’s cached range still
+matches its label and the next distinct function start. Loading binds
+the declarations again. The owned module can outlive the image bytes.</p>
+<h2 id="read-the-instruction-key">Read the instruction key</h2>
+<p>Each device contributes its explicit one-byte code, from outermost to
+innermost. Next comes the zero-based position of the dialect in the
+component’s <code>#[instructions { ... }]</code> list. The last key byte counts
+marked instruction declarations within that dialect, starting at zero.
+Aliases add no bytes. The remaining bytes carry that instruction’s operands.</p>
+<p>For the controller above, <code>00 00 05</code> is the entire halt instruction.
+<code>00 00 06 02 00 00 00</code> loads local 2 as an i32. Branch targets and
+labels count instructions. A separate table of little-endian u32 end
+offsets lets <code>record(pc)</code> locate a raw slice without parsing earlier
+instructions. Use <code>load</code> for typed validation of the complete section.</p>
+<h2 id="extend-a-machine">Extend a machine</h2>
+<p>Unit leaves work automatically. Implement <code>vihaco::bytecode::Payload</code> for
+a custom runtime leaf with operands. Encode only its operands, and check
+the entire supplied slice on decode. The generated code passes the section’s
+type definitions to both operations. The standard program, CPU and debug
+dialects have built-in support.</p>
+<p>To preserve an application header, implement <code>vihaco::bytecode::Extra</code>
+for its metadata type. For example, if the module carries a <code>Calibration</code>,
+use <code>bytecode::encode_with_extra::&#x3C;Controller, Calibration>("main", &#x26;module)</code> and
+<code>bytecode::decode_with_extra::&#x3C;Controller, Calibration>(&#x26;bytes, "main")</code>. The same composite
+can load ordinary sections using <code>decode::&#x3C;Controller>()</code>, which requires
+an empty application tail.</p>
+<p>Payload codecs are required only when using bytecode. A composite with
+a custom leaf that lacks a codec can still parse SST and run instructions.
+Using <code>vihaco-runtime</code> alone keeps binary support out of the build.</p>
+<h2 id="choose-the-machine-for-each-section">Choose the machine for each section</h2>
+<p>As with SST v3, the application chooses the machine for each named section.
+To write several sections, create each with <code>Encoded::new</code> and pass them
+to <code>assemble</code>. You can call <code>decode</code> for any one of them. To read several
+sections efficiently, open the directory once and reuse it.
+A directory entry stores the section name, metadata size, instruction count
+and code size. You can inspect the directory without a machine, then call
+<code>section.load::&#x3C;Controller>()</code> for a section intended for <code>Controller</code>.</p>
+<p>The reader rejects unknown instruction keys and malformed operands. Two
+machines can give the same bytes different meanings, so a successful decode
+alone cannot identify the intended machine. Keep the writer and reader in
+sync and review <code>Machine::ROUTES</code> when changing declarations. Every device,
+dialect and leaf index must fit one byte.</p>
+<h2 id="configure-reader-limits">Configure reader limits</h2>
+<p>Use <code>Directory::open_with_limits</code> to set independent limits. For example,
+this reader accepts at most 64 MiB per image and 128 parameters per function.
+Two functions with 128 parameters each both fit.</p>
+<pre><code class="language-rust">use vihaco::bytecode::{Directory, Limits, assemble};
+
+let limits = Limits {
+    max_image_bytes: 64 * 1024 * 1024,
+    max_params_per_function: 128,
+    ..Limits::default()
+};
+let bytes = assemble(vec![])?;
+let directory = Directory::open_with_limits(&#x26;bytes, &#x26;limits)?;
+assert!(directory.sections().is_empty());
+</code></pre>
+<p><code>Directory::open</code> uses these inclusive defaults.</p>
+<table>
+<thead>
+<tr>
+<th>Scope</th>
+<th>Resource</th>
+<th align="right">Maximum</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Image</td>
+<td>File size</td>
+<td align="right">1 GiB</td>
+</tr>
+<tr>
+<td>Image</td>
+<td>Sections</td>
+<td align="right">100,000</td>
+</tr>
+<tr>
+<td>Section</td>
+<td>Instructions, strings, symbols, functions, types, constants, source symbols</td>
+<td align="right">1,000,000 each</td>
+</tr>
+<tr>
+<td>Function</td>
+<td>Parameters and results</td>
+<td align="right">1,000 each</td>
+</tr>
+<tr>
+<td>Function</td>
+<td>Local slots, including parameters</td>
+<td align="right">50,000</td>
+</tr>
+<tr>
+<td>Struct</td>
+<td>Fields</td>
+<td align="right">10,000</td>
+</tr>
+</tbody>
+</table>
+<p>Opening the directory checks the image limits. Loading a section checks
+its own counts. You can still inspect raw records and load other sections
+if one section exceeds a limit. Writers check the VBC3 field widths and
+module invariants, so an image may require higher reader limits.</p>
+<p>These counts do not bound total memory usage. Custom codecs must manage
+their own allocations. A valid image can still contain an instruction that
+fails at execution, such as a load from an absent local. Apply your machine’s
+launch checks before running untrusted programs.</p>
+<p>Next, inspect a <a href="/vihaco/pr-preview/pr-257/guide/bytecode-reference#a-complete-image">complete VBC3 image</a>
+or continue to <a href="/vihaco/pr-preview/pr-257/guide/patterns">patterns for larger machines</a>.</p> </article>  <nav class="section-pager" aria-label="Section navigation"> <a class="section-pager-link section-pager-prev" href="/vihaco/pr-preview/pr-257/guide/sst-reference" rel="prev"> <span class="section-pager-dir">← Previous</span> <span class="section-pager-label">Emitting SST from a compiler</span> </a> <a class="section-pager-link section-pager-next" href="/vihaco/pr-preview/pr-257/guide/bytecode-reference" rel="next"> <span class="section-pager-dir">Next →</span> <span class="section-pager-label">VBC3 bytecode reference</span> </a> </nav> </div> <details class="page-toc page-toc--right side-nav" aria-label="On this page"> <summary class="page-toc-label">On this page</summary> <ol> <li><a href="#encode-and-decode-one-section" data-toc-link="#encode-and-decode-one-section">Encode and decode one section</a></li><li><a href="#read-the-instruction-key" data-toc-link="#read-the-instruction-key">Read the instruction key</a></li><li><a href="#extend-a-machine" data-toc-link="#extend-a-machine">Extend a machine</a></li><li><a href="#choose-the-machine-for-each-section" data-toc-link="#choose-the-machine-for-each-section">Choose the machine for each section</a></li><li><a href="#configure-reader-limits" data-toc-link="#configure-reader-limits">Configure reader limits</a></li> </ol> </details> </div> </main> <script>
+        // Scroll-spy: mark the TOC link for the section currently in view.
+        (() => {
+          const links = Array.from(document.querySelectorAll(".page-toc [data-toc-link]"));
+          if (!links.length) return;
+          const targets = links
+            .map((a) => {
+              const href = a.getAttribute("data-toc-link") || "";
+              const id = href.startsWith("#") ? href.slice(1) : null;
+              const el = id ? document.getElementById(id) : null;
+              return el ? { link: a, el } : null;
+            })
+            .filter(Boolean);
+          if (!targets.length) return;
+          const ANCHOR = 120;
+          function update() {
+            let activeIdx = 0;
+            for (let i = 0; i < targets.length; i++) {
+              const top = targets[i].el.getBoundingClientRect().top;
+              if (top - ANCHOR <= 0) activeIdx = i;
+              else break;
+            }
+            for (let i = 0; i < targets.length; i++) {
+              targets[i].link.setAttribute("aria-current", i === activeIdx ? "true" : "false");
+            }
+          }
+          update();
+          window.addEventListener("scroll", update, { passive: true });
+          window.addEventListener("resize", update);
+        })();
+      </script> <script>
+      // Mobile navigation drawer + responsive open-state for the sidebar TOCs.
+      (() => {
+        const mq = window.matchMedia("(min-width: 901px)");
+        const sideNavs = document.querySelectorAll("details.side-nav");
+        function syncSideNavs() {
+          for (const d of sideNavs) {
+            if (mq.matches) d.setAttribute("open", "");
+            else d.removeAttribute("open");
+          }
+        }
+        syncSideNavs();
+        mq.addEventListener("change", syncSideNavs);
+
+        const toggle = document.querySelector(".nav-toggle");
+        const nav = document.getElementById("primary-nav");
+        if (toggle && nav) {
+          function setOpen(open) {
+            toggle.setAttribute("aria-expanded", open ? "true" : "false");
+            toggle.setAttribute("aria-label", open ? "Close navigation menu" : "Open navigation menu");
+            nav.toggleAttribute("data-open", open);
+          }
+          toggle.addEventListener("click", () => {
+            const open = toggle.getAttribute("aria-expanded") !== "true";
+            setOpen(open);
+          });
+          nav.addEventListener("click", (e) => {
+            if (e.target && e.target.closest && e.target.closest("a")) setOpen(false);
+          });
+          const mqNav = window.matchMedia("(min-width: 721px)");
+          mqNav.addEventListener("change", () => setOpen(false));
+        }
+      })();
+    </script> <script>
+      // Inject a copy button into every <pre> block.
+      (() => {
+        const COPY_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+        const CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+        for (const pre of document.querySelectorAll("pre")) {
+          if (pre.querySelector(".copy-btn")) continue;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "copy-btn";
+          btn.setAttribute("aria-label", "Copy code to clipboard");
+          btn.innerHTML = COPY_SVG + "<span>Copy</span>";
+          pre.appendChild(btn);
+          btn.addEventListener("click", async () => {
+            const code = pre.querySelector("code");
+            let raw;
+            if (code) {
+              raw = code.innerText;
+            } else {
+              const clone = pre.cloneNode(true);
+              for (const el of clone.querySelectorAll(".copy-btn")) el.remove();
+              raw = clone.innerText;
+            }
+            const text = raw.replace(/\n$/, "");
+            try {
+              await navigator.clipboard.writeText(text);
+            } catch {
+              const ta = document.createElement("textarea");
+              ta.value = text;
+              ta.style.position = "fixed";
+              ta.style.opacity = "0";
+              document.body.appendChild(ta);
+              ta.select();
+              try { document.execCommand("copy"); } catch {}
+              document.body.removeChild(ta);
+            }
+            btn.dataset.state = "copied";
+            btn.innerHTML = CHECK_SVG + "<span>Copied</span>";
+            setTimeout(() => {
+              btn.removeAttribute("data-state");
+              btn.innerHTML = COPY_SVG + "<span>Copy</span>";
+            }, 1500);
+          });
+        }
+      })();
+    </script> <script>
+      // Theme switcher: light / dark / auto, persisted in localStorage.
+      (() => {
+        const root = document.documentElement;
+        const mql = window.matchMedia("(prefers-color-scheme: dark)");
+        const buttons = document.querySelectorAll(".theme-toggle button[data-theme-set]");
+        // localStorage may be unavailable (blocked storage); degrade gracefully
+        // so the toggle still themes the page for the current session.
+        const readPref = () => {
+          try { return localStorage.getItem("vihaco-theme") || "auto"; } catch (e) { return "auto"; }
+        };
+        function apply(pref) {
+          const resolved = pref === "auto" ? (mql.matches ? "dark" : "light") : pref;
+          root.setAttribute("data-theme", resolved);
+          root.setAttribute("data-theme-pref", pref);
+          try { localStorage.setItem("vihaco-theme", pref); } catch (e) {}
+          for (const b of buttons) {
+            b.setAttribute("aria-pressed", b.dataset.themeSet === pref ? "true" : "false");
+          }
+        }
+        apply(readPref());
+        for (const b of buttons) b.addEventListener("click", () => apply(b.dataset.themeSet));
+        mql.addEventListener("change", () => {
+          if (readPref() === "auto") apply("auto");
+        });
+      })();
+    </script> <button type="button" class="back-to-top" aria-label="Back to top" hidden> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path d="M12 19V5"></path> <path d="m5 12 7-7 7 7"></path> </svg> </button> <script>
+      (() => {
+        const btn = document.querySelector(".back-to-top");
+        if (!btn) return;
+        const threshold = () => Math.max(window.innerHeight * 1.2, 600);
+        function sync() {
+          btn.toggleAttribute("hidden", !(window.scrollY > threshold()));
+        }
+        btn.addEventListener("click", () => {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          const brand = document.querySelector(".brand");
+          if (brand && brand.focus) brand.focus({ preventScroll: true });
+        });
+        window.addEventListener("scroll", sync, { passive: true });
+        window.addEventListener("resize", sync);
+        sync();
+      })();
+    </script> <footer class="foot"> <div class="foot-inner"> <span>vihaco · QuEra Computing · open source, MIT License</span> <span> <a href="https://github.com/QuEraComputing/vihaco">source</a> ·
+          documentation generated <time>2026-12-29</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
+      (() => {
+        if (typeof hljs === "undefined") return;
+        for (const el of document.querySelectorAll("pre code[class*='language-']")) {
+          hljs.highlightElement(el);
+        }
+      })();
+    </script> </body> </html>
