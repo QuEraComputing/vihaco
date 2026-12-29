@@ -78,6 +78,8 @@ mod handle_effect;
 mod step;
 
 pub mod route;
+#[doc(hidden)]
+pub mod route_inventory;
 
 /// Generated declaration contracts. Manual implementations are unsupported.
 #[doc(hidden)]

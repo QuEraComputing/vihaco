@@ -1,6 +1,14 @@
 // SPDX-FileCopyrightText: 2026 The vihaco Authors
 // SPDX-License-Identifier: MIT
 
+//! Leaf operations used by the builder's payload and origin checks.
+//!
+//! For example, preparing a message produces `Prepared<Message>`. The
+//! execution leaf accepts that input when the selected child implements
+//! `Execute<I, Message = Message>`; its associated effect becomes the next
+//! leaf's input. Origin is tracked separately: `attribute_to` changes which
+//! field a handler sees as the source while forwarding the same payload type.
+
 use std::{any::type_name, marker::PhantomData};
 
 use crate::{

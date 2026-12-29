@@ -1,4 +1,4 @@
-error[E0277]: the trait bound `Halt: IntoInstruction<__vihaco_MachineInstruction, empty, _>` is not satisfied
+error[E0277]: the trait bound `control::Halt: IntoInstruction<__vihaco_MachineInstruction, empty, _>` is not satisfied
   --> tests/compile_fail/inventory/unsupported-route-leaf.rs:38:71
    |
 38 |     let _ = Machine::instruction_at::<field!(Machine::empty)>().build(control::Halt);
@@ -6,12 +6,12 @@ error[E0277]: the trait bound `Halt: IntoInstruction<__vihaco_MachineInstruction
    |                                                                 |
    |                                                                 required by a bound introduced by this call
    |
-help: the trait `IntoInstruction<__vihaco_MachineInstruction, empty, _>` is not implemented for `Halt`
+help: the trait `IntoInstruction<__vihaco_MachineInstruction, empty, _>` is not implemented for `control::Halt`
   --> tests/compile_fail/inventory/unsupported-route-leaf.rs:9:5
    |
  9 |     pub struct Halt;
    |     ^^^^^^^^^^^^^^^
-help: the trait `IntoInstruction<__vihaco_MachineInstruction, cpu, vihaco_runtime::__private::InstructionSlot<0>>` is implemented for `<__vihaco_inventory_Machine::Provider as vihaco_runtime::__private::LeafAt<0>>::Instruction`
+help: the trait `IntoInstruction<__vihaco_MachineInstruction, __vihaco_fields_Machine::__markers::cpu, vihaco_runtime::__private::InstructionSlot<0>>` is implemented for `<__vihaco_inventory_Machine::Provider as vihaco_runtime::__private::LeafAt<0>>::Instruction`
   --> tests/compile_fail/inventory/unsupported-route-leaf.rs:29:1
    |
 29 | #[composite]

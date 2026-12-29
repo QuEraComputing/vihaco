@@ -164,21 +164,21 @@ pub trait RouteBodyMetadata<I, M, C: ?Sized> {
 /// Emitted only when the policy implements every hook used by this body.
 #[doc(hidden)]
 pub trait AsyncRouteBody<'a, I, M, C: ?Sized, P: ?Sized> {
-    fn bind_async(
-        instruction: &'a I,
-        context: &'a C,
+    fn bind_async<'inputs>(
+        instruction: &'inputs I,
+        context: &'inputs C,
         policy: &'a P,
-    ) -> impl AsyncFnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C, P>;
+    ) -> impl AsyncFnOnce(&mut M) -> Result<()> + use<'a, 'inputs, Self, I, M, C, P>;
 }
 
 /// Emitted when operations and each required policy hook complete synchronously.
 #[doc(hidden)]
 pub trait SyncRouteBody<'a, I, M, C: ?Sized, P: ?Sized> {
-    fn bind_sync(
-        instruction: &'a I,
-        context: &'a C,
+    fn bind_sync<'inputs>(
+        instruction: &'inputs I,
+        context: &'inputs C,
         policy: &'a P,
-    ) -> impl FnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C, P>;
+    ) -> impl FnOnce(&mut M) -> Result<()> + use<'a, 'inputs, Self, I, M, C, P>;
 }
 
 /// A compiled route with a policy-dependent async binding and a static topology.
@@ -193,12 +193,12 @@ pub trait AsyncCompiledRouteDeclaration<I, M, C: ?Sized>: StaticRouteDeclaration
     /// Bind inputs independently of the declaration borrow. The caller may
     /// drop the descriptor before lending the machine to this callable.
     #[inline]
-    fn bind_async<'a, P: ?Sized>(
+    fn bind_async<'a, 'inputs, P: ?Sized>(
         &self,
-        instruction: &'a I,
-        context: &'a C,
+        instruction: &'inputs I,
+        context: &'inputs C,
         policy: &'a P,
-    ) -> impl AsyncFnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C, P>
+    ) -> impl AsyncFnOnce(&mut M) -> Result<()> + use<'a, 'inputs, Self, I, M, C, P>
     where
         Self::Body: AsyncRouteBody<'a, I, M, C, P>,
     {
@@ -215,12 +215,12 @@ where
     /// Execute directly when this policy returns Ready for every annotated
     /// stage and edge and the body has no intrinsic suspension point.
     #[inline]
-    fn bind_sync(
+    fn bind_sync<'inputs>(
         &self,
-        instruction: &'a I,
-        context: &'a C,
+        instruction: &'inputs I,
+        context: &'inputs C,
         policy: &'a P,
-    ) -> impl FnOnce(&mut M) -> Result<()> + use<'a, Self, I, M, C, P> {
+    ) -> impl FnOnce(&mut M) -> Result<()> + use<'a, 'inputs, Self, I, M, C, P> {
         Self::Body::bind_sync(instruction, context, policy)
     }
 }

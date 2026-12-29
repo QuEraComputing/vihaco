@@ -16,7 +16,7 @@ let routes = Machine::routes()
 
 A provider starts from the same empty builder and returns a partial group whose public type preserves the keys it has filled. Supply a public return-type alias for a single binding and exercise real multi-binding groups across a crate boundary. The scratch prototype needed a provider-local alias to make these signatures readable. Merging requires the same machine and context. Insertion and merge reject overlapping keys. Finishing requires all occurrences to be filled. Either merge order must work for disjoint groups. Choosing a context type does not borrow a context value; the actual backend is supplied at issue time.
 
-Use `.at(key, factory)` for compiled routes, `.handle_sync(key, handler)` for ordinary synchronous Rust functions, and `.handle(key, handler)` for async functions. `.control(key, handler)` retains the checked control callback's access to the originating module. A caller attaching ordinary handlers needs no routing macro. Keep the established composite inventory as the code generation boundary. Put structural traits in runtime, the match in the existing derive, and fetched-instruction adapters in stdlib. The derive crate must build without a stdlib dependency.
+Use `.at(key, factory)` for compiled routes, `.handle_sync(key, handler)` for ordinary synchronous Rust functions, and `.handle_async(key, handler)` for async functions. `.control_sync(key, handler)` retains the checked control callback's access to the originating module. A caller attaching ordinary handlers needs no routing macro. Keep the established composite inventory as the code generation boundary. Put structural traits in runtime, the match in the existing derive, and fetched-instruction adapters in stdlib. The derive crate must build without a stdlib dependency.
 
 ## Binding and checked issue
 
@@ -32,7 +32,7 @@ The synchronous spelling is `routes.lookup_sync(fetched, &trace)` followed by `r
 
 A compiled lookup owns the fetch, can outlive the borrow of the route set, and defers the mutable machine borrow until issue. Preserve module type parameters, custom metadata, debugger overrides, and checked stale-fetch errors. For an ordinary sequential route, verify the originating PC and runnable state, leave the original PC visible during suspension, and advance on successful completion. Faults preserve the original PC. A control callback sees the sequential PC and can replace it with a branch target according to the existing control rules. Keep those two protocols distinct. Plain synchronous handlers should use the same checked sequential retirement as compiled synchronous routes.
 
-Migrate existing mapped callers in this branch. Prefer a forwarding compatibility surface for existing users of the macro if it can preserve their dispatch cost and semantics. Any removal of the existing macro or lookup trait needs an explicit breaking-change decision. The downstream program-specialization experiment also consumes `GetRouteFor`; rebuilding that experiment is a migration check outside these six branch changes.
+Migrate existing mapped callers in this branch. Remove the mapping macro and its lookup trait. All providers register through the same builder and can merge independently authored groups. The downstream program-specialization experiment also consumes `GetRouteFor`; rebuilding that experiment is a migration check outside these six branch changes.
 
 ## Acceptance
 

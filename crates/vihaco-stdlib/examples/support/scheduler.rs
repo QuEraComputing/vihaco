@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The vihaco Authors
 // SPDX-License-Identifier: MIT
 
-//! Backend executor for a single owner-local route future.
+//! Executor for an owner-local future.
 
 use std::{
     pin::pin,

@@ -1,0 +1,24 @@
+sst v2
+
+.section requester
+.header
+    .file "playback.sst"
+    .func @main() -> (), locals 0
+    .entry @main
+.text
+@main:
+    port::playback::play 30, 42
+    port::playback::mark
+    port::playback::recv
+    execution::program::halt
+
+.section worker
+.header
+    .file "playback.sst"
+    .func @main() -> (), locals 0
+    .entry @main
+.text
+@main:
+    port::playback::read_sample
+    port::playback::process_sample
+    execution::program::halt

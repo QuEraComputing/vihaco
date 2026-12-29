@@ -4,6 +4,7 @@
 //! Backend author code. Dispatches a program and drives whichever route its Step selects.
 
 pub(crate) mod device;
+#[path = "../../support/scheduler.rs"]
 mod scheduler;
 pub(crate) mod simulator;
 
