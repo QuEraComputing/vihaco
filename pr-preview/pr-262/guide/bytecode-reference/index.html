@@ -1,0 +1,2219 @@
+<!DOCTYPE html><html lang="en"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Implement a VBC3 reader or writer. Complete images, field layouts, validation rules, nested device keys and the standard instruction encodings."><title>VBC3 bytecode reference — vihaco</title><script>
+      (() => {
+        // localStorage can throw when storage is blocked (hardened privacy
+        // settings, sandboxed frames); fall back to "auto" so the theme still
+        // applies before first paint.
+        let stored = "auto";
+        try { stored = localStorage.getItem("vihaco-theme") || "auto"; } catch (e) {}
+        const sysDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        const resolved = stored === "auto" ? (sysDark ? "dark" : "light") : stored;
+        document.documentElement.setAttribute("data-theme", resolved);
+        document.documentElement.setAttribute("data-theme-pref", stored);
+      })();
+    </script><link rel="stylesheet" href="/vihaco/pr-preview/pr-262/_astro/Base.Wd5z-zFf.css"></head> <body> <header class="masthead"> <div class="masthead-inner"> <a class="brand" href="/vihaco/pr-preview/pr-262/"> <span class="brand-mark" aria-hidden="true"></span> <span class="brand-mono">vihaco</span> <span class="brand-sub">/ virtual ISA &amp; machine framework</span> </a> <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Open navigation menu"> <span class="nav-toggle-bars" aria-hidden="true"></span> </button> <nav class="nav-links" id="primary-nav"> <a href="/vihaco/pr-preview/pr-262/">Overview</a><a href="/vihaco/pr-preview/pr-262/quickstart">Quick Start</a><a href="/vihaco/pr-preview/pr-262/guide" aria-current="page">Author’s Guide</a><a href="/vihaco/pr-preview/pr-262/reference">Reference</a> <div class="theme-toggle" role="group" aria-label="Theme"> <button type="button" data-theme-set="light" title="Light theme" aria-label="Light theme" aria-pressed="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <circle cx="12" cy="12" r="4"></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path> </svg> </button> <button type="button" data-theme-set="dark" title="Dark theme" aria-label="Dark theme" aria-pressed="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path> </svg> </button> <button type="button" data-theme-set="auto" title="Match system theme" aria-label="Auto (follow system)" aria-pressed="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <rect x="3" y="4" width="18" height="13" rx="2"></rect> <path d="M8 21h8M12 17v4"></path> </svg> </button> </div> </nav> </div> </header> <main> <div class="page-shell page-shell--3col"> <details class="page-sections side-nav" aria-label="Author’s guide"> <summary class="page-toc-label">Author’s guide</summary> <ol> <li> <a href="/vihaco/pr-preview/pr-262/guide">Start here</a> </li><li> <a href="/vihaco/pr-preview/pr-262/guide/mental-model">The mental model</a> </li><li> <a href="/vihaco/pr-preview/pr-262/guide/first-machine">Your first machine</a> </li><li> <a href="/vihaco/pr-preview/pr-262/guide/essentials">Essential concepts</a> </li><li> <a href="/vihaco/pr-preview/pr-262/guide/instructions">Dialects and instructions</a> </li><li> <a href="/vihaco/pr-preview/pr-262/guide/components">Writing components</a> </li><li> <a href="/vihaco/pr-preview/pr-262/guide/messages">Preparing messages</a> </li><li> <a href="/vihaco/pr-preview/pr-262/guide/stack">Stack inputs and outputs</a> </li><li> <a href="/vihaco/pr-preview/pr-262/guide/composites">Writing composites</a> </li><li> <a href="/vihaco/pr-preview/pr-262/guide/execution">Executing one instruction</a> </li><li> <a href="/vihaco/pr-preview/pr-262/guide/effects">Handling effects</a> </li><li> <a href="/vihaco/pr-preview/pr-262/guide/program-execution">Running programs</a> </li><li> <a href="/vihaco/pr-preview/pr-262/guide/loadables">Images and Loadables</a> </li><li> <a href="/vihaco/pr-preview/pr-262/guide/parser">Parsing source</a> </li><li> <a href="/vihaco/pr-preview/pr-262/guide/parser-advanced">Loading SST programs</a> </li><li> <a href="/vihaco/pr-preview/pr-262/guide/sst-reference">Emitting SST from a compiler</a> </li><li> <a href="/vihaco/pr-preview/pr-262/guide/instructions-advanced">Binary formats</a> </li><li> <a href="/vihaco/pr-preview/pr-262/guide/bytecode-reference" aria-current="page">VBC3 bytecode reference</a> </li><li> <a href="/vihaco/pr-preview/pr-262/guide/patterns">Patterns for larger machines</a> </li><li> <a href="/vihaco/pr-preview/pr-262/guide/testing">Testing and extending</a> </li><li> <a href="/vihaco/pr-preview/pr-262/guide/parser-patterns">Pattern parser reference</a> </li> </ol> </details> <div class="page-toc-content">  <article class="shell narrow guide-body"> <h1 id="vbc3-bytecode-reference">VBC3 bytecode reference</h1>
+<p>On a machine with <code>ExecutionState</code> at device zero, the instruction
+<code>execution::program::halt</code> occupies three bytes. A complete image containing
+just that instruction occupies 63. The other 60 bytes let a reader find the
+section, recover its declarations and locate the instruction by program counter.</p>
+<p>This chapter specifies the <strong>experimental VBC3 format</strong> for producers and
+consumers of lowered modules. For the Rust API, start with
+<a href="/vihaco/pr-preview/pr-262/guide/instructions-advanced">Binary formats</a>. For the source language,
+see the <a href="/vihaco/pr-preview/pr-262/guide/sst-reference">SST v3 reference</a>.</p>
+<h2 id="a-complete-image">A complete image</h2>
+<p>Use the machine from <a href="/vihaco/pr-preview/pr-262/guide/first-machine">Your first machine</a>. Its
+<code>execution</code> device has code <code>00</code> and lists <code>program</code> first. The sixth
+marked instruction in that dialect is <code>halt</code>, so its zero-based opcode is
+<code>05</code>. This file is enough to test a decoder. It has no entry function.</p>
+<pre><code class="language-text">sst v3
+.section main
+.text
+    execution::program::halt
+</code></pre>
+<p>Here are all 63 bytes in file order. The line breaks group the dump for
+reading. Every pair of hexadecimal digits represents one byte.</p>
+<pre><code class="language-text">56 42 43 33 01 00 00 00 04 00 00 00 6d 61 69 6e
+1c 00 00 00 01 00 00 00 03 00 00 00 ff ff ff ff
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 03 00 00 00 00 00 05
+</code></pre>
+<p>Offsets are decimal, start at zero and exclude the right endpoint.
+For example, <code>[8,12)</code> covers bytes 8 through 11.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>File range</th><th>Field</th><th>Decoded value</th></tr></thead><tbody><tr><td>[0,4)</td><td>Signature</td><td>ASCII <code>VBC3</code></td></tr><tr><td>[4,8)</td><td>Section count</td><td>1</td></tr><tr><td>[8,12)</td><td>Name length</td><td>4 bytes</td></tr><tr><td>[12,16)</td><td>Name</td><td><code>main</code></td></tr><tr><td>[16,20)</td><td>Metadata size</td><td>28 bytes</td></tr><tr><td>[20,24)</td><td>Instruction count</td><td>1</td></tr><tr><td>[24,28)</td><td>Code size</td><td>3 bytes</td></tr><tr><td>[28,32)</td><td>Entry function</td><td>Absent, encoded as <code>ff ff ff ff</code></td></tr><tr><td>[32,56)</td><td>Six metadata lists</td><td>Six zero counts</td></tr><tr><td>[56,60)</td><td>End of instruction 0</td><td>3 bytes from the start of code</td></tr><tr><td>[60,63)</td><td>Record 0</td><td><code>00 00 05</code></td></tr></tbody></table>
+<p>Change just byte 62 to <code>06</code>. All the offsets still fit. A reader can
+still extract the three bytes at PC 0. Decoding for this machine must fail
+because <code>06</code> selects <code>load_i32</code>, which needs four bytes for a local slot.
+This is the distinction between <a href="#the-pc-index">finding a record</a> and
+<a href="#validation-and-errors">validating it</a>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>To implement</th><th>Start with</th></tr></thead><tbody><tr><td>A container reader</td><td><a href="#file-layout">File layout</a> and <a href="#the-pc-index">the PC index</a></td></tr><tr><td>A compiler backend</td><td><a href="#writing-an-image">Writing an image</a>, <a href="#section-metadata">metadata</a>, <a href="#type-encodings">types</a> and <a href="#constants">constants</a></td></tr><tr><td>A disassembler</td><td><a href="#instruction-keys">Instruction keys</a> and <a href="#standard-opcodes">standard opcodes</a></td></tr><tr><td>A conformance test</td><td><a href="#a-program-that-returns-42">A program that returns 42</a> and <a href="#negative-examples">negative examples</a></td></tr></tbody></table>
+<h2 id="notation-and-values">Notation and values</h2>
+<p>The rules below describe bytes in increasing file order. <code>field:T</code> means
+one value of type <code>T</code>. Juxtaposition means concatenation. <code>T[n]</code> means
+exactly <code>n</code> repetitions, with no count of its own. <code>bytes[n]</code> is a slice
+of exactly <code>n</code> bytes. Quoted hex pairs are literal bytes. A vertical bar
+separates alternatives. <code>EOF</code> consumes nothing and requires the input
+to end there.</p>
+<pre><code class="language-text">text    = byte_count:u32 bytes[byte_count]
+list&#x3C;T> = count:u32 T[count]
+</code></pre>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Type</th><th align="right">Bytes</th><th>Representation</th></tr></thead><tbody><tr><td><code>u8</code></td><td align="right">1</td><td>Unsigned integer</td></tr><tr><td><code>u32</code>, <code>u64</code></td><td align="right">4, 8</td><td>Unsigned, little-endian</td></tr><tr><td><code>i32</code>, <code>i64</code></td><td align="right">4, 8</td><td>Two’s complement, little-endian</td></tr><tr><td><code>f32</code>, <code>f64</code></td><td align="right">4, 8</td><td>IEEE 754 binary32 or binary64 bits, little-endian</td></tr><tr><td><code>bool</code></td><td align="right">1</td><td><code>00</code> for false, <code>01</code> for true. Other values are invalid.</td></tr><tr><td><code>text</code></td><td align="right">4 + length</td><td>Valid UTF-8, byte length first, no terminator</td></tr><tr><td><code>list&#x3C;T></code></td><td align="right">4 + contents</td><td>Element count first, then elements in order</td></tr></tbody></table>
+<p>All integer widths are fixed. There are no alignment gaps, implicit padding
+bytes or variable-length integers. Floating-point encodings preserve signed
+zero and NaN payloads. For a bit-exact round trip, compare the bits of
+floating-point values. NaN compares unequal to itself.</p>
+<p>Lengths count UTF-8 bytes. For example, <code>é</code> encoded as U+00E9 is
+<code>02 00 00 00 c3 a9</code>. Use exact string equality without Unicode
+normalization or case folding. Empty strings and embedded zero bytes are
+allowed in literal data. <a href="#strings-and-names">Names</a> have additional rules.</p>
+<p>Indices are zero-based. Only the entry function and the optional name of a
+type definition use <code>ff ff ff ff</code> for absence. Elsewhere interpret the
+value according to its field. For instance, <code>ff</code> is a valid device code.</p>
+<h2 id="file-layout">File layout</h2>
+<pre><code class="language-text">image = "56 42 43 33" n:u32 entry[n] bodies EOF
+entry = name:text meta_bytes:u32 pcs:u32 code_bytes:u32
+
+bodies  = body(0) ... body(n - 1)
+body(i) = metadata:bytes[entry[i].meta_bytes]
+          ends:u32[entry[i].pcs]
+          code:bytes[entry[i].code_bytes]
+</code></pre>
+<p>The signature is the four ASCII bytes <code>VBC3</code>. A reader must reject any
+other signature. There is no additional version field. The smallest file
+has zero sections and consists of <code>56 42 43 33 00 00 00 00</code>.</p>
+<p>Read <strong>all</strong> directory entries before the first body. Entry <code>i</code> describes
+body <code>i</code>. Preserve their order. Each section name must be nonempty, unique
+in the image, and free of whitespace and the semicolon character (<code>U+003B</code>).
+Names have no special path semantics. No section name, including <code>main</code>,
+is mandatory. Here and in <a href="#strings-and-names">program names</a>, whitespace
+means the Unicode <code>White_Space</code> property.</p>
+<p>Each entry costs 16 bytes plus the UTF-8 length of its name. The directory
+contains sizes, so a reader can compute all boundaries without understanding
+any instruction set. Starting at the first byte after the directory, use
+these equations for each entry in order.</p>
+<pre><code class="language-text">metadata_start = cursor
+index_start    = metadata_start + meta_bytes
+code_start     = index_start + 4 * pcs
+cursor         = code_start + code_bytes
+</code></pre>
+<p>Check every sum and product before slicing or allocating. Use checked
+arithmetic wide enough for the input, including the product <code>4 * pcs</code>.
+A directory field must fit a <code>u32</code> even when the total file size exceeds
+that range. The last cursor must equal the input length. Reject a short
+body, overflow, gaps implied by inconsistent lengths and trailing bytes.</p>
+<h3 id="two-sections-in-one-image">Two sections in one image</h3>
+<p>Suppose <code>main</code> contains the halt above and <code>aux</code> has empty standard
+metadata and no instructions. The 8-byte header is followed by directory
+entries of 20 and 19 bytes, so the first body begins at offset 47.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Section</th><th>Metadata</th><th>Index</th><th>Code</th><th align="right">Next offset</th></tr></thead><tbody><tr><td><code>main</code></td><td>[47,75)</td><td>[75,79)</td><td>[79,82)</td><td align="right">82</td></tr><tr><td><code>aux</code></td><td>[82,110)</td><td>[110,110)</td><td>[110,110)</td><td align="right">110</td></tr></tbody></table>
+<p>The index value in <code>main</code> is still 3. Adding <code>aux</code> moved the code in the
+file without changing any instruction or index word. Each section owns
+its own tables and address space. No standard field refers into a sibling.</p>
+<h3 id="writing-an-image">Writing an image</h3>
+<p>The directory precedes the bytes whose sizes it describes. A writer
+can buffer the bodies or reserve the directory and fill in its sizes
+after writing the bodies.</p>
+<ol>
+<li>Choose the section order, unique names and machine for each section.
+Lower the instructions and finish interning strings and types before
+serializing the tables. Check the <a href="#section-metadata">module invariants</a>.</li>
+<li>Write the metadata including any application tail. Record the byte
+count as <code>meta_bytes</code>.</li>
+<li>Start an empty code buffer and an empty list of ends. For each
+instruction append its key and operands to the buffer, then append
+the buffer’s new length to the list. The list length is <code>pcs</code>.
+The final buffer length is <code>code_bytes</code>.</li>
+<li>Write the signature, section count and all directory entries.
+For each body write the metadata, the end words without a count
+prefix, then the code. Reject overflow instead of truncating a field.</li>
+</ol>
+<p>Two writers can encode equivalent programs differently. To reproduce
+the same bytes, preserve section order, all table and label orders,
+floating-point bit patterns, machine routes and application data.
+SST formatting and comments are discarded during parsing.</p>
+<h2 id="the-pc-index">The PC index</h2>
+<p>A program counter (PC) counts instructions within one section. Its index
+word stores the <strong>exclusive end in bytes</strong> relative to the beginning of
+that section’s code. There is no initial zero word or per-record length.</p>
+<p>For <code>0 ≤ pc &#x3C; pcs</code>, the raw record is the following half-open slice.</p>
+<pre><code class="language-text">start = 0 if pc == 0 else ends[pc - 1]
+end   = ends[pc]
+record = code[start .. end]
+</code></pre>
+<p>Every slice must be within the code region and at least three bytes long.
+Ends therefore increase strictly. The last end must equal <code>code_bytes</code>.
+An empty section has <code>pcs = 0</code>, <code>code_bytes = 0</code> and no index words.
+Its metadata still contains the required fields.</p>
+<p>Consider a <code>load_i32 2</code> followed by <code>halt</code> at device zero.</p>
+<pre><code class="language-text">index    07 00 00 00  0a 00 00 00
+code     00 00 06 02 00 00 00  00 00 05
+</code></pre>
+<p>PC 1 starts at code byte 7. A branch to it carries <code>01 00 00 00</code>.
+Changing the first end to 6 yields slices of length 6 and 4. Both pass the
+minimum length check, but the first record is missing a byte of its operand.
+A decoder must never read past a record boundary to complete a value.</p>
+<h2 id="section-metadata">Section metadata</h2>
+<p>Decode exactly <code>meta_bytes</code> bytes according to the following grammar.
+The order is fixed. Every list has its own count even when it is empty.</p>
+<pre><code class="language-text">metadata = entry_function:u32
+           strings:list&#x3C;text>
+           symbols:list&#x3C;symbol>
+           functions:list&#x3C;function>
+           types:list&#x3C;definition>
+           constants:list&#x3C;constant>
+           source_symbols:list&#x3C;source_symbol>
+           extra:bytes[remaining]
+
+symbol        = pc:u32 name:text
+function      = name:u32 file:u32 locals:u32
+                params:list&#x3C;parameter> results:list&#x3C;ref>
+parameter     = name:u32 type:ref
+source_symbol = index:u32 name:text
+</code></pre>
+<p>The minimum metadata size is 28 bytes. It consists of the entry word
+and six list counts. The application owns any remaining bytes after the
+last source symbol. See <a href="#application-extensions">Application extensions</a>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Field</th><th>Meaning of its numbers</th></tr></thead><tbody><tr><td><code>entry_function</code></td><td>Function index, or <code>ff ff ff ff</code> if absent</td></tr><tr><td><code>strings</code></td><td>Position is a string ID</td></tr><tr><td><code>symbols</code></td><td>Address is a PC, including the end position</td></tr><tr><td><code>functions</code></td><td>Position is a function ID. Name, file and parameter names are string IDs.</td></tr><tr><td><code>types</code></td><td>Position is a type ID. Type names and field names use string IDs.</td></tr><tr><td><code>constants</code></td><td>Position is a constant index. The tag determines the value’s interpretation.</td></tr><tr><td><code>source_symbols</code></td><td>Each record carries its own source index. Indices may be sparse.</td></tr></tbody></table>
+<p>A reference into a table must be smaller than its count. Some references
+point forward, so a streaming implementation may have to defer checks.
+Preserve table order. Reordering requires updating every affected reference,
+including those embedded in code and application data.</p>
+<h3 id="strings-and-names">Strings and names</h3>
+<p>The string table must contain distinct strings. A section name, symbol name
+or source symbol name is encoded inline. Other name fields in the grammar
+refer to the string table. A function and its matching label therefore store
+the same spelling in two places.</p>
+<p>A program name must be nonempty, with no whitespace and none of the
+following ASCII characters. Store the name without the leading SST <code>@</code>
+or a label’s trailing colon.</p>
+<pre><code class="language-text">: @ , ; ( ) { } [ ] " ' `
+</code></pre>
+<p>Apply this rule to labels, function names, parameter names, named types and
+field names. File names, source symbol names and string literals are ordinary
+text. A source symbol index must be unique within its section. It can differ
+from its list position and has no effect on PCs.</p>
+<p>To reproduce the standard SST loader’s string indices, intern each distinct
+string on first use in these passes.</p>
+<ol>
+<li>Function names in declaration order.</li>
+<li>Parameter names by function and then by position.</li>
+<li>File names by function. The closest preceding <code>.file</code> applies, or the
+empty string if there is none.</li>
+<li>String constants in <code>.const</code> order.</li>
+<li>Type names and their field names in declaration order.</li>
+<li>String literals interned while lowering instructions in PC order.</li>
+</ol>
+<p>An independent producer may supply a different consistent ordering. The
+reader validates the stored indices. It does not reconstruct an SST header.</p>
+<h3 id="symbols-and-function-ranges">Symbols and function ranges</h3>
+<p>Symbol names must be unique. A symbol may point anywhere from PC 0 through
+<code>pcs</code> inclusive. A symbol at <code>pcs</code> marks the end and has no record.
+Several distinct names may share a PC. Labels occupy no bytes in code.</p>
+<p>Function names must be unique among functions. Each needs a symbol with the
+same name. The file ID must resolve, even for an empty file name. The local
+slot count includes parameters and must be at least the parameter count.
+Each parameter and result carries a valid <a href="#type-encodings">type reference</a>.
+An entry, when present, must identify a function. The reader never infers
+one from the name <code>main</code>.</p>
+<p>Function start and end PCs are derived. Resolve the name to its symbol’s PC,
+then find the next <strong>strictly greater function start</strong> or use <code>pcs</code> if
+none exists. Other labels have no effect. Functions at the same PC get
+the same range. The writer rejects cached ranges that disagree.</p>
+<p>For a section of eight instructions, suppose the function table is in
+this order and there is also an ordinary label at PC 2.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th align="right">Function ID</th><th>Name</th><th align="right">Symbol PC</th><th>Derived range</th></tr></thead><tbody><tr><td align="right">0</td><td><code>finish</code></td><td align="right">5</td><td>[5,8)</td></tr><tr><td align="right">1</td><td><code>start</code></td><td align="right">0</td><td>[0,5)</td></tr></tbody></table>
+<p>An entry of 1 selects <code>start</code>. A <code>const_fn_ref @finish</code> operand is the
+function ID <code>00 00 00 00</code>. A <code>call 0, @finish</code> operand pair is
+<code>00 00 00 00 05 00 00 00</code>, the argument count followed by the target PC.
+Sorting the function table by address would change the first reference.</p>
+<h2 id="type-encodings">Type encodings</h2>
+<p>The byte at the current position can mean a type reference, a definition
+kind, a constant tag or an opcode. The enclosing record determines which
+table to use. In particular, <code>09</code> introduces a type reference and <code>0a</code>
+introduces an array definition. They cannot substitute for one another.</p>
+<h3 id="type-references">Type references</h3>
+<p>A <code>ref</code> is a one-byte tag followed by the payload shown below. A scalar
+or built-in reference occupies one byte. A reference to a defined type
+occupies five.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Tag</th><th>Type</th><th>Following bytes</th></tr></thead><tbody><tr><td><code>00</code></td><td><code>bool</code></td><td>None</td></tr><tr><td><code>01</code></td><td><code>i32</code></td><td>None</td></tr><tr><td><code>02</code></td><td><code>u32</code></td><td>None</td></tr><tr><td><code>03</code></td><td><code>f32</code></td><td>None</td></tr><tr><td><code>04</code></td><td><code>i64</code></td><td>None</td></tr><tr><td><code>05</code></td><td><code>u64</code></td><td>None</td></tr><tr><td><code>06</code></td><td><code>f64</code></td><td>None</td></tr><tr><td><code>07</code></td><td><code>str</code></td><td>None</td></tr><tr><td><code>08</code></td><td><code>fn</code></td><td>None</td></tr><tr><td><code>09</code></td><td>Defined type</td><td><code>type_id:u32</code></td></tr></tbody></table>
+<p>Reject other tags. <code>07</code> describes a string-valued slot. A particular
+string ID appears only where a value is encoded. A <code>09</code> reference must
+resolve in the section’s type table.</p>
+<h3 id="type-definitions">Type definitions</h3>
+<pre><code class="language-text">definition = name:u32 kind
+kind       = scalar_tag
+           | "0a" element:ref
+           | "0b" fields:list&#x3C;field>
+field      = name:u32 type:ref
+scalar_tag = one byte in 00 through 06
+</code></pre>
+<p>A definition’s name is a string ID or <code>ff ff ff ff</code> for an anonymous
+array. Only scalar, array and struct kinds are valid. String and function
+references can occur in fields and elements. They have no standalone
+definition kind. A scalar definition stores its scalar tag alone after
+its name.</p>
+<ul>
+<li>Named definitions come first. Their names are unique. Their references
+can use any valid type ID, including a later ID. Recursion is allowed.</li>
+<li>Anonymous definitions come last and must be arrays. A defined element
+type must precede its anonymous array. Two anonymous arrays cannot have
+equal element references. Named arrays may share an element type.</li>
+<li>Field positions are zero-based in declaration order. Each field name must
+be unique within its struct. A field name is a string ID, while a field
+operand in an instruction is a position.</li>
+</ul>
+<p>The SST loader assigns named IDs in declaration order. It interns inline
+arrays from the innermost dimension out, first in type bodies, then in
+function signatures and finally while lowering code. For example, consider
+<code>.type @Node struct(children: array @Node)</code>.
+Suppose the strings are <code>["Node", "children"]</code>. The named struct has
+type ID 0 and its inline array has ID 1. The following is the complete
+<code>types</code> list, including its count.</p>
+<pre><code class="language-text">02 00 00 00
+00 00 00 00 0b 01 00 00 00 01 00 00 00 09 01 00 00 00
+ff ff ff ff 0a 09 00 00 00 00
+</code></pre>
+<p>The field points forward to type 1. The anonymous array points back to
+type 0. A validator can check both edges by index without recursively
+expanding either definition. Changing the last four bytes to <code>01 00 00 00</code>
+would give the anonymous array a forbidden self-reference.</p>
+<h2 id="constants">Constants</h2>
+<p>A <code>constant</code> begins with a one-byte tag and contains exactly one value.
+The following bytes are the value itself. There is no separate record size.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Tag</th><th>Payload</th><th>Example or constraint</th></tr></thead><tbody><tr><td><code>00</code></td><td><code>bool</code></td><td><code>00 01</code> is true</td></tr><tr><td><code>01</code></td><td><code>i32</code></td><td><code>01 ff ff ff ff</code> is −1</td></tr><tr><td><code>02</code></td><td><code>u32</code></td><td><code>02 2a 00 00 00</code> is 42</td></tr><tr><td><code>03</code></td><td><code>f32</code></td><td><code>03 00 00 80 3f</code> is 1.0</td></tr><tr><td><code>04</code></td><td><code>i64</code></td><td>One signed 64-bit integer</td></tr><tr><td><code>05</code></td><td><code>u64</code></td><td>One unsigned 64-bit integer</td></tr><tr><td><code>06</code></td><td><code>f64</code></td><td>Eight bytes of binary64 bits</td></tr><tr><td><code>07</code></td><td><code>string:u32</code></td><td>Must index <code>strings</code></td></tr><tr><td><code>08</code></td><td><code>function:u32</code></td><td>Must index <code>functions</code></td></tr></tbody></table>
+<p>Reject unknown tags, invalid booleans and out-of-range references. A
+constant cannot contain a live heap handle. A <code>.const</code> entry contributes
+to this list. An instruction such as <code>const_u64 42</code> carries its own
+immediate and does not implicitly add an entry to the list.</p>
+<h2 id="instruction-keys">Instruction keys</h2>
+<p>The PC index delimits the complete record. To interpret the bytes inside
+that slice, the reader needs the same machine declaration as the producer.</p>
+<pre><code class="language-text">record = devices:u8[depth] dialect:u8 opcode:u8 operands
+</code></pre>
+<p>The record carries no depth field. Follow the machine tree to determine
+where the path ends.</p>
+<ol>
+<li>Start at the root composite. Read one byte and select its child with
+that explicit <code>#[device(...)]</code> code. Repeat while the child is a
+composite. Sibling codes must be unique. At least one device byte is
+required.</li>
+<li>At the component, read the zero-based position of the dialect in its
+<code>#[instructions { ... }]</code> list.</li>
+<li>Read the zero-based position of the marked instruction in that dialect.
+Numbering restarts at zero in every dialect. Unmarked items consume no
+opcode.</li>
+<li>Decode the remaining bytes using that leaf’s operand layout. The
+decoder must consume the entire slice. An operand-free leaf requires
+zero remaining bytes.</li>
+</ol>
+<p>Each device code and each ordinal lies in 0 through 255. The full path
+and the two ordinals must uniquely identify a leaf. A route through two
+composites has four key bytes. Device names, aliases, dialect names,
+mnemonics, Rust enum discriminants and dispatch slots contribute no bytes.
+A record carries no runtime message, effect or source comment.</p>
+<h3 id="nested-devices">Nested devices</h3>
+<p>Suppose the root contains two racks, <code>tx</code> at decimal 19 and <code>rx</code> at
+decimal 240. Each rack has a <code>channel</code> component at 8 with alias <code>rf</code>.
+The component declares <code>#[instructions { tone, gate }]</code>. Dialect <code>tone</code>
+lists <code>play(u32)</code> then <code>stop</code>. Dialect <code>gate</code> lists only <code>open</code>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Source</th><th>Key</th><th>Operands</th></tr></thead><tbody><tr><td><code>tx::rf::gate::open</code></td><td><code>13 08 01 00</code></td><td>None</td></tr><tr><td><code>rx::channel::gate::open</code></td><td><code>f0 08 01 00</code></td><td>None</td></tr><tr><td><code>rx::rf::tone::stop</code></td><td><code>f0 08 00 01</code></td><td>None</td></tr><tr><td><code>tx::rf::tone::play 17</code></td><td><code>13 08 00 00</code></td><td><code>11 00 00 00</code></td></tr></tbody></table>
+<p>Changing <code>rf</code> to <code>channel</code> leaves the bytes unchanged. Swapping <code>tone</code>
+and <code>gate</code> in the component declaration changes the third byte of every
+key in this table. Moving the two racks in the Rust struct while keeping
+their explicit device codes preserves these keys.</p>
+<h3 id="operand-rules">Operand rules</h3>
+<p>The <a href="#standard-opcodes">opcode tables</a> give operand order and exact widths.
+For example, <code>00 00 15 ff ff ff ff</code> is <code>const_i32 -1</code> on the first
+machine. A lowered 32-bit immediate stored in a 64-bit runtime word must
+have zero high bits. The writer rejects a value that cannot fit its wire
+width. A signed 32-bit literal uses its low 32 bits as a two’s-complement
+pattern. Floating-point immediates use raw bits.</p>
+<ul>
+<li><code>pc</code>, <code>true_pc</code> and <code>false_pc</code> are absolute instruction positions in
+this section. <code>cond_br</code> stores the nonzero target first. <code>call</code> stores
+the argument count before the callee’s start PC. <code>call_indirect</code> gets
+its function reference from the operand stack.</li>
+<li><code>local</code> is a local slot. <code>keep</code> is the number of operands to retain
+on return. <code>string</code> and <code>function</code> are table indices. The standard
+program decoder checks their widths. Execution and lowering can impose
+further checks on these numbers.</li>
+<li><code>array</code> identifies the <strong>whole array type</strong>. <code>struct</code> identifies a
+struct definition. These are bare <code>u32</code> type IDs, without the <code>09</code>
+tag used in a metadata reference. The CPU codec checks the definition
+kind and requires <code>field</code> to be in range. <code>count</code> is the initial element
+count for <code>array_new</code>.</li>
+<li><code>struct_new</code> stores just the type ID. The decoder derives the field
+count from the definition. The writer rejects a stale cached count.</li>
+</ul>
+<p>With <code>Node</code> from <a href="#type-definitions">Type definitions</a> and a CPU at device
+9, dialect 0, <code>09 00 6d 00 00 00 00 00 00 00 00</code> selects <code>get_field</code>
+on type 0, slot 0. <code>09 00 01 01 00 00 00</code> selects <code>array_get</code> on
+type 1. Replacing its last word with zero would select the struct and
+the CPU decoder would reject the record.</p>
+<h2 id="a-program-that-returns-42">A program that returns 42</h2>
+<p>The <a href="/vihaco/pr-preview/pr-262/guide/first-machine">first machine</a> puts <code>execution</code> at device 0
+and <code>calculator</code> at device 1. Its application-defined <code>arithmetic</code>
+dialect has a single instruction, <code>add</code>, with no immediate. The program
+pushes 20 and 22, adds them and returns one value.</p>
+<pre><code class="language-text">sst v3
+
+.section main
+.header
+    .file "first-machine.sst"
+    .func @main() -> u64, locals 0
+    .entry @main
+.text
+@main:
+    execution::program::const_u64 20
+    execution::program::const_u64 22
+    calculator::arithmetic::add
+    execution::program::ret 1
+</code></pre>
+<p>The string table is <code>["main", "first-machine.sst"]</code>. The sole symbol
+binds <code>main</code> to PC 0. Function 0 has name ID 0, file ID 1, zero locals,
+zero parameters and one <code>u64</code> result. Its derived range is <code>[0,4)</code>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>File range</th><th>Contents</th></tr></thead><tbody><tr><td>[0,28)</td><td>Header and directory. Metadata size 90, four PCs, code size 32.</td></tr><tr><td>[28,32)</td><td>Entry function ID 0</td></tr><tr><td>[32,65)</td><td>Two strings, including the count and lengths</td></tr><tr><td>[65,81)</td><td>One symbol, with its name stored inline</td></tr><tr><td>[81,106)</td><td>One function. The final byte <code>05</code> is the result type.</td></tr><tr><td>[106,118)</td><td>Empty type, constant and source symbol lists</td></tr><tr><td>[118,134)</td><td>Four exclusive ends, 11, 22, 25 and 32</td></tr><tr><td>[134,166)</td><td>Four instruction records</td></tr></tbody></table>
+<p>The entire image follows. The first index word begins at offset 118,
+which illustrates why readers must support unaligned integers.</p>
+<pre><code class="language-text">56 42 43 33 01 00 00 00 04 00 00 00 6d 61 69 6e
+5a 00 00 00 04 00 00 00 20 00 00 00 00 00 00 00
+02 00 00 00 04 00 00 00 6d 61 69 6e 11 00 00 00
+66 69 72 73 74 2d 6d 61 63 68 69 6e 65 2e 73 73
+74 01 00 00 00 00 00 00 00 04 00 00 00 6d 61 69
+6e 01 00 00 00 00 00 00 00 01 00 00 00 00 00 00
+00 00 00 00 00 01 00 00 00 05 00 00 00 00 00 00
+00 00 00 00 00 00 0b 00 00 00 16 00 00 00 19 00
+00 00 20 00 00 00 00 00 18 14 00 00 00 00 00 00
+00 00 00 18 16 00 00 00 00 00 00 00 01 00 00 00
+00 02 01 00 00 00
+</code></pre>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th align="right">PC</th><th>Code range</th><th>Key</th><th>Operand</th></tr></thead><tbody><tr><td align="right">0</td><td>[0,11)</td><td><code>00 00 18</code></td><td><code>u64</code> value 20</td></tr><tr><td align="right">1</td><td>[11,22)</td><td><code>00 00 18</code></td><td><code>u64</code> value 22</td></tr><tr><td align="right">2</td><td>[22,25)</td><td><code>01 00 00</code></td><td>None</td></tr><tr><td align="right">3</td><td>[25,32)</td><td><code>00 00 02</code></td><td><code>u32</code> count 1</td></tr></tbody></table>
+<p>A reader seeking PC 2 reads index words 1 and 2, then takes bytes
+<code>[156,159)</code> of the file. The instruction has no encoded arguments because
+the machine supplies the two operands at execution time.</p>
+<h3 id="inspect-the-bytes-in-rust">Inspect the bytes in Rust</h3>
+<p>This reader needs no machine declaration. The example runs against the
+166-byte image above.</p>
+<pre><code class="language-rust">use vihaco::bytecode::Directory;
+
+fn inspect(bytes: &#x26;[u8]) -> eyre::Result&#x3C;()> {
+    let directory = Directory::open(bytes)?;
+    let main = directory.select("main")?;
+    assert_eq!(main.count(), 4);
+    assert_eq!(main.record(2)?, [1, 0, 0]);
+    assert_eq!(main.record(3)?, [0, 0, 2, 1, 0, 0, 0]);
+    Ok(())
+}
+</code></pre>
+<h2 id="validation-and-errors">Validation and errors</h2>
+<p>An image can have a well-formed directory and a malformed section.
+Applications choose a machine and metadata codec for each section. To
+validate an entire image, load <strong>every</strong> section with its intended pair.
+A successful load of <code>main</code> says nothing about the contents of <code>aux</code>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Operation</th><th>Checks performed</th></tr></thead><tbody><tr><td><code>Directory::open</code></td><td>Image limits, signature, directory fields, names, unique sections, region bounds and exact end of input</td></tr><tr><td><code>select(name)</code></td><td>The requested section exists</td></tr><tr><td><code>record(pc)</code></td><td>PC in range, adjacent boundaries form a slice of at least three bytes inside code</td></tr><tr><td><code>load::&#x3C;M>()</code></td><td>Section limits, final end, standard metadata, empty application tail, type references, every record and the resulting module</td></tr><tr><td><code>load_with_extra::&#x3C;M, E>()</code></td><td>Same checks, with <code>E</code> responsible for the application tail</td></tr></tbody></table>
+<p><code>decode::&#x3C;M>(bytes, name)</code> opens, selects and loads in sequence.
+For a standalone decoder, follow this order after locating the body.</p>
+<ol>
+<li>Check the instruction count and final end. For zero instructions
+use zero as the final end.</li>
+<li>Read all six metadata lists after the entry word. Enforce bounds
+inside the metadata slice, including nested lists and UTF-8 lengths.
+Pass the remainder to the chosen application decoder.</li>
+<li>Check the type table and signature references before using types to
+decode instructions.</li>
+<li>Visit each PC in order. Check its range, resolve the complete key and
+decode the exact operand slice. Reject unknown routes, incomplete
+operands and surplus bytes. A disassembler can still display the raw
+bytes of an unknown record.</li>
+<li>Bind symbols and functions, derive function ranges and check the
+remaining metadata references, including the entry and constants.</li>
+</ol>
+<h3 id="negative-examples">Negative examples</h3>
+<p>Apply each edit independently to the <a href="#a-complete-image">63-byte image</a>.
+Offsets are decimal. Replacement bytes are hexadecimal.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Edit</th><th>First operation that fails</th><th>Reason</th></tr></thead><tbody><tr><td>Replace byte 3 with <code>34</code></td><td><code>open</code></td><td>Unknown signature</td></tr><tr><td>Replace byte 12 with <code>ff</code></td><td><code>open</code></td><td>Invalid UTF-8 section name</td></tr><tr><td>Append <code>00</code></td><td><code>open</code></td><td>Trailing byte beyond the last body</td></tr><tr><td>Replace byte 56 with <code>02</code></td><td><code>record(0)</code> or <code>load</code></td><td>Record too short and final end disagrees with code size</td></tr><tr><td>Replace bytes [28,32) with <code>00 00 00 00</code></td><td><code>load</code></td><td>Entry 0 in an empty function table</td></tr><tr><td>Replace byte 60 with <code>ff</code></td><td><code>load</code></td><td>No such device on this machine</td></tr><tr><td>Replace byte 62 with <code>06</code></td><td><code>load</code></td><td>Missing <code>local:u32</code> for <code>load_i32</code></td></tr></tbody></table>
+<p>A decoded module can still fail to run. For example, the program codec
+accepts <code>00 00 06 ff ff ff ff</code> as a <code>load_i32</code> with slot 4,294,967,295.
+It has no frame against which to check the slot. Similarly, the codec
+does not verify branch targets, call destinations or arities, stack
+effects, or the bounds of string and function <strong>instruction</strong> immediates.
+Metadata references and the CPU’s type-dependent operands have the
+checks specified above. Apply any additional program checks before launch.</p>
+<h2 id="reader-limits">Reader limits</h2>
+<p>The Rust reader uses the following inclusive defaults. Use
+<code>Directory::open_with_limits(bytes, &#x26;limits)</code> to supply a different
+policy. See <a href="/vihaco/pr-preview/pr-262/guide/instructions-advanced#configure-reader-limits">Configure reader limits</a>
+for a complete example.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Scope</th><th><code>Limits</code> field</th><th align="right">Maximum</th></tr></thead><tbody><tr><td>Image</td><td><code>max_image_bytes</code></td><td align="right">1,073,741,824</td></tr><tr><td>Image</td><td><code>max_sections</code></td><td align="right">100,000</td></tr><tr><td>Section</td><td><code>max_instructions</code></td><td align="right">1,000,000</td></tr><tr><td>Section</td><td><code>max_strings</code></td><td align="right">1,000,000</td></tr><tr><td>Section</td><td><code>max_symbols</code></td><td align="right">1,000,000</td></tr><tr><td>Section</td><td><code>max_functions</code></td><td align="right">1,000,000</td></tr><tr><td>Section</td><td><code>max_types</code></td><td align="right">1,000,000</td></tr><tr><td>Section</td><td><code>max_constants</code></td><td align="right">1,000,000</td></tr><tr><td>Section</td><td><code>max_source_symbols</code></td><td align="right">1,000,000</td></tr><tr><td>Function</td><td><code>max_params_per_function</code></td><td align="right">1,000</td></tr><tr><td>Function</td><td><code>max_results_per_function</code></td><td align="right">1,000</td></tr><tr><td>Function</td><td><code>max_locals_per_function</code></td><td align="right">50,000</td></tr><tr><td>Struct</td><td><code>max_fields_per_struct</code></td><td align="right">10,000</td></tr></tbody></table>
+<p>Image limits apply on open. Other limits apply when loading the selected
+section. Each count is independent. For example, 1,000 parameters in each
+of two functions fit the default. Each function must also reserve at least
+1,000 local slots for them.</p>
+<p>These limits are reader policy. Writers check field widths and module
+invariants and can produce images above the default limits. Counts alone
+cannot bound total memory use. Check available input before reserving
+storage, handle allocation failure, and apply separate limits inside
+application codecs.</p>
+<h2 id="application-extensions">Application extensions</h2>
+<h3 id="metadata-tail">Metadata tail</h3>
+<p>An application can append bytes after <code>source_symbols</code> inside the metadata
+region. Include those bytes in <code>meta_bytes</code>. The tail has no standard tag
+or length word. Its end is the start of the PC index. The default <code>NoInfo</code>
+codec writes zero bytes and rejects any nonempty tail.</p>
+<p>Suppose a section carries a sample rate as one little-endian <code>u32</code>.
+For 48,000 Hz the tail is <code>80 bb 00 00</code>. Adding it to the first example
+changes <code>meta_bytes</code> from 28 to 32 and moves the index and code four
+bytes later. The index word remains 3.</p>
+<pre><code class="language-rust">use vihaco::bytecode::Extra;
+
+struct Rate(u32);
+
+impl Extra for Rate {
+    fn encode(&#x26;self, out: &#x26;mut Vec&#x3C;u8>) -> eyre::Result&#x3C;()> {
+        out.extend(self.0.to_le_bytes());
+        Ok(())
+    }
+
+    fn decode(bytes: &#x26;[u8]) -> eyre::Result&#x3C;Self> {
+        Ok(Self(u32::from_le_bytes(bytes.try_into()?)))
+    }
+}
+
+let mut tail = Vec::new();
+Rate(48_000).encode(&#x26;mut tail)?;
+assert_eq!(tail, [0x80, 0xbb, 0, 0]);
+assert_eq!(Rate::decode(&#x26;tail)?.0, 48_000);
+assert!(Rate::decode(&#x26;[0; 5]).is_err());
+</code></pre>
+<p>For a <code>Bench</code> composite and a module with this metadata, use
+<code>encode_with_extra::&#x3C;Bench, Rate>("wave", &#x26;module)</code> and
+<code>decode_with_extra::&#x3C;Bench, Rate>(&#x26;bytes, "wave")</code>. If several versions
+of the tail must coexist, include an application version in the tail.</p>
+<h3 id="custom-instructions-and-compatibility">Custom instructions and compatibility</h3>
+<p>The generated composite writes the key. For a custom leaf with operands,
+implement <code>vihaco::bytecode::Payload</code>. Its encoder appends only the operand
+bytes. Its decoder receives the entire remaining record. Both receive the
+section’s type definitions. Specify the operand order, widths, valid values
+and exact consumption rule for each custom leaf. Unit leaves need no
+custom codec.</p>
+<p>The signature identifies the container. There is no machine identifier
+or embedded list of routes. For instance, <code>01 00 00</code> means <code>add</code> on
+the first machine. On a machine with the standard debug dialect first
+at device 1 it means <code>breakpoint</code>. Both interpretations consume exactly
+three bytes.</p>
+<p>Agree on the machine and application schema outside the image. Compare
+<code>Machine::ROUTES</code> and operand layouts when changing a machine. Inserting
+an instruction shifts subsequent opcodes in its dialect. Reordering
+dialects changes their ordinals. Changing an operand width may invalidate
+old records even if every key stays the same. Keep the matching decoder
+or regenerate the image from the source module when those contracts change.
+An image stores a program. Resuming execution also requires runtime state
+such as frames, operands, live heap objects and the current PC.</p>
+<h2 id="standard-opcodes">Standard opcodes</h2>
+<p>Read the last byte of the <a href="#instruction-keys">instruction key</a> in the
+table for the selected dialect. Opcode values are hexadecimal. Operands
+appear in file order. A dash means no operands. The size column counts
+<strong>operand bytes only</strong>. Add the number of device bytes plus two to get
+the record size. No operand has a separate type tag.</p>
+<p>Jump to <a href="#program">program</a>, CPU <a href="#cpu-arrays-and-heap">arrays</a>,
+<a href="#cpu-arithmetic">arithmetic</a>, <a href="#cpu-bit-operations">bit operations</a>,
+<a href="#cpu-comparisons">comparisons</a>, <a href="#cpu-structs">structs</a> or
+<a href="#debug">debug</a>. All five CPU tables share one opcode sequence.</p>
+<h3 id="program">Program</h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Opcode</th><th>Mnemonic</th><th>Operands</th><th align="right">Bytes</th></tr></thead><tbody><tr><td><code>00</code></td><td><code>br</code></td><td><code>pc:u32</code></td><td align="right">4</td></tr><tr><td><code>01</code></td><td><code>cond_br</code></td><td><code>true_pc:u32</code> <code>false_pc:u32</code></td><td align="right">8</td></tr><tr><td><code>02</code></td><td><code>ret</code></td><td><code>keep:u32</code></td><td align="right">4</td></tr><tr><td><code>03</code></td><td><code>call_indirect</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>04</code></td><td><code>call</code></td><td><code>argc:u32</code> <code>pc:u32</code></td><td align="right">8</td></tr><tr><td><code>05</code></td><td><code>halt</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>06</code></td><td><code>load_i32</code></td><td><code>local:u32</code></td><td align="right">4</td></tr><tr><td><code>07</code></td><td><code>load_i64</code></td><td><code>local:u32</code></td><td align="right">4</td></tr><tr><td><code>08</code></td><td><code>load_u32</code></td><td><code>local:u32</code></td><td align="right">4</td></tr><tr><td><code>09</code></td><td><code>load_u64</code></td><td><code>local:u32</code></td><td align="right">4</td></tr><tr><td><code>0a</code></td><td><code>load_f32</code></td><td><code>local:u32</code></td><td align="right">4</td></tr><tr><td><code>0b</code></td><td><code>load_f64</code></td><td><code>local:u32</code></td><td align="right">4</td></tr><tr><td><code>0c</code></td><td><code>load_bool</code></td><td><code>local:u32</code></td><td align="right">4</td></tr><tr><td><code>0d</code></td><td><code>store_i32</code></td><td><code>local:u32</code></td><td align="right">4</td></tr><tr><td><code>0e</code></td><td><code>store_i64</code></td><td><code>local:u32</code></td><td align="right">4</td></tr><tr><td><code>0f</code></td><td><code>store_u32</code></td><td><code>local:u32</code></td><td align="right">4</td></tr><tr><td><code>10</code></td><td><code>store_u64</code></td><td><code>local:u32</code></td><td align="right">4</td></tr><tr><td><code>11</code></td><td><code>store_f32</code></td><td><code>local:u32</code></td><td align="right">4</td></tr><tr><td><code>12</code></td><td><code>store_f64</code></td><td><code>local:u32</code></td><td align="right">4</td></tr><tr><td><code>13</code></td><td><code>store_bool</code></td><td><code>local:u32</code></td><td align="right">4</td></tr><tr><td><code>14</code></td><td><code>dup</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>15</code></td><td><code>const_i32</code></td><td><code>value:i32</code></td><td align="right">4</td></tr><tr><td><code>16</code></td><td><code>const_i64</code></td><td><code>value:i64</code></td><td align="right">8</td></tr><tr><td><code>17</code></td><td><code>const_u32</code></td><td><code>value:u32</code></td><td align="right">4</td></tr><tr><td><code>18</code></td><td><code>const_u64</code></td><td><code>value:u64</code></td><td align="right">8</td></tr><tr><td><code>19</code></td><td><code>const_f32</code></td><td><code>value:f32</code></td><td align="right">4</td></tr><tr><td><code>1a</code></td><td><code>const_f64</code></td><td><code>value:f64</code></td><td align="right">8</td></tr><tr><td><code>1b</code></td><td><code>const_bool</code></td><td><code>value:bool</code></td><td align="right">1</td></tr><tr><td><code>1c</code></td><td><code>const_string</code></td><td><code>string:u32</code></td><td align="right">4</td></tr><tr><td><code>1d</code></td><td><code>const_fn_ref</code></td><td><code>function:u32</code></td><td align="right">4</td></tr></tbody></table>
+<h3 id="cpu-arrays-and-heap">CPU arrays and heap</h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Opcode</th><th>Mnemonic</th><th>Operands</th><th align="right">Bytes</th></tr></thead><tbody><tr><td><code>00</code></td><td><code>array_new</code></td><td><code>array:u32</code> <code>count:u32</code></td><td align="right">8</td></tr><tr><td><code>01</code></td><td><code>array_get</code></td><td><code>array:u32</code></td><td align="right">4</td></tr><tr><td><code>02</code></td><td><code>array_set</code></td><td><code>array:u32</code></td><td align="right">4</td></tr><tr><td><code>03</code></td><td><code>heap_dealloc</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>04</code></td><td><code>array_reserve</code></td><td><code>array:u32</code></td><td align="right">4</td></tr><tr><td><code>05</code></td><td><code>array_push</code></td><td><code>array:u32</code></td><td align="right">4</td></tr><tr><td><code>06</code></td><td><code>array_len</code></td><td>—</td><td align="right">0</td></tr></tbody></table>
+<h3 id="cpu-arithmetic">CPU arithmetic</h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Opcode</th><th>Mnemonic</th><th>Operands</th><th align="right">Bytes</th></tr></thead><tbody><tr><td><code>07</code></td><td><code>add_i32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>08</code></td><td><code>add_f32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>09</code></td><td><code>add_i64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>0a</code></td><td><code>add_u32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>0b</code></td><td><code>add_u64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>0c</code></td><td><code>add_f64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>0d</code></td><td><code>sub_i32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>0e</code></td><td><code>sub_i64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>0f</code></td><td><code>sub_u32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>10</code></td><td><code>sub_u64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>11</code></td><td><code>sub_f32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>12</code></td><td><code>sub_f64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>13</code></td><td><code>mul_i32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>14</code></td><td><code>mul_i64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>15</code></td><td><code>mul_u32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>16</code></td><td><code>mul_u64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>17</code></td><td><code>mul_f32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>18</code></td><td><code>mul_f64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>19</code></td><td><code>div_i32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>1a</code></td><td><code>div_i64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>1b</code></td><td><code>div_u32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>1c</code></td><td><code>div_u64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>1d</code></td><td><code>div_f32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>1e</code></td><td><code>div_f64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>1f</code></td><td><code>rem_i32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>20</code></td><td><code>rem_i64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>21</code></td><td><code>rem_u32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>22</code></td><td><code>rem_u64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>23</code></td><td><code>rem_f32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>24</code></td><td><code>rem_f64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>25</code></td><td><code>neg_i32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>26</code></td><td><code>neg_i64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>27</code></td><td><code>neg_f32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>28</code></td><td><code>neg_f64</code></td><td>—</td><td align="right">0</td></tr></tbody></table>
+<h3 id="cpu-bit-operations">CPU bit operations</h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Opcode</th><th>Mnemonic</th><th>Operands</th><th align="right">Bytes</th></tr></thead><tbody><tr><td><code>29</code></td><td><code>shl_i32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>2a</code></td><td><code>shl_i64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>2b</code></td><td><code>shl_u32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>2c</code></td><td><code>shl_u64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>2d</code></td><td><code>shr_i32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>2e</code></td><td><code>shr_i64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>2f</code></td><td><code>shr_u32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>30</code></td><td><code>shr_u64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>31</code></td><td><code>rol_i32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>32</code></td><td><code>rol_i64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>33</code></td><td><code>rol_u32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>34</code></td><td><code>rol_u64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>35</code></td><td><code>ror_i32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>36</code></td><td><code>ror_i64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>37</code></td><td><code>ror_u32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>38</code></td><td><code>ror_u64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>39</code></td><td><code>bitand_i32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>3a</code></td><td><code>bitand_i64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>3b</code></td><td><code>bitand_u32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>3c</code></td><td><code>bitand_u64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>3d</code></td><td><code>bitor_i32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>3e</code></td><td><code>bitor_i64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>3f</code></td><td><code>bitor_u32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>40</code></td><td><code>bitor_u64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>41</code></td><td><code>bitxor_i32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>42</code></td><td><code>bitxor_i64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>43</code></td><td><code>bitxor_u32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>44</code></td><td><code>bitxor_u64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>45</code></td><td><code>not</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>46</code></td><td><code>and</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>47</code></td><td><code>or</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>48</code></td><td><code>xor</code></td><td>—</td><td align="right">0</td></tr></tbody></table>
+<h3 id="cpu-comparisons">CPU comparisons</h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Opcode</th><th>Mnemonic</th><th>Operands</th><th align="right">Bytes</th></tr></thead><tbody><tr><td><code>49</code></td><td><code>eq_i32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>4a</code></td><td><code>eq_i64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>4b</code></td><td><code>eq_u32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>4c</code></td><td><code>eq_u64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>4d</code></td><td><code>eq_f32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>4e</code></td><td><code>eq_f64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>4f</code></td><td><code>ne_i32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>50</code></td><td><code>ne_i64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>51</code></td><td><code>ne_u32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>52</code></td><td><code>ne_u64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>53</code></td><td><code>ne_f32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>54</code></td><td><code>ne_f64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>55</code></td><td><code>lt_i32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>56</code></td><td><code>lt_i64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>57</code></td><td><code>lt_u32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>58</code></td><td><code>lt_u64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>59</code></td><td><code>lt_f32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>5a</code></td><td><code>lt_f64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>5b</code></td><td><code>gt_i32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>5c</code></td><td><code>gt_i64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>5d</code></td><td><code>gt_u32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>5e</code></td><td><code>gt_u64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>5f</code></td><td><code>gt_f32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>60</code></td><td><code>gt_f64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>61</code></td><td><code>le_i32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>62</code></td><td><code>le_i64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>63</code></td><td><code>le_u32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>64</code></td><td><code>le_u64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>65</code></td><td><code>le_f32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>66</code></td><td><code>le_f64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>67</code></td><td><code>ge_i32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>68</code></td><td><code>ge_i64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>69</code></td><td><code>ge_u32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>6a</code></td><td><code>ge_u64</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>6b</code></td><td><code>ge_f32</code></td><td>—</td><td align="right">0</td></tr><tr><td><code>6c</code></td><td><code>ge_f64</code></td><td>—</td><td align="right">0</td></tr></tbody></table>
+<h3 id="cpu-structs">CPU structs</h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Opcode</th><th>Mnemonic</th><th>Operands</th><th align="right">Bytes</th></tr></thead><tbody><tr><td><code>6d</code></td><td><code>get_field</code></td><td><code>struct:u32</code> <code>field:u32</code></td><td align="right">8</td></tr><tr><td><code>6e</code></td><td><code>set_field</code></td><td><code>struct:u32</code> <code>field:u32</code></td><td align="right">8</td></tr><tr><td><code>6f</code></td><td><code>struct_new</code></td><td><code>struct:u32</code></td><td align="right">4</td></tr></tbody></table>
+<h3 id="debug">Debug</h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Opcode</th><th>Mnemonic</th><th>Operands</th><th align="right">Bytes</th></tr></thead><tbody><tr><td><code>00</code></td><td><code>breakpoint</code></td><td>—</td><td align="right">0</td></tr></tbody></table>
+<p>Next, see <a href="/vihaco/pr-preview/pr-262/guide/patterns">patterns for larger machines</a>.</p> </article>  <nav class="section-pager" aria-label="Section navigation"> <a class="section-pager-link section-pager-prev" href="/vihaco/pr-preview/pr-262/guide/instructions-advanced" rel="prev"> <span class="section-pager-dir">← Previous</span> <span class="section-pager-label">Binary formats</span> </a> <a class="section-pager-link section-pager-next" href="/vihaco/pr-preview/pr-262/guide/patterns" rel="next"> <span class="section-pager-dir">Next →</span> <span class="section-pager-label">Patterns for larger machines</span> </a> </nav> </div> <details class="page-toc page-toc--right side-nav" aria-label="On this page"> <summary class="page-toc-label">On this page</summary> <ol> <li><a href="#a-complete-image" data-toc-link="#a-complete-image">A complete image</a></li><li><a href="#notation-and-values" data-toc-link="#notation-and-values">Notation and values</a></li><li><a href="#file-layout" data-toc-link="#file-layout">File layout</a></li><li><a href="#the-pc-index" data-toc-link="#the-pc-index">The PC index</a></li><li><a href="#section-metadata" data-toc-link="#section-metadata">Section metadata</a></li><li><a href="#type-encodings" data-toc-link="#type-encodings">Type encodings</a></li><li><a href="#constants" data-toc-link="#constants">Constants</a></li><li><a href="#instruction-keys" data-toc-link="#instruction-keys">Instruction keys</a></li><li><a href="#a-program-that-returns-42" data-toc-link="#a-program-that-returns-42">A program that returns 42</a></li><li><a href="#validation-and-errors" data-toc-link="#validation-and-errors">Validation and errors</a></li><li><a href="#reader-limits" data-toc-link="#reader-limits">Reader limits</a></li><li><a href="#application-extensions" data-toc-link="#application-extensions">Application extensions</a></li><li><a href="#standard-opcodes" data-toc-link="#standard-opcodes">Standard opcodes</a></li> </ol> </details> </div> </main> <script>
+        // Scroll-spy: mark the TOC link for the section currently in view.
+        (() => {
+          const links = Array.from(document.querySelectorAll(".page-toc [data-toc-link]"));
+          if (!links.length) return;
+          const targets = links
+            .map((a) => {
+              const href = a.getAttribute("data-toc-link") || "";
+              const id = href.startsWith("#") ? href.slice(1) : null;
+              const el = id ? document.getElementById(id) : null;
+              return el ? { link: a, el } : null;
+            })
+            .filter(Boolean);
+          if (!targets.length) return;
+          const ANCHOR = 120;
+          function update() {
+            let activeIdx = 0;
+            for (let i = 0; i < targets.length; i++) {
+              const top = targets[i].el.getBoundingClientRect().top;
+              if (top - ANCHOR <= 0) activeIdx = i;
+              else break;
+            }
+            for (let i = 0; i < targets.length; i++) {
+              targets[i].link.setAttribute("aria-current", i === activeIdx ? "true" : "false");
+            }
+          }
+          update();
+          window.addEventListener("scroll", update, { passive: true });
+          window.addEventListener("resize", update);
+        })();
+      </script> <script>
+      // Mobile navigation drawer + responsive open-state for the sidebar TOCs.
+      (() => {
+        const mq = window.matchMedia("(min-width: 901px)");
+        const sideNavs = document.querySelectorAll("details.side-nav");
+        function syncSideNavs() {
+          for (const d of sideNavs) {
+            if (mq.matches) d.setAttribute("open", "");
+            else d.removeAttribute("open");
+          }
+        }
+        syncSideNavs();
+        mq.addEventListener("change", syncSideNavs);
+
+        const toggle = document.querySelector(".nav-toggle");
+        const nav = document.getElementById("primary-nav");
+        if (toggle && nav) {
+          function setOpen(open) {
+            toggle.setAttribute("aria-expanded", open ? "true" : "false");
+            toggle.setAttribute("aria-label", open ? "Close navigation menu" : "Open navigation menu");
+            nav.toggleAttribute("data-open", open);
+          }
+          toggle.addEventListener("click", () => {
+            const open = toggle.getAttribute("aria-expanded") !== "true";
+            setOpen(open);
+          });
+          nav.addEventListener("click", (e) => {
+            if (e.target && e.target.closest && e.target.closest("a")) setOpen(false);
+          });
+          const mqNav = window.matchMedia("(min-width: 721px)");
+          mqNav.addEventListener("change", () => setOpen(false));
+        }
+      })();
+    </script> <script>
+      // Inject a copy button into every <pre> block.
+      (() => {
+        const COPY_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+        const CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+        for (const pre of document.querySelectorAll("pre")) {
+          if (pre.querySelector(".copy-btn")) continue;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "copy-btn";
+          btn.setAttribute("aria-label", "Copy code to clipboard");
+          btn.innerHTML = COPY_SVG + "<span>Copy</span>";
+          pre.appendChild(btn);
+          btn.addEventListener("click", async () => {
+            const code = pre.querySelector("code");
+            let raw;
+            if (code) {
+              raw = code.innerText;
+            } else {
+              const clone = pre.cloneNode(true);
+              for (const el of clone.querySelectorAll(".copy-btn")) el.remove();
+              raw = clone.innerText;
+            }
+            const text = raw.replace(/\n$/, "");
+            try {
+              await navigator.clipboard.writeText(text);
+            } catch {
+              const ta = document.createElement("textarea");
+              ta.value = text;
+              ta.style.position = "fixed";
+              ta.style.opacity = "0";
+              document.body.appendChild(ta);
+              ta.select();
+              try { document.execCommand("copy"); } catch {}
+              document.body.removeChild(ta);
+            }
+            btn.dataset.state = "copied";
+            btn.innerHTML = CHECK_SVG + "<span>Copied</span>";
+            setTimeout(() => {
+              btn.removeAttribute("data-state");
+              btn.innerHTML = COPY_SVG + "<span>Copy</span>";
+            }, 1500);
+          });
+        }
+      })();
+    </script> <script>
+      // Theme switcher: light / dark / auto, persisted in localStorage.
+      (() => {
+        const root = document.documentElement;
+        const mql = window.matchMedia("(prefers-color-scheme: dark)");
+        const buttons = document.querySelectorAll(".theme-toggle button[data-theme-set]");
+        // localStorage may be unavailable (blocked storage); degrade gracefully
+        // so the toggle still themes the page for the current session.
+        const readPref = () => {
+          try { return localStorage.getItem("vihaco-theme") || "auto"; } catch (e) { return "auto"; }
+        };
+        function apply(pref) {
+          const resolved = pref === "auto" ? (mql.matches ? "dark" : "light") : pref;
+          root.setAttribute("data-theme", resolved);
+          root.setAttribute("data-theme-pref", pref);
+          try { localStorage.setItem("vihaco-theme", pref); } catch (e) {}
+          for (const b of buttons) {
+            b.setAttribute("aria-pressed", b.dataset.themeSet === pref ? "true" : "false");
+          }
+        }
+        apply(readPref());
+        for (const b of buttons) b.addEventListener("click", () => apply(b.dataset.themeSet));
+        mql.addEventListener("change", () => {
+          if (readPref() === "auto") apply("auto");
+        });
+      })();
+    </script> <button type="button" class="back-to-top" aria-label="Back to top" hidden> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path d="M12 19V5"></path> <path d="m5 12 7-7 7 7"></path> </svg> </button> <script>
+      (() => {
+        const btn = document.querySelector(".back-to-top");
+        if (!btn) return;
+        const threshold = () => Math.max(window.innerHeight * 1.2, 600);
+        function sync() {
+          btn.toggleAttribute("hidden", !(window.scrollY > threshold()));
+        }
+        btn.addEventListener("click", () => {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          const brand = document.querySelector(".brand");
+          if (brand && brand.focus) brand.focus({ preventScroll: true });
+        });
+        window.addEventListener("scroll", sync, { passive: true });
+        window.addEventListener("resize", sync);
+        sync();
+      })();
+    </script> <footer class="foot"> <div class="foot-inner"> <span>vihaco · QuEra Computing · open source, MIT License</span> <span> <a href="https://github.com/QuEraComputing/vihaco">source</a> ·
+          documentation generated <time>2026-12-30</time> </span> </div> </footer>  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js"></script> <script>
+      (() => {
+        if (typeof hljs === "undefined") return;
+        for (const el of document.querySelectorAll("pre code[class*='language-']")) {
+          hljs.highlightElement(el);
+        }
+      })();
+    </script> </body> </html>
