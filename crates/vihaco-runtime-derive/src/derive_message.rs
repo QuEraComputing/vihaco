@@ -1,22 +1,17 @@
 // SPDX-FileCopyrightText: 2026 The vihaco Authors
 // SPDX-License-Identifier: MIT
 
-use proc_macro::TokenStream;
-use quote::quote;
-use syn::DeriveInput;
-
 use crate::common::resolve_root;
+use proc_macro2::TokenStream;
+use quote::quote;
+use syn::{DeriveInput, Result};
 
 /// Generate the Message marker implementation using the declaration's framework root.
-pub fn expand(input: TokenStream) -> TokenStream {
-    let input = syn::parse_macro_input!(input as DeriveInput);
-    let root = match resolve_root(&input.attrs) {
-        Ok(root) => root,
-        Err(err) => return err.into_compile_error().into(),
-    };
+pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
+    let input: DeriveInput = syn::parse2(input)?;
+    let root = resolve_root(&input.attrs)?;
     let ident = input.ident;
-    quote! {
+    Ok(quote! {
         impl #root::runtime::Message for #ident {}
-    }
-    .into()
+    })
 }

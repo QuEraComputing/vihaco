@@ -1,40 +1,49 @@
 // SPDX-FileCopyrightText: 2026 The vihaco Authors
 // SPDX-License-Identifier: MIT
 
-mod attr_observe;
-
-mod composite;
+//! Entry points for runtime declarations, inventory consumers and derives.
+//!
+//! Component and composite attributes validate authored syntax and collect
+//! ordered child inventories. Collection uses a private continuation for each
+//! child. Publication emits provider associations and an inventory export.
+//! Built-in generators and downstream procedural macros query that same
+//! export through `with_inventory!` and parse `vihaco_inventory::Inventory`.
+//! Keep compiler stream conversions here so expansions can be unit tested.
 
 mod common;
+mod component;
+mod composite;
+mod derive_message;
+mod dialect;
+mod field;
+mod instruction_pat;
+mod inventory;
 mod names;
+mod observe;
 mod paths;
 
-mod derive_message;
-
 use proc_macro::TokenStream;
+
+fn finish(result: syn::Result<proc_macro2::TokenStream>) -> TokenStream {
+    result.unwrap_or_else(syn::Error::into_compile_error).into()
+}
 
 /// Mark a runtime-supplied message type with the Message trait.
 #[proc_macro_derive(Message, attributes(vihaco))]
 pub fn derive_message(input: TokenStream) -> TokenStream {
-    derive_message::expand(input)
+    finish(derive_message::expand(input.into()))
 }
 
 /// Generate effect observer implementations from the annotated methods.
 #[proc_macro_attribute]
 pub fn observe(attr: TokenStream, item: TokenStream) -> TokenStream {
-    attr_observe::expand(attr, item)
+    finish(observe::expand(attr.into(), item.into()))
 }
-
-mod dialect;
-
-mod component;
 
 /// Declare complete dialect support on a struct with `#[instructions { dialects }]`.
 #[proc_macro_attribute]
 pub fn component(attr: TokenStream, item: TokenStream) -> TokenStream {
-    component::expand(attr.into(), item.into())
-        .unwrap_or_else(|error| error.into_compile_error())
-        .into()
+    finish(component::expand(attr.into(), item.into()))
 }
 
 /// Declare public runtime instructions and their direct parsers.
@@ -47,30 +56,20 @@ pub fn component(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// supported. Operand types retain their authored scope.
 #[proc_macro_attribute]
 pub fn dialect(attr: TokenStream, item: TokenStream) -> TokenStream {
-    dialect::expand(attr.into(), item.into())
-        .unwrap_or_else(|error| error.into_compile_error())
-        .into()
+    finish(dialect::expand(attr.into(), item.into()))
 }
 
 /// Declare typed device fields and complete capabilities.
 #[proc_macro_attribute]
 pub fn composite(attr: TokenStream, item: TokenStream) -> TokenStream {
-    composite::expand(attr.into(), item.into())
-        .unwrap_or_else(|error| error.into_compile_error())
-        .into()
+    finish(composite::expand(attr.into(), item.into()))
 }
-
-mod field;
 
 /// Name an eligible composite field or nested route in type position.
 #[proc_macro]
 pub fn field(input: TokenStream) -> TokenStream {
-    field::expand(input.into())
-        .unwrap_or_else(|error| error.into_compile_error())
-        .into()
+    finish(field::expand(input.into()))
 }
-
-mod inventory;
 
 /// Generate the standard implementations from the published inventory.
 #[doc(hidden)]
@@ -87,21 +86,15 @@ pub fn with_inventory(input: TokenStream) -> TokenStream {
     query.expand().into()
 }
 
-mod instruction_pat;
-
 /// Match a routed composite instruction in pattern position.
 #[proc_macro]
 pub fn instruction_pat(input: TokenStream) -> TokenStream {
-    instruction_pat::expand(input.into())
-        .unwrap_or_else(|error| error.into_compile_error())
-        .into()
+    finish(instruction_pat::expand(input.into()))
 }
 
 /// Internal collector invoked by generated inventory callbacks.
 #[doc(hidden)]
 #[proc_macro]
 pub fn __inventory_collect(input: TokenStream) -> TokenStream {
-    inventory::collect(input.into())
-        .unwrap_or_else(|error| error.into_compile_error())
-        .into()
+    finish(inventory::collect(input.into()))
 }

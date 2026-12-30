@@ -6,13 +6,6 @@ use proc_macro2::Span;
 use syn::{Attribute, Meta, Token, punctuated::Punctuated};
 use syn::{Ident, Path, parse_quote};
 
-/// Remove attributes consumed by this proc-macro crate before re-emitting an
-/// item. Attribute macros cannot register helper attributes, so leaving one on
-/// the output causes rustc to reject the expanded item.
-pub fn strip_vihaco_attrs(attrs: &mut Vec<syn::Attribute>) {
-    strip_attrs(attrs, &["vihaco"]);
-}
-
 /// Strip only helpers owned by the calling macro, preserving qualified attrs.
 pub(crate) fn strip_attrs(attrs: &mut Vec<syn::Attribute>, names: &[&str]) {
     attrs.retain(|attr| !names.iter().any(|name| attr.path().is_ident(name)));
