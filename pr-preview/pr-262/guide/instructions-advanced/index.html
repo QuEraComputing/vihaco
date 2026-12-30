@@ -109,47 +109,47 @@ let directory = Directory::open_with_limits(&#x26;bytes, &#x26;limits)?;
 assert!(directory.sections().is_empty());
 </code></pre>
 <p><code>Directory::open</code> uses these inclusive defaults.</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Scope</th><th>Resource</th><th align="right">Maximum</th></tr></thead><tbody><tr><td>Image</td><td>File size</td><td align="right">1 GiB</td></tr><tr><td>Image</td><td>Sections</td><td align="right">100,000</td></tr><tr><td>Section</td><td>Instructions, strings, symbols, functions, types, constants, source symbols</td><td align="right">1,000,000 each</td></tr><tr><td>Function</td><td>Parameters and results</td><td align="right">1,000 each</td></tr><tr><td>Function</td><td>Local slots, including parameters</td><td align="right">50,000</td></tr><tr><td>Struct</td><td>Fields</td><td align="right">10,000</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Scope</th>
+<th>Resource</th>
+<th align="right">Maximum</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Image</td>
+<td>File size</td>
+<td align="right">1 GiB</td>
+</tr>
+<tr>
+<td>Image</td>
+<td>Sections</td>
+<td align="right">100,000</td>
+</tr>
+<tr>
+<td>Section</td>
+<td>Instructions, strings, symbols, functions, types, constants, source symbols</td>
+<td align="right">1,000,000 each</td>
+</tr>
+<tr>
+<td>Function</td>
+<td>Parameters and results</td>
+<td align="right">1,000 each</td>
+</tr>
+<tr>
+<td>Function</td>
+<td>Local slots, including parameters</td>
+<td align="right">50,000</td>
+</tr>
+<tr>
+<td>Struct</td>
+<td>Fields</td>
+<td align="right">10,000</td>
+</tr>
+</tbody>
+</table>
 <p>Opening the directory checks the image limits. Loading a section checks
 its own counts. You can still inspect raw records and load other sections
 if one section exceeds a limit. Writers check the VBC3 field widths and
