@@ -22,56 +22,56 @@ invocation’s stack and put the result back there. The component just works wit
 the numbers.</p>
 <h2 id="the-building-blocks">The building blocks</h2>
 <p>These names come up throughout the guide:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Concept</th><th>What it does</th></tr></thead><tbody><tr><td>Dialect</td><td>Defines a vocabulary of named instructions and what they mean</td></tr><tr><td>Instruction</td><td>Describes an operation and any operands encoded in the program</td></tr><tr><td>Component</td><td>Owns device state and implements instructions through <code>Execute&#x3C;I></code></td></tr><tr><td>Message</td><td>Supplies input when an instruction runs</td></tr><tr><td>Effect</td><td>Carries a successful execution result back to the caller</td></tr><tr><td>Composite</td><td>Owns devices and connects their execution through steps you write</td></tr><tr><td>Module</td><td>Holds code and tables such as functions, strings, and symbols</td></tr><tr><td>Image</td><td>Owns a module as program data</td></tr><tr><td>ExecutionState</td><td>Holds one invocation’s operands, locals, frames, and control state</td></tr><tr><td>Loadable</td><td>Pairs an image with the composite that executes it</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dialect</td>
+<td>Defines a vocabulary of named instructions and what they mean</td>
+</tr>
+<tr>
+<td>Instruction</td>
+<td>Describes an operation and any operands encoded in the program</td>
+</tr>
+<tr>
+<td>Component</td>
+<td>Owns device state and implements instructions through <code>Execute&#x3C;I></code></td>
+</tr>
+<tr>
+<td>Message</td>
+<td>Supplies input when an instruction runs</td>
+</tr>
+<tr>
+<td>Effect</td>
+<td>Carries a successful execution result back to the caller</td>
+</tr>
+<tr>
+<td>Composite</td>
+<td>Owns devices and connects their execution through steps you write</td>
+</tr>
+<tr>
+<td>Module</td>
+<td>Holds code and tables such as functions, strings, and symbols</td>
+</tr>
+<tr>
+<td>Image</td>
+<td>Owns a module as program data</td>
+</tr>
+<tr>
+<td>ExecutionState</td>
+<td>Holds one invocation’s operands, locals, frames, and control state</td>
+</tr>
+<tr>
+<td>Loadable</td>
+<td>Pairs an image with the composite that executes it</td>
+</tr>
+</tbody>
+</table>
 <h2 id="from-source-to-program-data">From source to program data</h2>
 <p>Before a program can run, its source becomes an image:</p>
 <pre><code class="language-text">source text
