@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Parse field helpers and enforce uniqueness across the declaration.
+
 use super::{Composite, Device, Field};
 use crate::common::{gates, resolve_root, strip_attrs};
 use proc_macro2::Span;

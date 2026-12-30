@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 //! Keep the versioned export separate from the collector's child responses.
+//!
+//! An export retains each row's child slot. A response to a parent rewrites
+//! only the slot to the local index. In both cases the originating dialect
+//! index and opcode stay fixed because they are part of the VBC3 key.
+
 use crate::{Any, Component, Composite, Inventory, Segment};
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
@@ -9,6 +14,7 @@ use syn::{
     Ident, LitInt, LitStr, Path, Result, Token, Type, bracketed, parenthesized,
     parse::{Parse, ParseStream},
 };
+
 impl Parse for Segment {
     /// Read a structural field identifier and its accepted source spellings.
     fn parse(input: ParseStream) -> Result<Self> {
@@ -123,6 +129,7 @@ impl ToTokens for Record {
         tokens.extend(self.at_slot(self.slot));
     }
 }
+
 impl Record {
     pub(crate) fn instruction(&self, root: &Path, provider: &Type, slot: usize) -> Type {
         let slot = LitInt::new(&slot.to_string(), self.leaf.span());
@@ -165,6 +172,7 @@ pub fn export_item(inventory: &Inventory) -> TokenStream {
     let records = &inventory.records;
     quote!(inventory_v1! { #kind #signature #(#records)* })
 }
+
 impl Parse for Inventory<Component> {
     fn parse(input: ParseStream) -> Result<Self> {
         Inventory::<Any>::parse(input)?.into_component()

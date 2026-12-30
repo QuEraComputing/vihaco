@@ -4,7 +4,7 @@
 //! Hidden inventory transport. Producers send names and slots; Rust resolves types.
 //!
 //! The collector queries one child's `__enumerate!` macro at a time. That producer
-//! forwards opaque continuation tokens and appends its inventory records:
+//! forwards opaque continuation tokens and appends its inventory records.
 //!
 //! ```text
 //! __inventory_collect! {
@@ -18,7 +18,7 @@
 //! ```
 //!
 //! `target` retains only the generation kind, framework path, and declaration
-//! name/generics/bounds; the unit struct is a signature, never emitted as an item.
+//! name and generic bounds. The unit struct represents the signature.
 //! `requests` keeps the current query first, followed by remaining queries.
 //! `entries` contains resolved responses from previous children. On `resume`,
 //! the collector removes the current request and combines its provider, field
@@ -27,10 +27,9 @@
 //! `with_inventory!`. `start` uses the same three sections without a response.
 //!
 //! Request rows are `(enumerator; provider; [segments] [codes] dialect_index?)`.
-//! Response rows are `([segments] dialect leaf slot [codes] dialect_index opcode unit)`; a segment is
-//! `(identifier [source_names])`. Collected entries pair a response row with its
-//! source provider. Slots select
-//! `LeafAt` associations; producers never transport leaf type spellings.
+//! The shared record serializer defines the response rows. The collector
+//! pairs each record with its source provider. Slots select `LeafAt`
+//! associations, so private leaf type spellings stay in the originating crate.
 
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};

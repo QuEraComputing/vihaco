@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 //! Rust projections retain caller hygiene and resolve through the local slot.
+
 use crate::{Any, Composite, Inventory, Kind, names, transport::Record};
 use syn::{Ident, LitInt, LitStr, Path, Type};
+
 /// A field along an instruction route.
 #[derive(Clone)]
 pub struct Segment {
@@ -28,6 +30,9 @@ impl<'a, K: Kind> Entry<'a, K> {
     }
 
     /// Original position in the immediate device or dialect.
+    ///
+    /// Two identical devices each have a child slot zero. Their parent
+    /// assigns different [local slots](Self::slot) to those two leaves.
     pub fn child_slot(self) -> usize {
         self.record.slot
     }
@@ -74,6 +79,8 @@ impl<'a, K: Kind> Entry<'a, K> {
             .iter()
             .map(|s| &s.name)
             .chain([self.dialect(), self.leaf()]);
+        // Point diagnostics at the authored leaf but resolve the generated
+        // name beside the query, including when the export crosses crates.
         let origin = self.inventory.target_ident().span();
         names::variant_ident(names, self.leaf().span().resolved_at(origin))
     }
@@ -85,10 +92,7 @@ impl<'a, K: Kind> Entry<'a, K> {
 
     fn first_marker(self) -> Option<Path> {
         let field = &self.route().first()?.name;
-        let mut path = self.inventory.target().clone();
-        let last = path.segments.last_mut()?;
-        last.ident = names::field_module_ident(&last.ident);
-        last.arguments = syn::PathArguments::None;
+        let path = names::field_companion(self.inventory.target());
         Some(syn::parse_quote!(#path::__markers::#field))
     }
 

@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 //! Declaration metadata and ordered leaf iteration.
+
 use crate::{Any, Component, Composite, Entry, Kind, names, transport::Record};
 use syn::{Ident, Path, Type};
+
 /// A complete declaration viewed from the caller of `with_inventory!`.
 pub struct Inventory<K: Kind = Any> {
     pub(crate) origin: proc_macro2::Span,
@@ -87,6 +89,10 @@ impl Inventory {
 
 impl<K: Kind> Inventory<K> {
     /// Span of the query in its invoking declaration.
+    ///
+    /// Use this with `quote_spanned!` when emitting related bindings and
+    /// references. It keeps diagnostics anchored at the invocation across
+    /// the intermediate export and callback expansions.
     pub fn span(&self) -> proc_macro2::Span {
         self.origin
     }

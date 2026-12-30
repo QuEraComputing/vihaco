@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Emit calls in declaration order. Unit effects are consumed locally.
+
 use super::signature::Handler;
 use proc_macro2::TokenStream;
 use quote::quote;

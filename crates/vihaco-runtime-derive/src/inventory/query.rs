@@ -67,7 +67,9 @@ impl Query {
             consumer,
             arrow,
         } = self;
-        // Forward the query span through the callback for diagnostics.
+        // The first separator carries the arrow span through the callback.
+        // Inventory::span recovers it so diagnostics point at the query
+        // instead of the generated macro_magic export.
         let marker = syn::token::Semi(arrow.spans[0]);
         let (export, check) = match lookup {
             Lookup::LocalExport(local) => (Path::from(local), TokenStream::new()),

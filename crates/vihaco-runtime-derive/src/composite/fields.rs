@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Typed field access and nested marker visibility.
+
 use super::Composite;
 use crate::{
     common::gates,
@@ -75,10 +76,7 @@ fn namespace(declaration: &Composite) -> TokenStream {
         }
     });
     let children = declaration.devices().map(|(field, device)| {
-        let mut path = device.path.clone();
-        let last = path.segments.last_mut().expect("named device");
-        last.ident = crate::field::module_ident(&last.ident);
-        last.arguments = syn::PathArguments::None;
+        let path = vihaco_inventory::__private::field_companion(&device.path);
         let namespace = Scope::Children.rebase(path);
         let visibility = marker_visibility(&field.visibility);
         let name = &field.ident;

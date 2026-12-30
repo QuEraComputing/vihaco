@@ -102,7 +102,7 @@ pub use kind::{Any, Component, Composite, Kind};
 #[doc(hidden)]
 pub mod __private {
     pub use crate::names::{
-        companion, field_module_ident, module_ident, runtime_ident, variant_ident,
+        companion, field_companion, field_module_ident, module_ident, runtime_ident, variant_ident,
     };
     pub use crate::transport::{Record, child_records, declaration, export_item};
 }

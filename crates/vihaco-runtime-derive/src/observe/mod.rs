@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Discover handlers by event name and validate them before generating Observe impls.
+
 mod equivalence;
 mod generate;
 mod signature;

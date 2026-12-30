@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Choose expansion-local parameters without shadowing authored identifiers.
+
 use proc_macro2::{Ident, Span, TokenStream, TokenTree};
 use std::collections::HashSet;
 

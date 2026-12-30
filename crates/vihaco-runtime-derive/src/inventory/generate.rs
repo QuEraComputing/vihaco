@@ -17,7 +17,12 @@ pub(crate) fn generate(inventory: Inventory) -> TokenStream {
 fn coverage(inventory: &Inventory<Component>) -> TokenStream {
     let root = inventory.root();
     let item = inventory.signature();
-    let name = &inventory.target().segments.last().unwrap().ident;
+    let name = &inventory
+        .target()
+        .segments
+        .last()
+        .expect("named component")
+        .ident;
     let (impl_generics, type_generics, where_clause) = item.generics.split_for_impl();
     let instructions = inventory.entries().map(|entry| entry.instruction_type());
     let checks = instructions.map(|instruction| {

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Validate inline dialect items and emit parsers in their original scope.
+
 mod generate;
 mod validate;
 

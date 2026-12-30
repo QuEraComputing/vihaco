@@ -3,6 +3,7 @@
 
 //! A direct leaf calls Step. Nested routes delegate to the child's local slot.
 //! Use the query span throughout so generated bindings share a hygiene context.
+
 use super::generate::ProjectedEntry;
 use proc_macro2::TokenStream;
 use quote::quote_spanned;

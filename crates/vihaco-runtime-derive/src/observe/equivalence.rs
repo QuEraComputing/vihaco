@@ -4,6 +4,7 @@
 //! Compare handler error types syntactically. Ignore redundant parentheses,
 //! groups and leading qualification, then compare path arguments recursively.
 //! Rust still resolves aliases and checks the emitted calls.
+
 use quote::ToTokens;
 use syn::{GenericArgument, Path, PathArguments, ReturnType, Type};
 

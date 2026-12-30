@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Validate fixed child types eagerly and retain authored generic bounds.
+
 use super::Composite;
 use crate::common::gates;
 use proc_macro2::TokenStream;

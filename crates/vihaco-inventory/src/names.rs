@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: 2026 The vihaco Authors
 // SPDX-License-Identifier: MIT
 
+//! Shared identifier spellings for declarations, pattern matching and projections.
+
 use proc_macro2::Span;
 use quote::format_ident;
 use syn::{Ident, Path, PathArguments, ext::IdentExt};
+
 /// Derive the fixed companion namespace used to query a component or composite inventory.
 pub fn module_ident(name: &Ident) -> Ident {
     format_ident!("__vihaco_inventory_{}", name.unraw(), span = name.span())
@@ -40,6 +43,17 @@ pub fn field_module_ident(composite: &Ident) -> Ident {
     )
 }
 
+/// A field companion keeps the enclosing path and replaces the type name.
+/// The companion itself has no generic parameters.
+pub fn field_companion(target: &Path) -> Path {
+    let mut path = target.clone();
+    let last = path.segments.last_mut().expect("named device");
+    last.ident = field_module_ident(&last.ident);
+    last.arguments = PathArguments::None;
+    path
+}
+
+/// Strip type arguments from the lookup path while preserving the target.
 pub fn companion(target: &Path) -> Path {
     let mut path = target.clone();
     for segment in &mut path.segments {

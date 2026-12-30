@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Preserve the scope of paths written on an item when emitting a nested module.
+
 use syn::{Path, Visibility, parse_quote};
 
 /// Bare names in a dialect refer to the parent. Field companion modules

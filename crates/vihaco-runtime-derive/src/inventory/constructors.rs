@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Route matching and conversion into the flat instruction enum.
+
 use super::generate::ProjectedEntry;
 use proc_macro2::TokenStream;
 use quote::quote_spanned;

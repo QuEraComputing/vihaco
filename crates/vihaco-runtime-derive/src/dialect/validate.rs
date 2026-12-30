@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Only marked, immediate structs participate in dialect membership.
+
 use super::Dialect;
 use crate::common::{resolve_root, strip_attrs};
 use std::collections::HashSet;

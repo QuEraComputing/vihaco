@@ -57,7 +57,9 @@ struct Export {
 }
 
 /// macro_magic 0.6 emits a macro and its re-export. Keep the only
-/// dependency on that expansion shape here when upgrading the crate.
+/// dependency on that expansion shape here. On upgrades run the dialect
+/// fixtures and generated instruction trybuild cases to check absolute
+/// callback paths, local declarations, shadowing and diagnostic spans.
 fn export(inventory: &Inventory) -> Result<Export> {
     let name = &inventory.signature().ident;
     let export = macro_magic::mm_core::export_tokens_internal(

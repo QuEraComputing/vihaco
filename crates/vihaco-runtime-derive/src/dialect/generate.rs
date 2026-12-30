@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Decorate validated leaves in place and append their generated implementations.
+
 use super::Dialect;
 use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident, quote};
