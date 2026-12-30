@@ -191,6 +191,10 @@ pub(crate) fn check_ref(ty: TypeRef, len: usize) -> Result<()> {
 pub(crate) fn validate_table(types: &[TypeDef], strings: &[String]) -> Result<()> {
     let mut names = HashSet::new();
     let mut arrays = HashSet::new();
+    // Hash each field spelling once per string ID, even across structs.
+    // Hand-built modules may use different IDs for the same spelling.
+    let mut field_ids = HashMap::new();
+    let mut canonical_ids = HashMap::new();
     for (i, def) in types.iter().enumerate() {
         u32::try_from(i)?;
         let string = |id: u32| {
@@ -222,7 +226,10 @@ pub(crate) fn validate_table(types: &[TypeDef], strings: &[String]) -> Result<()
                 let mut seen = HashSet::new();
                 for field in fields {
                     let name = string(field.name)?;
-                    ensure!(seen.insert(name), "types[{i}]: duplicate field `{name}`");
+                    let id = *field_ids
+                        .entry(field.name)
+                        .or_insert_with(|| *canonical_ids.entry(name).or_insert(field.name));
+                    ensure!(seen.insert(id), "types[{i}]: duplicate field `{name}`");
                     check_ref(field.ty, types.len())?;
                 }
             }
@@ -238,9 +245,7 @@ impl<'src> Parse<'src> for TypeExpr {
             .repeated()
             .count();
         let base = choice((
-            just('@')
-                .ignore_then(crate::program_header::name())
-                .map(Self::named),
+            just('@').ignore_then(crate::names::name()).map(Self::named),
             ScalarType::parser().map(Self::from),
             just("str").to(Self::from(TypeRef::StringRef)),
             just("fn").to(Self::from(TypeRef::FunctionRef)),
@@ -366,7 +371,7 @@ impl Print for TypeExpr {
         match &self.base {
             Base::Name(name) => {
                 out.write_str("@")?;
-                crate::program_header::print_name(name, out)
+                crate::names::print_name(name, out)
             }
             Base::Resolved(TypeRef::Defined(_)) => Err(std::fmt::Error),
             Base::Resolved(ty) => write!(out, "{ty}"),
@@ -388,8 +393,10 @@ pub fn type_expr(mut ty: TypeRef, types: &[TypeDef], strings: &[String]) -> Resu
             let name = strings
                 .get(name as usize)
                 .ok_or_else(|| eyre!("invalid name for type {id}"))?;
-            crate::program_header::print_name(name, &mut String::new())
-                .map_err(|_| eyre!("unprintable type name {name:?}"))?;
+            ensure!(
+                crate::names::is_program_name(name),
+                "unprintable type name {name:?}"
+            );
             break Base::Name(name.clone());
         }
         let TypeKind::Array(elem) = def.kind else {

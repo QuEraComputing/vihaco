@@ -3,7 +3,6 @@
 
 use std::ops::ControlFlow;
 use vihaco_abi::{TypeId, TypeRef, traits::FromText};
-use vihaco_bytecode::{SSTFile, SSTHeader, SSTSectionView};
 use vihaco_cpu::CPU;
 use vihaco_module::{
     loader::MetadataLoweringContext,
@@ -17,6 +16,7 @@ use vihaco_runtime::{
     NoMessage, Parse, ReusableMessageRecipe, Step, composite, field,
 };
 use vihaco_stdlib::{ExecutionState, Image, Loadable, execution_state, program::program};
+use vihaco_syntax::{SSTFile, SSTHeader, SSTSectionView};
 
 type Module<M> = LocalModule<<M as HasInstructionSet>::Runtime>;
 type MachineImage<M> = Image<<M as HasInstructionSet>::Runtime>;
@@ -188,7 +188,7 @@ fn section_source(name: &str, main: &str, helper: &str) -> String {
 fn controller_image(value: u64) -> MachineImage<ControllerMachine> {
     let source = format!(
         "sst v{}\n{}",
-        vihaco_bytecode::SST_VERSION,
+        vihaco_syntax::SST_VERSION,
         section_source(
             "controller",
             "execution::program::call 0, @helper\nexecution::program::ret 1",
@@ -226,10 +226,7 @@ fn sibling_loadables_construct_and_execute_independent_programs() {
         "execution::program::call 0, @helper\nexecution::program::ret 1",
         "execution::program::const_u64 11\nexecution::program::ret 1",
     );
-    let source = format!(
-        "sst v{}\n{controller}\n{child}",
-        vihaco_bytecode::SST_VERSION,
-    );
+    let source = format!("sst v{}\n{controller}\n{child}", vihaco_syntax::SST_VERSION,);
     let file = SSTFile::from_text(&source).unwrap();
     let controller_program =
         construct_image::<ControllerMachine>(file.section("controller").unwrap()).unwrap();
@@ -287,7 +284,7 @@ execution::program::const_u64 9
 cpu::cpu::struct_new @Point
 execution::program::ret 1
 "#,
-        version = vihaco_bytecode::SST_VERSION,
+        version = vihaco_syntax::SST_VERSION,
     )
 }
 
@@ -521,7 +518,7 @@ fn failed_image_construction_leaves_installed_program_unchanged() {
     let mut loaded = controller();
     let source = format!(
         "sst v{}\n{}",
-        vihaco_bytecode::SST_VERSION,
+        vihaco_syntax::SST_VERSION,
         section_source(
             "controller",
             "execution::program::call 0, @missing\nexecution::program::ret 1",

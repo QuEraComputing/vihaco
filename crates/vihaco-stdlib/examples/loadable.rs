@@ -15,7 +15,6 @@
 //! - `--disasm`: load the file, then disassemble the loaded program back to
 //!   SST and print it.
 
-use vihaco_bytecode::SSTFile;
 use vihaco_cpu::CPU;
 use vihaco_module::{
     loader::MetadataLoweringContext,
@@ -26,6 +25,7 @@ use vihaco_runtime::{
     Apply, BuildMessage, Execute, HasInstructionSet, ReusableMessageRecipe, Step, composite, field,
 };
 use vihaco_stdlib::{ExecutionState, Image, Loadable};
+use vihaco_syntax::SSTFile;
 use vihaco_syntax::{HeaderDeclarations, ParsedModule, lower_code_with_metadata};
 
 // This composite owns mutable devices and invocation state, while its image

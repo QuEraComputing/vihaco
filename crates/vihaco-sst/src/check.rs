@@ -76,7 +76,7 @@ pub fn check_file(source: &SourceFile, checker: &mut (impl SectionChecker + ?Siz
     // section that explicitly targets a different grammar.
     if framing
         .declared_version
-        .is_some_and(|v| v != vihaco_bytecode::SST_VERSION)
+        .is_some_and(|v| v != vihaco_syntax::SST_VERSION)
     {
         return out.finish();
     }

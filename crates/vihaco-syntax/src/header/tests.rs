@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::ParsedModule;
-use vihaco_bytecode::SSTFile;
+use crate::SSTFile;
 
 // No Clone implementation: parsing and iteration must not require one.
 #[derive(Debug, PartialEq, vihaco_parser_derive::Parse)]

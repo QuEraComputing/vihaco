@@ -6,7 +6,6 @@
 use std::collections::BTreeSet;
 
 use vihaco_abi::Raise;
-use vihaco_bytecode::SSTFile;
 use vihaco_cpu::{StructLayout, cpu};
 use vihaco_module::module::ProgramDirective;
 use vihaco_module::raising::TypeNames;
@@ -14,6 +13,7 @@ use vihaco_parser::{Parse, Print};
 use vihaco_runtime::{
     __private::capabilities, HasInstructionSet, chumsky::Parser as _, composite, field,
 };
+use vihaco_syntax::SSTFile;
 use vihaco_syntax::{HeaderDeclarations, ParsedModule};
 
 #[composite]

@@ -11,8 +11,8 @@ use chumsky::extra;
 use chumsky::prelude::*;
 use vihaco_parser::{Ident, QuotedString};
 
-use vihaco_bytecode::SSTHeader;
-use vihaco_bytecode::SSTSectionView;
+use crate::SSTHeader;
+use crate::SSTSectionView;
 
 use crate::ParsedModule;
 

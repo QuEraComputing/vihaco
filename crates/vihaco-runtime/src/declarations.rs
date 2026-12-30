@@ -26,6 +26,19 @@ pub use vihaco_parser_derive::__dialect_parsers;
 #[cfg(feature = "derive")]
 pub use vihaco_runtime_derive::__inventory_collect;
 
+/// Runtime-only consumers do not link the binary package.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __vihaco_runtime_bytecode {
+    ($($items:tt)*) => {};
+}
+pub use crate::__vihaco_runtime_bytecode as with_bytecode;
+
+/// Constructor for a leaf with no operands, including an empty tuple struct.
+pub trait UnitInstruction: Sized {
+    const UNIT: Self;
+}
+
 /// Indexed instruction types; slots are not bytecode identities.
 pub trait LeafAt<const SLOT: usize> {
     type Instruction: InstructionSpec;

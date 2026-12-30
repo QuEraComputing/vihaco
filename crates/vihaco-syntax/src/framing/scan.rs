@@ -30,7 +30,7 @@ use std::{
 
 use eyre::Result;
 
-use super::{SectionEntry, section::claim_section_name};
+use super::SectionEntry;
 
 /// The SST text format version accepted by this crate (`sst v3`).
 pub const VERSION: u16 = 3;
@@ -358,7 +358,7 @@ pub fn scan(text: &str) -> SSTLayout {
 ///
 /// Line-classification problems (malformed directives) are reported before
 /// structural ones, each in file order.
-pub fn parse_file(text: &str) -> Result<Vec<SectionEntry>> {
+pub(super) fn parse_file(text: &str) -> Result<Vec<SectionEntry>> {
     let layout = scan(text);
     if let Some(error) = layout
         .errors
@@ -529,4 +529,20 @@ fn classify_line(line: &str) -> Classified {
         }
         _ => classified(LineKind::Body, None),
     }
+}
+
+/// Validate a section name and record it, rejecting duplicates.
+pub(crate) fn claim_section_name(seen: &mut BTreeSet<String>, name: &str) -> eyre::Result<()> {
+    if name.is_empty() {
+        return Err(eyre::eyre!("section name cannot be empty"));
+    }
+    if name.chars().any(char::is_whitespace) {
+        return Err(eyre::eyre!(
+            "section name `{name}` cannot contain whitespace"
+        ));
+    }
+    if !seen.insert(name.to_owned()) {
+        return Err(eyre::eyre!("duplicate section `{name}`"));
+    }
+    Ok(())
 }

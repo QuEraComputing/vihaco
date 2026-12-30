@@ -4,8 +4,8 @@
 //! Building blocks that run the standard parsers over one block and turn
 //! their errors into diagnostics. Returned spans are file offsets.
 
-use vihaco_bytecode::SSTHeader;
 use vihaco_parser::Parse;
+use vihaco_syntax::SSTHeader;
 use vihaco_syntax::{ParsedText, Spanned, SyntaxError};
 
 use super::Block;

@@ -23,6 +23,7 @@ export const guides: Guide[] = [
   { slug: "parser-advanced", label: "Loading SST programs", short: "SST loading" },
   { slug: "sst-reference", label: "Emitting SST from a compiler", short: "SST reference" },
   { slug: "instructions-advanced", label: "Binary formats", short: "Binary formats" },
+  { slug: "bytecode-reference", label: "VBC3 bytecode reference", short: "VBC3 reference" },
   { slug: "patterns", label: "Patterns for larger machines", short: "Larger machines" },
   { slug: "testing", label: "Testing and extending", short: "Testing" },
   { slug: "parser-patterns", label: "Pattern parser reference", short: "Pattern reference" },

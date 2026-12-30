@@ -3,7 +3,7 @@
 
 extern crate self as vihaco;
 
-use vihaco_bytecode as binary;
+pub mod bytecode;
 // Extracted crates re-exported at their original module paths so the public
 // API is unchanged (see design/crate-split.md §7).
 pub use vihaco_abi::{effect, frame, instruction_syntax, metadata, program, word};
@@ -27,14 +27,9 @@ pub mod value {
     pub use vihaco_abi::{Scalar, ScalarType};
 }
 
-pub use binary::{
-    BytecodeFile, BytecodeGlobalContext, BytecodeHeader, BytecodeSectionView, ConstantId,
-    ContextHandle, FLAGS, MAGIC, SST_VERSION, SSTFile, SSTHeader, SSTSectionView,
-    SectionNameResolver, VERSION, WriteBytecodeHeader, decode_instruction_stream,
-};
-
 pub use chumsky;
 pub use effect::Effects;
+pub use vihaco_syntax::{SST_VERSION, SSTFile, SSTHeader, SSTSectionView};
 
 #[doc(hidden)]
 pub use eyre;
@@ -60,8 +55,18 @@ pub use vihaco_parser::SurfaceInstruction;
 pub use vihaco_parser::trivia;
 pub use vihaco_parser_derive::Parse;
 
+/// Enable the binary implementations emitted alongside a composite.
 #[doc(hidden)]
-pub use runtime::__private;
+#[macro_export]
+macro_rules! __vihaco_with_bytecode {
+    ($($items:tt)*) => { $($items)* };
+}
+
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::__vihaco_with_bytecode as with_bytecode;
+    pub use crate::runtime::__private::*;
+}
 
 pub use runtime::{
     Apply, AsyncApply, AsyncBuildMessage, AsyncExecute, AsyncHandleEffect,
@@ -106,8 +111,7 @@ pub use vihaco_stdlib::{
 #[cfg(test)]
 mod public_api_tests {
     use crate::{
-        BytecodeGlobalContext, BytecodeHeader, ConstantId, EffectSink, Reset, SSTHeader,
-        SectionNameResolver, WriteBytecodeHeader,
+        EffectSink, Reset, SSTHeader,
         instruction::{FromBytes, OpCode, WriteBytes},
         module::FunctionInfo,
         observer::stdio::StdoutEffect,
@@ -117,20 +121,6 @@ mod public_api_tests {
 
     impl Reset for PublicReset {
         fn reset(&mut self) {}
-    }
-
-    struct PublicContext;
-
-    impl SectionNameResolver for PublicContext {
-        fn section_name(&self, _index: u32) -> Option<&str> {
-            None
-        }
-    }
-
-    impl BytecodeGlobalContext for PublicContext {
-        fn from_bytes(_bytes: &[u8]) -> eyre::Result<Self> {
-            Ok(Self)
-        }
     }
 
     struct PublicSstHeader;
@@ -148,23 +138,14 @@ mod public_api_tests {
         fn require_effect_sink<S: EffectSink<()>>() {}
         fn require_reset<T: Reset>() {}
         fn require_instruction<T: FromBytes + OpCode + WriteBytes>() {}
-        fn require_bytecode_header<T: BytecodeHeader>() {}
         fn require_sst_header<T: SSTHeader>() {}
-        fn require_write_bytecode_header<T: WriteBytecodeHeader>() {}
-        fn require_section_name_resolver<T: SectionNameResolver>() {}
-        fn require_bytecode_global_context<T: BytecodeGlobalContext>() {}
         fn require_stdout_effect(_effect: StdoutEffect) {}
         fn require_metadata(_metadata: crate::CompositeMetadata) {}
 
         require_effect_sink::<Vec<()>>();
         require_reset::<PublicReset>();
         require_instruction::<u32>();
-        require_bytecode_header::<u32>();
         require_sst_header::<PublicSstHeader>();
-        require_write_bytecode_header::<u32>();
-        require_section_name_resolver::<PublicContext>();
-        require_bytecode_global_context::<PublicContext>();
-        let _constant = ConstantId(0);
         let _function: Option<FunctionInfo> = None;
         require_stdout_effect(StdoutEffect(String::new()));
         require_metadata(crate::CompositeMetadata {

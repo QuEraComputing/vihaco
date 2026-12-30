@@ -3,8 +3,8 @@
 
 //! Section headers as collections of consumer-defined declarations.
 
+use crate::SSTHeader;
 use vihaco_abi::traits::FromText;
-use vihaco_bytecode::SSTHeader;
 use vihaco_parser::Parse;
 
 /// Declarations parsed from one section header, one per line.

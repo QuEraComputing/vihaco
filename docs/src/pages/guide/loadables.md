@@ -80,7 +80,7 @@ it pairs the objects, keeping the device state intact.
 | CPU array element operands and raw struct indices | Supply the whole array or struct's `TypeId`. Field slots and counts remain `u32`. |
 
 Use [the SST migration table](/guide/sst-reference#migrating-from-sst-v2)
-for source files and [binary formats](/guide/instructions-advanced#type-encodings)
+for source files and [VBC3 type encodings](/guide/bytecode-reference#type-encodings)
 for persisted operands.
 
 ### Migrating constant pools

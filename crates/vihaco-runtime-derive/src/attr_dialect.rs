@@ -405,10 +405,19 @@ fn emit(dialect: Dialect) -> Result<TokenStream> {
     let records = runtime_names
         .iter()
         .enumerate()
-        .map(|(slot, leaf)| quote!(([] #dialect_name #leaf #slot [])))
+        .map(|(slot, leaf)| {
+            let unit = leaves[slot].fields.is_empty();
+            quote!(([] #dialect_name #leaf #slot [] 0 #slot #unit))
+        })
         .collect();
     let producer = crate::inventory::producer(&format_ident!("__vihaco_inventory"), records, false);
+    let units = leaves.iter().filter(|leaf| leaf.fields.is_empty()).map(|leaf| {
+        let name = &leaf.ident;
+        let constructor = if matches!(leaf.fields, Fields::Unit) { quote!(Self) } else { quote!(Self()) };
+        quote! { impl #root::__private::UnitInstruction for #name { const UNIT: Self = #constructor; } }
+    });
     let declarations = quote! {
+        #(#units)*
         #producer
         #(#slots)*
         #(#operand_inspectors)*

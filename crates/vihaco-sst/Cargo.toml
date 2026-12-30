@@ -11,7 +11,6 @@ authors.workspace = true
 codespan-reporting = { workspace = true }
 eyre = { workspace = true }
 vihaco-abi = { workspace = true }
-vihaco-bytecode = { workspace = true }
 vihaco-module = { workspace = true }
 vihaco-parser = { workspace = true }
 vihaco-runtime = { workspace = true }

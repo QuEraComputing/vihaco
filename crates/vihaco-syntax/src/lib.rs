@@ -46,6 +46,9 @@
 //! directives in one header, metadata validation, and execution using dialect
 //! instructions consumed by components.
 
+mod framing;
+pub use framing::*;
+
 mod lower;
 mod types;
 
@@ -94,11 +97,11 @@ mod tests {
         }
     }
 
-    impl vihaco_bytecode::SSTHeader for NoHeader {}
+    impl crate::SSTHeader for NoHeader {}
 
     fn parse(text: &str) -> eyre::Result<ParsedModule<StubInst, NoHeader>> {
         let source = format!("sst v3\n.section main\n.text\n{text}");
-        let file = vihaco_bytecode::SSTFile::from_text(&source)?;
+        let file = crate::SSTFile::from_text(&source)?;
         ParsedModule::<StubInst, NoHeader>::parse_section(file.section("main").unwrap())
     }
 
@@ -182,8 +185,7 @@ mod tests {
         }
 
         let file =
-            vihaco_bytecode::SSTFile::from_text("sst v3\n.section main\n.text\nstub.dump foo\n")
-                .unwrap();
+            crate::SSTFile::from_text("sst v3\n.section main\n.text\nstub.dump foo\n").unwrap();
         assert!(
             ParsedModule::<OnlyOne, NoHeader>::parse_section(file.section("main").unwrap())
                 .is_err()
