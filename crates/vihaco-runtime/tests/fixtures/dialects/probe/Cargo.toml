@@ -11,3 +11,4 @@ proc-macro = true
 vihaco-inventory = { path = "../../../../../vihaco-inventory" }
 syn = "2"
 quote = "1"
+proc-macro2 = "1"

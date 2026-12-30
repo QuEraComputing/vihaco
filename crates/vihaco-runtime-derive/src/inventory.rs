@@ -36,9 +36,7 @@ use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident, quote, quote_spanned};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use syn::{
-    Fields, Ident, ItemStruct, LitInt, LitStr, Path, Result, Token, Type, Visibility, braced,
-    bracketed,
-    ext::IdentExt,
+    Fields, Ident, ItemStruct, LitInt, Path, Result, Token, Type, Visibility, braced, bracketed,
     parenthesized,
     parse::{Parse, ParseStream},
 };
@@ -530,89 +528,9 @@ fn aggregate(inventory: &Inventory, entries: &[Entry]) -> Result<TokenStream> {
         .entries()
         .map(|entry| entry.syntax_type())
         .collect();
-    // Print the canonical route: each segment's field name (never an alias),
-    // then the dialect, then the leaf's own spelling.
-    let print_impl = if entries.is_empty() {
-        quote! {
-            impl #root::Print for #runtime {
-                fn print(&self, _: &mut dyn ::core::fmt::Write) -> ::core::fmt::Result {
-                    match *self {}
-                }
-            }
-        }
+    let (declaration, syntax) = if variants.is_empty() {
+        (quote!(pub enum #runtime {}), quote!(#runtime))
     } else {
-        let arms = entries.iter().zip(&variants).map(|(entry, variant)| {
-            let mut route = String::new();
-            for segment in &entry.record.segments {
-                match segment.source.first() {
-                    Some(source) => route.push_str(&source.value()),
-                    None => route.push_str(&segment.name.unraw().to_string()),
-                }
-                route.push_str("::");
-            }
-            route.push_str(&entry.record.dialect.unraw().to_string());
-            route.push_str("::");
-            quote! {
-                Self::#variant(instruction) => {
-                    out.write_str(#route)?;
-                    #root::Print::print(instruction, out)
-                }
-            }
-        });
-        quote! {
-            impl<#phase_parameter: #phase> #root::Print for #runtime<#phase_parameter>
-            where #(#phase_parameter::#members: #root::Print),* {
-                fn print(&self, out: &mut dyn ::core::fmt::Write) -> ::core::fmt::Result {
-                    match self { #(#arms),* }
-                }
-            }
-        }
-    };
-    let (declaration, syntax, parser_impl, lowering) = if entries.is_empty() {
-        (
-            quote!(pub enum #runtime {}),
-            quote!(#runtime),
-            quote! {
-                impl<'src> #root::Parse<'src> for #runtime {
-                    fn parser() -> impl #root::chumsky::Parser<'src, &'src str, Self,
-                        #root::chumsky::extra::Err<#root::chumsky::error::Simple<'src, char>>> {
-                        use #root::chumsky::Parser as _;
-                        #root::chumsky::primitive::empty().try_map(|_, span| -> ::core::result::Result<Self, #root::chumsky::error::Simple<'src, char>> {
-                            Err(#root::chumsky::error::Simple::new(None, span))
-                        })
-                    }
-                }
-            },
-            quote! {
-                impl<#context_parameter: ?Sized> #root::Lower<#context_parameter> for #runtime {
-                    type Runtime = Self;
-                    fn lower(self, _: &mut #context_parameter) -> #root::eyre::Result<Self> { match self {} }
-                }
-                impl<#context_parameter: ?Sized> #root::Raise<#context_parameter> for #runtime {
-                    type Syntax = Self;
-                    fn raise(&self, _: &#context_parameter) -> #root::eyre::Result<Self> { match *self {} }
-                }
-            },
-        )
-    } else {
-        let parsers = entries.iter().zip(&variants).zip(&members).map(|((entry, variant), member)| {
-            let mut prefix = quote!(#root::chumsky::primitive::empty());
-            for segment in &entry.record.segments {
-                let source = &segment.source;
-                let branches = source.iter().map(|source| quote!(#root::chumsky::primitive::just(#source).then_ignore(#root::chumsky::primitive::just("::"))));
-                prefix = quote!(#prefix.ignore_then(#root::chumsky::primitive::choice(vec![#(#branches),*])));
-            }
-            let dialect = LitStr::new(&entry.record.dialect.unraw().to_string(), entry.record.dialect.span());
-            quote!(#prefix.ignore_then(#root::chumsky::primitive::just(#dialect))
-                .then_ignore(#root::chumsky::primitive::just("::"))
-                .ignore_then(<#phase_parameter::#member as #root::Parse<'src>>::parser()).map(Self::#variant).boxed())
-        }).collect::<Vec<_>>();
-        let lower_arms = variants.iter().zip(&syntax_types).map(|(variant, ty)| quote! {
-            Self::#variant(instruction) => Ok(#runtime::#variant(<#ty as #root::Lower<#context_parameter>>::lower(instruction, context)?))
-        });
-        let raise_arms = variants.iter().zip(&types).map(|(variant, ty)| quote! {
-            Self::#variant(instruction) => Ok(#runtime::#variant(<#ty as #root::Raise<#context_parameter>>::raise(instruction, context)?))
-        });
         (
             quote! {
                 pub enum #runtime<#phase_parameter: #phase = #root::Runtime> { #(#variants(#phase_parameter::#members)),* }
@@ -625,34 +543,9 @@ fn aggregate(inventory: &Inventory, entries: &[Entry]) -> Result<TokenStream> {
                 impl #phase for #root::Runtime { #(type #members = #types;)* }
             },
             quote!(#runtime<#root::Syntax>),
-            quote! {
-                impl<'src, #phase_parameter: #phase + 'src> #root::Parse<'src> for #runtime<#phase_parameter>
-                where #(#phase_parameter::#members: #root::Parse<'src> + 'src),* {
-                    fn parser() -> impl #root::chumsky::Parser<'src, &'src str, Self,
-                        #root::chumsky::extra::Err<#root::chumsky::error::Simple<'src, char>>> {
-                        use #root::chumsky::Parser as _;
-                        #root::chumsky::primitive::choice(vec![#(#parsers),*])
-                    }
-                }
-            },
-            quote! {
-                impl<#context_parameter: ?Sized> #root::Lower<#context_parameter> for #runtime<#root::Syntax>
-                where #(#syntax_types: #root::Lower<#context_parameter, Runtime = #types>),* {
-                    type Runtime = #runtime;
-                    fn lower(self, context: &mut #context_parameter) -> #root::eyre::Result<Self::Runtime> {
-                        match self { #(#lower_arms),* }
-                    }
-                }
-                impl<#context_parameter: ?Sized> #root::Raise<#context_parameter> for #runtime
-                where #(#types: #root::Raise<#context_parameter, Syntax = #syntax_types>),* {
-                    type Syntax = #runtime<#root::Syntax>;
-                    fn raise(&self, context: &#context_parameter) -> #root::eyre::Result<Self::Syntax> {
-                        match self { #(#raise_arms),* }
-                    }
-                }
-            },
         )
     };
+    let sst = sst::emit(inventory, &phase_parameter, &context_parameter);
     let bytecode = adapter::emit(
         root,
         item,
@@ -662,7 +555,7 @@ fn aggregate(inventory: &Inventory, entries: &[Entry]) -> Result<TokenStream> {
         &members,
         &phase_parameter,
     );
-    let inspection = inspection_impl(root, &runtime, entries, &variants, &types);
+    let inspection = inspection::emit(inventory);
     // A distinct inventory slot keeps constructor impls disjoint during
     // coherence checking, including when leaf types resolve in another crate.
     let constructors = inventory.entries().zip(&types).zip(&variants).enumerate().map(
@@ -709,9 +602,7 @@ fn aggregate(inventory: &Inventory, entries: &[Entry]) -> Result<TokenStream> {
         #(#constructors)*
         #(#leaf_dispatch_impls)*
 
-        #parser_impl
-        #print_impl
-        #lowering
+        #sst
         impl #root::SurfaceInstruction for #syntax {}
 
         impl #dispatch_impl_generics #root::Dispatch<#execution_context> for #name #type_generics #dispatch_where_clause {
@@ -722,46 +613,6 @@ fn aggregate(inventory: &Inventory, entries: &[Entry]) -> Result<TokenStream> {
             }
         }
     })
-}
-
-/// Emit inspection for the resolved aggregate using its generated routes and leaves.
-fn inspection_impl(
-    root: &Path,
-    runtime: &Ident,
-    entries: &[Entry],
-    variants: &[Ident],
-    types: &[Type],
-) -> TokenStream {
-    let inspect_arms = entries.iter().zip(variants).zip(types).map(|((entry, variant), ty)| {
-        let path = entry.record.segments.iter().map(|segment| segment.name.unraw().to_string());
-        let dialect = entry.record.dialect.unraw().to_string();
-        quote! {
-            Self::#variant(leaf) => #root::__private::InspectOperands::inspect_operands(leaf, |operands| {
-                inspect(#root::__private::InstructionView {
-                    device_path: &[#(#path),*],
-                    dialect: #dialect,
-                    mnemonic: <#ty as #root::__private::InstructionSpec>::MNEMONIC,
-                    operands,
-                    leaf,
-                })
-            })
-        }
-    });
-    let inspect_body = if entries.is_empty() {
-        quote!(match *self {})
-    } else {
-        quote!(match self { #(#inspect_arms),* })
-    };
-    quote! {
-        impl #root::__private::InspectInstruction for #runtime {
-            fn inspect<__VihacoResult>(
-                &self,
-                inspect: impl FnOnce(#root::__private::InstructionView<'_>) -> __VihacoResult,
-            ) -> __VihacoResult {
-                #inspect_body
-            }
-        }
-    }
 }
 
 /// Keep generated aggregate parameters distinct from authored framework paths.
@@ -787,6 +638,8 @@ pub(crate) fn fresh_aggregate_ident(base: &str, tokens: TokenStream) -> Ident {
 }
 
 mod adapter;
+mod inspection;
+mod sst;
 
 #[cfg(test)]
 mod tests {
