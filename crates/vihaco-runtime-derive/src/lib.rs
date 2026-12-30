@@ -71,6 +71,16 @@ pub fn field(input: TokenStream) -> TokenStream {
 mod inventory;
 mod query;
 
+/// Generate the standard implementations from the published inventory.
+#[doc(hidden)]
+#[proc_macro]
+pub fn __generate_inventory(input: TokenStream) -> TokenStream {
+    let inventory = syn::parse_macro_input!(input as vihaco_inventory::Inventory);
+    inventory::generate(&inventory)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
 /// Forward a published component or composite inventory to a procedural macro.
 #[proc_macro]
 pub fn with_inventory(input: TokenStream) -> TokenStream {

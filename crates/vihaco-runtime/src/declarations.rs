@@ -24,7 +24,7 @@ pub use crate::inspection::{
 #[cfg(feature = "derive")]
 pub use vihaco_parser_derive::__dialect_parsers;
 #[cfg(feature = "derive")]
-pub use vihaco_runtime_derive::__inventory_collect;
+pub use vihaco_runtime_derive::{__generate_inventory, __inventory_collect};
 
 /// Runtime-only consumers do not link the binary package.
 #[doc(hidden)]

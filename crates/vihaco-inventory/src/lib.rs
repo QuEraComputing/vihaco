@@ -184,6 +184,7 @@ pub enum Kind {
 
 /// A complete declaration viewed from the caller of `with_inventory!`.
 pub struct Inventory {
+    origin: proc_macro2::Span,
     kind: Kind,
     signature: syn::ItemStruct,
     target: Path,
@@ -204,6 +205,7 @@ impl Inventory {
         let companion = __private::companion(&target);
         let provider = syn::parse_quote!(#companion::Provider);
         Self {
+            origin: proc_macro2::Span::call_site(),
             kind,
             signature,
             target,
@@ -211,6 +213,11 @@ impl Inventory {
             provider,
             records,
         }
+    }
+
+    /// Span of the query in its invoking declaration.
+    pub fn span(&self) -> proc_macro2::Span {
+        self.origin
     }
 
     /// Component or composite, including when the inventory is empty.
@@ -239,14 +246,22 @@ impl Inventory {
         &self.provider
     }
 
+    // Aliases affect companion lookup, but the declaration determines the
+    // names of generated items. Resolve them in the caller's context.
+    fn declaration_ident(&self) -> Ident {
+        let mut ident = self.signature.ident.clone();
+        ident.set_span(self.target.segments.last().unwrap().ident.span());
+        ident
+    }
+
     /// Local aggregate name for code emitted beside a composite declaration.
     pub fn runtime_ident(&self) -> Ident {
-        __private::runtime_ident(&self.signature.ident)
+        __private::runtime_ident(&self.declaration_ident())
     }
 
     /// Local phase trait used by nonempty composite instruction sets.
     pub fn phase_ident(&self) -> Ident {
-        __private::phase_ident(&self.signature.ident)
+        __private::phase_ident(&self.declaration_ident())
     }
 
     /// All leaves in declaration order. Repeated types retain distinct slots.
@@ -325,7 +340,8 @@ impl<'a> Entry<'a> {
             .iter()
             .map(|s| &s.name)
             .chain([self.dialect(), self.leaf()]);
-        __private::variant_ident(names, self.leaf().span())
+        let origin = self.inventory.target.segments.last().unwrap().ident.span();
+        __private::variant_ident(names, self.leaf().span().resolved_at(origin))
     }
 
     /// Associated type name for this slot in the composite phase trait.
@@ -362,7 +378,7 @@ impl<'a> Entry<'a> {
     pub fn syntax_type(self) -> Type {
         let root = self.inventory.root();
         let ty = self.instruction_type();
-        syn::parse_quote!(<#ty as #root::__private::InstructionSpec>::Syntax)
+        syn::parse_quote_spanned!(self.inventory.span()=> <#ty as #root::__private::InstructionSpec>::Syntax)
     }
 
     /// Project the nominal dialect identity.
@@ -398,7 +414,7 @@ impl Inventory {
 impl Parse for Inventory {
     fn parse(input: ParseStream) -> Result<Self> {
         let target = input.parse()?;
-        input.parse::<Token![;]>()?;
+        let origin = input.parse::<Token![;]>()?.span;
         let root = input.parse()?;
         input.parse::<Token![;]>()?;
         let version: Ident = input.parse()?;
@@ -426,7 +442,9 @@ impl Parse for Inventory {
             }
             records.push(record);
         }
-        Ok(Self::new(kind, signature, target, root, records))
+        let mut model = Self::new(kind, signature, target, root, records);
+        model.origin = origin;
+        Ok(model)
     }
 }
 

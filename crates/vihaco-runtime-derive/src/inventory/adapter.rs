@@ -4,7 +4,9 @@
 //! Generate record conversion from the same rows used for runtime dispatch.
 
 use proc_macro2::TokenStream;
+#[cfg(test)]
 use quote::quote;
+use quote::quote_spanned;
 use std::collections::HashSet;
 use syn::Ident;
 use vihaco_inventory::Inventory;
@@ -29,6 +31,7 @@ fn keys(inventory: &Inventory) -> Option<Vec<Vec<u8>>> {
 }
 
 pub(super) fn emit(inventory: &Inventory, phase_parameter: &Ident) -> TokenStream {
+    let span = inventory.span();
     let root = inventory.root();
     let item = inventory.signature();
     let name = &item.ident;
@@ -46,49 +49,54 @@ pub(super) fn emit(inventory: &Inventory, phase_parameter: &Ident) -> TokenStrea
         let variant = entry.variant_ident();
         let mnemonic = entry.mnemonic();
         let member = entry.phase_member();
-        let leaf = quote!(#phase_parameter::#member);
-        let key = quote!(#(#bytes),*);
+        let leaf = quote_spanned!(span=>#phase_parameter::#member);
+        let key = quote_spanned!(span=>#(#bytes),*);
         let (binding, write, read) = if entry.is_unit() {
-            bounds.push(quote!(#leaf: #root::__private::UnitInstruction));
+            bounds.push(quote_spanned!(span=>#leaf: #root::__private::UnitInstruction));
             (
-                quote!(_),
-                quote!(),
-                quote!({
+                quote_spanned!(span=>_),
+                TokenStream::new(),
+                quote_spanned!(span=>{
                     #root::eyre::ensure!(payload.is_empty(), "unexpected unit operands");
                     <#leaf as #root::__private::UnitInstruction>::UNIT
                 }),
             )
         } else {
-            bounds.push(quote!(#leaf: #root::bytecode::Payload));
+            bounds.push(quote_spanned!(span=>#leaf: #root::bytecode::Payload));
             (
-                quote!(value),
-                quote!(<#leaf as #root::bytecode::Payload>::encode(value, types, out)?;),
-                quote!(<#leaf as #root::bytecode::Payload>::decode(payload, types)?),
+                quote_spanned!(span=>value),
+                quote_spanned!(span=><#leaf as #root::bytecode::Payload>::encode(value, types, out)?;),
+                quote_spanned!(span=><#leaf as #root::bytecode::Payload>::decode(payload, types)?),
             )
         };
-        writes.push(quote! {
+        writes.push(quote_spanned! {span=>
             Self::#variant(#binding) => { out.extend_from_slice(&[#key]); #write }
         });
-        reads.push(quote! {
+        reads.push(quote_spanned! {span=>
             [#key, payload @ ..] => Ok(Self::#variant(#read))
         });
-        routes.push(quote! {
+        routes.push(quote_spanned! {span=>
             #root::bytecode::Route { key: &[#key], mnemonic: #mnemonic }
         });
     }
     // Use the enum's phase parameter to defer checking individual Payload
     // bounds until the runtime instruction type is used as a binary record.
     let (generics, args, predicates, write) = if keys.is_empty() {
-        (quote!(), quote!(), quote!(), quote!(match *self {}))
+        (
+            TokenStream::new(),
+            TokenStream::new(),
+            TokenStream::new(),
+            quote_spanned!(span=>match *self {}),
+        )
     } else {
         (
-            quote!(<#phase_parameter: #phase>),
-            quote!(<#phase_parameter>),
-            quote!(where #(#bounds),*),
-            quote!(match self { #(#writes),* } Ok(())),
+            quote_spanned!(span=><#phase_parameter: #phase>),
+            quote_spanned!(span=><#phase_parameter>),
+            quote_spanned!(span=>where #(#bounds),*),
+            quote_spanned!(span=>match self { #(#writes),* } Ok(())),
         )
     };
-    quote! {
+    quote_spanned! {span=>
         #root::__private::with_bytecode! {
             impl #impl_generics #root::bytecode::CompositeCode for #name #type_generics #where_clause {
                 type Instruction = #runtime;
