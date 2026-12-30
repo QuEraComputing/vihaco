@@ -66,38 +66,13 @@ impl<'a> From<Entry<'a, Composite>> for ProjectedEntry<'a> {
     }
 }
 
-/// Generate a composite's instruction types and trait implementations from
-/// one query of its published inventory.
+/// Generate the composite's instruction types and trait implementations
+/// from its published inventory.
 ///
-/// In `crates/vihaco/tests/bytecode_nested.rs`, the composite `Bench` declares
-/// two devices in order, `tx: Rack` and `rx: Rack`. Each `Rack` has a `channel`
-/// device that accepts `tone::Play`, `tone::Stop` and `gate::Open`, in that order.
-/// A slot is the zero-based position of an instruction in one inventory.
-/// Flattening the two racks gives `tx` slots 0–2 and `rx` slots 3–5.
-/// The same `Stop` leaf therefore needs two variants to preserve its destination.
-///
-/// ```text
-/// Bench slot 1 → tx.channel → Rack slot 1 → V_tx__channel__tone__Stop
-/// Bench slot 4 → rx.channel → Rack slot 1 → V_rx__channel__tone__Stop
-/// ```
-///
-/// `#[composite]` supplies the field markers, `Field` impls, capabilities,
-/// optional `HasProgram` impl and inventory provider. Its built-in inventory
-/// consumer calls this function once. The six helpers below share the same
-/// variant names and slot order. They are internal Rust functions, so callers
-/// cannot invoke them individually as procedural macros.
-///
-/// | Pass | Generated support |
-/// | --- | --- |
-/// | [`instruction_set`] | The enum and phase types used by the other passes |
-/// | [`inspection::emit`] | Borrowed views of runtime instructions |
-/// | [`adapter::emit`] | VBC3 records for eligible composites |
-/// | [`constructors::emit`] | Conversion from a leaf at a selected field route |
-/// | [`dispatch::emit`] | Calls to direct steps or child dispatch implementations |
-/// | [`sst::emit`] | Parsing, printing and conversion between syntax and runtime |
-///
-/// A composite with no leaves still needs an instruction type. The passes
-/// handle the empty enum individually so no phase trait or leaf bounds are needed.
+/// Each entry in the inventory identifies a route to a leaf instruction.
+/// The same instruction type can occur at several destinations, each of
+/// which occupies a distinct slot. All generators share the same slot
+/// ordering and variant names.
 fn aggregate(inventory: &Inventory<Composite>) -> TokenStream {
     let rows: Vec<_> = inventory.entries().map(ProjectedEntry::from).collect();
     let root = inventory.root();
@@ -118,31 +93,17 @@ fn aggregate(inventory: &Inventory<Composite>) -> TokenStream {
     quote!(#set #inspection #bytecode #constructors #dispatch #sst)
 }
 
-/// Generate one enum whose phase selects the syntax or runtime type of
-/// each instruction's payload.
+/// Generate the composite instruction enum and its phase trait.
 ///
-/// Suppose a composite `Bench` declares two racks, `tx` then `rx`. Each rack's
-/// `channel` accepts three instructions, with `tone::Stop` second. In the
-/// flattened inventory, the two destinations for `Stop` occupy zero-based
-/// slots 1 and 4. Each variant refers to a different associated type in
-/// the phase trait, even though both resolve to `tone::Stop` at runtime.
-/// This excerpt shortens the phase parameter to `P` and omits the other variants.
+/// Each inventory entry contributes one variant. The phase determines
+/// its payload type, selecting the leaf instruction for `Runtime` and
+/// its `InstructionSpec::Syntax` for `Syntax`.
 ///
-/// ```text
-/// pub enum __vihaco_BenchInstruction<P: __vihaco_BenchInstructionPhase = Runtime> {
-///     V_tx__channel__tone__Stop(P::Instruction1),
-///     V_rx__channel__tone__Stop(P::Instruction4),
-/// }
-/// ```
+/// The composite exposes both forms through `HasInstructionSet`. The
+/// syntax form also implements `SurfaceInstruction`.
 ///
-/// The generated phase trait has one associated type per slot. Its `Runtime`
-/// impl selects each leaf through the inventory provider. Its `Syntax` impl
-/// selects the corresponding `InstructionSpec::Syntax`. The enum derives
-/// `Clone`, `Debug` and `PartialEq`, which the phase and its members must implement.
-///
-/// The `HasInstructionSet` impl preserves the machine's generic bounds and
-/// exposes both forms. The syntax form implements `SurfaceInstruction`.
-/// With no entries, both forms name the same empty enum without a phase parameter.
+/// An empty inventory produces a single uninhabited enum shared by both
+/// forms, without a phase parameter.
 fn instruction_set(
     inventory: &Inventory<Composite>,
     rows: &[ProjectedEntry<'_>],

@@ -9,29 +9,15 @@ use quote::quote_spanned;
 use syn::Ident;
 use vihaco_inventory::{Composite, Inventory};
 
-/// Generate the conversions that wrap a leaf in the runtime enum variant
-/// for a chosen device.
+/// Generate `RouteMatches` and `IntoInstruction` implementations for
+/// constructing composite instructions from their leaves.
 ///
-/// Consider a composite `Rack` with one device, `channel`. Its instruction
-/// inventory starts with `tone::Play` and `tone::Stop`. A caller can build a stop
-/// instruction with `Rack::instruction_at::<field!(Rack::channel)>().build(tone::Stop)`.
-/// The builder infers slot 1 because `Stop` is the second entry in the rack's
-/// zero-based inventory. Here `Channel` names the field marker and
-/// `RackInstruction` stands for the generated runtime enum.
+/// The route determines which variant wraps the leaf. A direct route
+/// names a device field, while a nested route delegates the remainder
+/// of the path to the child inventory provider.
 ///
-/// ```text
-/// impl IntoInstruction<RackInstruction, Channel, InstructionSlot<1>> for tone::Stop {
-///     fn into_instruction(self) -> RackInstruction {
-///         RackInstruction::V_channel__tone__Stop(self)
-///     }
-/// }
-/// ```
-///
-/// The generator also implements `RouteMatches<1, Channel>` for the rack's
-/// inventory provider. If a parent has two racks, each gets its own `Stop`
-/// slot in the parent. For a nested `FieldPath<Head, Tail>`, the parent
-/// checks `Tail` against slot 1 of the rack selected by `Head`. This lets
-/// each rack define its own routes. An empty inventory emits neither impl.
+/// The inventory slot keeps the implementations disjoint when the same
+/// leaf type is reachable through multiple routes.
 pub(super) fn emit(
     inventory: &Inventory<Composite>,
     rows: &[ProjectedEntry<'_>],

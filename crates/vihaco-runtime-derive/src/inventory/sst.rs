@@ -11,38 +11,16 @@ use vihaco_inventory::{Composite, Inventory};
 
 use super::generate::ProjectedEntry;
 
-/// Generate the parser and printer for routed SST instructions and the
-/// conversions between their syntax and runtime forms.
+/// Generate `Parse`, `Print`, `Lower`, and `Raise` implementations for
+/// the composite instruction enum.
 ///
-/// In this example, a composite `Rack` contains a device of type `Port`.
-/// The port supports the `tone` dialect, whose `Stop` instruction is spelled
-/// `stop`. The field declaration gives the device a second name in SST.
+/// Parsing and printing are generic over the instruction phase. The
+/// composite handles the device path and dialect prefix, delegating the
+/// mnemonic and operands to the leaf instruction. Parsing accepts device
+/// aliases, while printing always uses canonical field names.
 ///
-/// ```text
-/// #[device(8, alias = "rf")]
-/// channel: Port,
-/// ```
-///
-/// When the parser reads `rf::tone::stop`, it resolves `rf` to `channel`,
-/// matches the dialect `tone` and delegates `stop` to the leaf parser.
-/// The resulting variant is the same one that `channel::tone::stop` produces.
-/// Its print arm always writes the canonical prefix `channel::tone::` and
-/// lets the leaf print its mnemonic.
-///
-/// ```text
-/// Self::V_channel__tone__Stop(instruction) => {
-///     out.write_str("channel::tone::")?;
-///     Print::print(instruction, out)
-/// }
-/// ```
-///
-/// The generated enum implements `Parse` and `Print` when every leaf in the
-/// chosen phase implements the respective trait. `Lower<C>` converts syntax
-/// to runtime and `Raise<C>` converts runtime to syntax. Each preserves the
-/// route and forwards the context `C` to the leaf, whose output must match
-/// the opposite phase's type.
-/// For an [empty] inventory, parsing always fails and the other methods
-/// match the uninhabited enum.
+/// Lowering and raising preserve the destination route and convert only
+/// the leaf instruction between its syntax and runtime representations.
 pub(super) fn emit(
     inventory: &Inventory<Composite>,
     rows: &[ProjectedEntry<'_>],

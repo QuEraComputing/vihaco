@@ -62,30 +62,17 @@ fn payload(inventory: &Inventory<Composite>, leaf: &TokenStream, unit: bool) -> 
     }
 }
 
-/// Connect the composite to its runtime enum with `CompositeCode` and
-/// implement `Record` on the instruction enum for VBC3 encoding and decoding.
+/// Generate the `CompositeCode` and `Record` implementations for VBC3
+/// bytecode encoding and decoding.
 ///
-/// A VBC3 key lists the device codes from outermost to innermost, followed by
-/// the zero-based dialect index and opcode. Suppose `Bench` declares a rack
-/// named `rx` with code 240. Its `channel` device has code 8 and lists `tone`
-/// as its first dialect. The second instruction in `tone` is `Stop`, which
-/// has no operands. Its entire record is the four bytes `[240, 8, 0, 1]`.
-/// The route table and encoder use the same key regardless of the position
-/// of `rx` among the fields of `Bench`.
+/// A record key consists of the device codes from outermost to innermost,
+/// followed by the dialect index and opcode. Both implementations are
+/// omitted if any key is duplicated or any of its components exceeds
+/// one byte.
 ///
-/// ```text
-/// Route { key: &[240, 8, 0, 1], mnemonic: "stop" }
-/// Self::V_rx__channel__tone__Stop(_) => { out.extend_from_slice(&[240, 8, 0, 1]); }
-/// ```
-///
-/// `Record::parse` reconstructs a unit leaf through `UnitInstruction` and
-/// rejects trailing bytes. Other leaves supply `Payload` for both directions.
-/// Bounds on the enum's phase members defer those requirements until a codec
-/// is used. The blanket `Machine` impl requires the runtime enum to implement `Record`.
-///
-/// If [`keys`] finds a duplicate key or a part outside `u8`, neither impl is emitted.
-/// The facade enables them through `with_bytecode!` and the runtime-only
-/// root discards them. An empty enum has no routes and rejects every record.
+/// Payload codec bounds are placed on the phase's associated types so
+/// that a composite can be declared and executed without providing
+/// bytecode codecs for its instructions.
 pub(super) fn emit(
     inventory: &Inventory<Composite>,
     rows: &[ProjectedEntry<'_>],

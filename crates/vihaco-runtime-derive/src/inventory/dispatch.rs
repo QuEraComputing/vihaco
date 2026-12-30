@@ -40,33 +40,17 @@ fn step(
     }
 }
 
-/// Route a borrowed runtime instruction to the device that executes it.
-/// `Dispatch<C>` matches the composite's enum. Each `DispatchLeaf<slot, I, C>`
-/// impl lets a parent pass a leaf of type `I` and execution context `C`
-/// directly to the child that owns the route.
+/// Generate `Dispatch` and `DispatchLeaf` implementations for the
+/// composite.
 ///
-/// Suppose `Bench` has two devices, `tx: Rack` followed by `rx: Rack`.
-/// Each rack's `channel` accepts three instructions, with `tone::Stop`
-/// second. The first rack occupies slots 0–2 in `Bench`, so the second
-/// rack's `Stop` occupies slot 4. Inside either `Rack`, `Stop` is slot 1.
+/// Instructions addressed to a direct device invoke the composite's
+/// `Step` implementation for that field. Nested instructions are
+/// forwarded to the child composite through `DispatchLeaf`, using the
+/// child's local slot and the original borrowed leaf.
 ///
-/// The generated match arm borrows the `rx` field and dispatches using the
-/// rack's local slot. Here `Rx` names the field marker and `BenchInstruction`
-/// stands for the runtime enum.
-///
-/// ```text
-/// BenchInstruction::V_rx__channel__tone__Stop(instruction) =>
-///     <Rack as DispatchLeaf<1, tone::Stop, C>>::dispatch_leaf(
-///         <Self as Field<Rx>>::get_mut(self), instruction, context
-///     )
-/// ```
-///
-/// The rack then calls its authored `Step<Channel, tone::Stop, C>` impl,
-/// where `Channel` is the marker for its private device. Each leaf impl adds
-/// just its own route's bound to the declaration's bounds. Using `Dispatch<C>`
-/// requires all routes for the chosen `C: ?Sized`. Parsing instructions
-/// requires no steps. With no leaves, the dispatcher matches the empty
-/// enum and the generator emits no `DispatchLeaf` impls.
+/// Dispatching the instruction enum requires support for every route
+/// in the given execution context. Dispatching a single leaf requires
+/// support only for its route.
 pub(super) fn emit(
     inventory: &Inventory<Composite>,
     rows: &[ProjectedEntry<'_>],

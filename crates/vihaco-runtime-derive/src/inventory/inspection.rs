@@ -9,30 +9,16 @@ use quote::quote;
 use syn::ext::IdentExt;
 use vihaco_inventory::{Composite, Inventory};
 
-/// Implement `InspectInstruction` so a caller can examine a runtime
-/// instruction's destination and operands without matching the enum itself.
+/// Generate an `InspectInstruction` implementation for the composite's
+/// runtime instruction enum.
 ///
-/// Suppose a composite `Bench` has a device `rx: Rack`. The rack's `channel`
-/// device accepts the operand-free instruction `tone::Stop`, whose mnemonic
-/// is `stop`. When the caller inspects this instruction, the generated arm
-/// for `V_rx__channel__tone__Stop(leaf)` passes the callback a view of the
-/// borrowed leaf. The field names appear in order from the outermost device.
+/// Each `InstructionView` identifies the destination by its canonical
+/// device path, dialect, and mnemonic, and borrows the underlying leaf
+/// instruction and its operands.
 ///
-/// ```text
-/// InstructionView {
-///     device_path: &["rx", "channel"],
-///     dialect: "tone",
-///     mnemonic: "stop",
-///     operands: Some(&[]),
-///     leaf,
-/// }
-/// ```
-///
-/// The generator reads the public inventory directly. The emitted arms use
-/// the dialect's `InstructionSpec::MNEMONIC` and `InspectOperands` impl.
-/// Here `Some(&[])` means the leaf has zero operands. A packed leaf reports
-/// `None` because its operands cannot be borrowed.
-/// The empty enum uses an exhaustive match with no arms.
+/// Packed instructions report `None` for their operands because their
+/// fields may be unaligned. An unpacked instruction with no operands
+/// reports `Some(&[])`.
 pub(super) fn emit(inventory: &Inventory<Composite>) -> TokenStream {
     let root = inventory.root();
     let runtime = inventory.runtime_ident();
