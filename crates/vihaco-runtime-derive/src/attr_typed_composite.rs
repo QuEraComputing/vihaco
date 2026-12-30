@@ -381,16 +381,12 @@ pub(crate) fn expand(options: TokenStream, item: TokenStream) -> Result<TokenStr
         let code = args.code.expect("validated code");
         let mut source = vec![LitStr::new(&field.source, marker.span())];
         source.extend(args.aliases.clone());
-        requests.push(crate::inventory::Request {
-            dialect_index: None,
-            callback: syn::parse_quote!(#companion::__enumerate),
-            provider: syn::parse_quote!(#companion::Provider),
-            prefix: vec![vihaco_inventory::Segment {
-                name: marker.clone(),
-                source,
-            }],
-            codes: vec![syn::LitInt::new(&code.to_string(), marker.span())],
-        });
+        let segment = vihaco_inventory::Segment {
+            name: marker.clone(),
+            source,
+        };
+        let code = syn::LitInt::new(&code.to_string(), marker.span());
+        requests.push(crate::inventory::Request::device(&companion, segment, code));
     }
     let inventory =
         crate::inventory::start(vihaco_inventory::Any::Composite, &root, &item, requests);
