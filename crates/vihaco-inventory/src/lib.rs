@@ -346,6 +346,67 @@ impl<'a> Entry<'a> {
     }
 }
 
+// The exported item contains only declaration metadata. The invoking crate
+// supplies both paths, so aliases and renamed framework dependencies survive.
+impl Inventory {
+    #[doc(hidden)]
+    pub fn export_item(&self) -> TokenStream {
+        let kind = match self.kind {
+            Kind::Component => quote!(component),
+            Kind::Composite => quote!(composite),
+        };
+        let signature = &self.signature;
+        let records = &self.records;
+        quote!(inventory_v1! { #kind #signature #(#records)* })
+    }
+}
+
+impl Parse for Inventory {
+    fn parse(input: ParseStream) -> Result<Self> {
+        let target = input.parse()?;
+        input.parse::<Token![;]>()?;
+        let root = input.parse()?;
+        input.parse::<Token![;]>()?;
+        let version: Ident = input.parse()?;
+        if version != "inventory_v1" {
+            return Err(syn::Error::new(
+                version.span(),
+                "unsupported Vihaco inventory version",
+            ));
+        }
+        input.parse::<Token![!]>()?;
+        let body;
+        syn::braced!(body in input);
+        let kind = body.parse()?;
+        let signature = body.parse()?;
+        let mut records = Vec::new();
+        while !body.is_empty() {
+            let record: Record = body.parse()?;
+            if record.segments.len() != record.codes.len()
+                || (kind == Kind::Composite) == record.segments.is_empty()
+            {
+                return Err(syn::Error::new(
+                    record.leaf.span(),
+                    "invalid inventory route",
+                ));
+            }
+            records.push(record);
+        }
+        Ok(Self::new(kind, signature, target, root, records))
+    }
+}
+
+impl Parse for Kind {
+    fn parse(input: ParseStream) -> Result<Self> {
+        let ident: Ident = input.parse()?;
+        match ident.to_string().as_str() {
+            "component" => Ok(Self::Component),
+            "composite" => Ok(Self::Composite),
+            _ => Err(syn::Error::new(ident.span(), "invalid inventory kind")),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -390,6 +451,38 @@ mod tests {
             quote!(#target).to_string(),
             quote!(::other::r#type<u8>).to_string()
         );
+    }
+
+    #[test]
+    fn exported_declarations_use_caller_paths() {
+        for body in [
+            quote!(composite struct Empty;),
+            quote!(component struct Cpu<T> where T: Clone; ([] arithmetic Add 0 [] 0 0 false)),
+            quote!(composite struct Rack; ([(channel ["channel","rf"])] tone Stop 1 [8] 0 1 true)),
+        ] {
+            let inv: Inventory = parse_quote!(other::Alias; ::vm; inventory_v1! { #body });
+            let item = inv.export_item();
+            let imported: Inventory = parse_quote!(devices::Port<u8>; ::rt; #item);
+            assert_eq!(item.to_string(), imported.export_item().to_string());
+            let provider = imported.provider();
+            assert_eq!(
+                quote!(#provider).to_string(),
+                quote!(devices::__vihaco_inventory_Port::Provider).to_string()
+            );
+            assert_eq!(imported.root().segments[0].ident, "rt");
+        }
+    }
+
+    #[test]
+    fn rejects_unknown_versions_and_incomplete_routes() {
+        for input in [
+            quote!(Bench; rt; inventory_v2! { composite struct Bench; }),
+            quote!(Bench; rt; inventory_v1! { composite struct Bench; ([] gate Open 0 [] 0 0 true) }),
+            quote!(Bench; rt; inventory_v1! { composite struct Bench; ([(tx ["tx"])] gate Open 0 [] 0 0 true) }),
+            quote!(Bench; rt; inventory_v1! { component struct Bench; ([] gate Open 0 []) }),
+        ] {
+            assert!(syn::parse2::<Inventory>(input).is_err());
+        }
     }
 
     #[test]

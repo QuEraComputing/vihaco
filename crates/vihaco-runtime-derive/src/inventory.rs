@@ -317,14 +317,19 @@ pub(crate) fn collect(input: TokenStream) -> Result<TokenStream> {
 }
 
 /// Generate a companion enumerator that returns records while forwarding opaque collector state.
-pub(crate) fn producer(module: &Ident, records: TokenStream, provider: bool) -> TokenStream {
+pub(crate) fn producer(
+    module: &Ident,
+    records: TokenStream,
+    export: Option<TokenStream>,
+) -> TokenStream {
     static NEXT_EXPORT: AtomicUsize = AtomicUsize::new(0);
     let suffix = NEXT_EXPORT.fetch_add(1, Ordering::Relaxed);
     let exported = format_ident!("__vihaco_inventory_export_{suffix}");
-    let declaration = provider.then(|| {
+    let declaration = export.map(|export| {
         quote!(
             #[doc(hidden)]
             pub struct Provider;
+            #export
         )
     });
     quote! {
@@ -362,11 +367,7 @@ impl Collection {
     /// Freeze the ordering at the boundary between collection and generation.
     fn finish(self) -> Result<(Inventory, Vec<Entry>)> {
         let Target { kind, root, item } = self.target;
-        let kind = match kind.to_string().as_str() {
-            "composite" => Kind::Composite,
-            "component" => Kind::Component,
-            _ => return Err(syn::Error::new(kind.span(), "invalid inventory kind")),
-        };
+        let kind = syn::parse2(quote!(#kind))?;
         let target = Path::from(item.ident.clone());
         let records = self.entries.iter().map(|e| e.record.clone()).collect();
         Ok((
@@ -383,7 +384,13 @@ fn emit(inventory: &Inventory, entries: &[Entry]) -> Result<TokenStream> {
     let module = module_ident(name);
     let provider = inventory.provider();
     let records = inventory.child_records();
-    let producer = producer(&module, records, true);
+    let export = macro_magic::mm_core::export_tokens_internal(
+        quote!(Rows),
+        inventory.export_item(),
+        false,
+        true,
+    )?;
+    let producer = producer(&module, records, Some(export));
     let associations = entries.iter().enumerate().map(|(slot, entry)| {
         let instruction = entry
             .record
