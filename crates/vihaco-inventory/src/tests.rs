@@ -127,3 +127,15 @@ fn projection_uses_the_requested_provider_slot() {
     assert_eq!(quote!(#ty).to_string(), quote!(#expected).to_string());
     assert_eq!(row.segments[0].source[1].value(), "host");
 }
+
+#[test]
+fn a_device_needs_a_canonical_source_spelling() {
+    let input = quote!(Bench; rt; inventory_v1! {
+        composite struct Bench;
+        ([(tx [])] gate Open 0 [19] 0 0 true)
+    });
+    let Err(error) = syn::parse2::<Inventory>(input) else {
+        panic!("accepted a route with no source spelling");
+    };
+    assert!(error.to_string().contains("canonical source spelling"));
+}

@@ -76,7 +76,7 @@ pub(super) fn emit(declaration: &Composite) -> TokenStream {
     let metadata = declaration.devices().map(|(field, device)| {
         let source = &field.source;
         let aliases = &device.aliases;
-        let code = device.code;
+        let code = &device.code;
         quote! { #root::__private::CompositeDevice {
             name: #source, code: #code, source: &[#source, #(#aliases),*]
         } }

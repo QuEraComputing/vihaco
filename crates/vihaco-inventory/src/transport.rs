@@ -14,14 +14,20 @@ impl Parse for Segment {
     fn parse(input: ParseStream) -> Result<Self> {
         let body;
         parenthesized!(body in input);
-        let name = body.parse()?;
+        let name: Ident = body.parse()?;
         let source;
         bracketed!(source in body);
-        let source = source
-            .parse_terminated(<LitStr as Parse>::parse, Token![,])?
-            .into_iter()
-            .collect();
-        Ok(Self { name, source })
+        let source = source.parse_terminated(<LitStr as Parse>::parse, Token![,])?;
+        if source.is_empty() {
+            return Err(syn::Error::new(
+                name.span(),
+                "inventory segment requires a canonical source spelling",
+            ));
+        }
+        Ok(Self {
+            name,
+            source: source.into_iter().collect(),
+        })
     }
 }
 

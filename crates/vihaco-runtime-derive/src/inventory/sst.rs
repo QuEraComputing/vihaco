@@ -73,10 +73,8 @@ fn print(
         let variant = &row.variant;
         let mut route = String::new();
         for segment in entry.route() {
-            match segment.source.first() {
-                Some(source) => route.push_str(&source.value()),
-                None => route.push_str(&segment.name.unraw().to_string()),
-            }
+            // The transport validates that the first spelling is present.
+            route.push_str(&segment.source[0].value());
             route.push_str("::");
         }
         route.push_str(&entry.dialect().unraw().to_string());

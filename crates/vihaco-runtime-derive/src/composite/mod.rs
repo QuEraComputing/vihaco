@@ -15,7 +15,7 @@ use syn::{Ident, ItemStruct, LitStr, Meta, Path, Result, Type, Visibility};
 
 /// All devices have a unique u8 code and a resolvable child declaration.
 struct Device {
-    code: u8,
+    code: syn::LitInt,
     aliases: Vec<LitStr>,
     path: Path,
 }
@@ -75,15 +75,17 @@ fn inventory(declaration: &Composite) -> TokenStream {
             quote! { #root::__private::require_inventory::<#child_type, #companion::Provider>(); },
         );
         let marker = &field.ident;
-        let code = device.code;
         let mut source = vec![LitStr::new(&field.source, marker.span())];
         source.extend_from_slice(&device.aliases);
         let segment = vihaco_inventory::Segment {
             name: marker.clone(),
             source,
         };
-        let code = syn::LitInt::new(&code.to_string(), marker.span());
-        requests.push(crate::inventory::Request::device(&companion, segment, code));
+        requests.push(crate::inventory::Request::device(
+            &companion,
+            segment,
+            device.code.clone(),
+        ));
     }
     let inventory = crate::inventory::start(vihaco_inventory::Any::Composite, root, item, requests);
     quote! {

@@ -13,7 +13,7 @@ use syn::{
 };
 
 struct DeviceArgs {
-    code: Option<u8>,
+    code: Option<syn::LitInt>,
     aliases: Vec<LitStr>,
 }
 
@@ -21,7 +21,7 @@ impl Parse for DeviceArgs {
     /// Read a device code and source aliases for subsequent declaration validation.
     fn parse(input: ParseStream<'_>) -> Result<Self> {
         let code = if input.peek(syn::LitInt) {
-            let code = input.parse::<syn::LitInt>()?.base10_parse()?;
+            let code = input.parse::<syn::LitInt>()?;
             if !input.is_empty() {
                 input.parse::<Token![,]>()?;
             }
@@ -177,7 +177,15 @@ impl Devices {
         let code = args.code.ok_or_else(|| {
             syn::Error::new(ident.span(), "every #[device] requires an explicit u8 code")
         })?;
-        insert(&mut self.codes, code, ident.span(), "duplicate device code")?;
+        let value = code.base10_parse::<u8>()?;
+        insert(
+            &mut self.codes,
+            value,
+            ident.span(),
+            "duplicate device code",
+        )?;
+        // Normalize spelling and suffix while keeping diagnostics on the literal.
+        let code = syn::LitInt::new(&value.to_string(), code.span());
         for alias in &args.aliases {
             segment(&alias.value(), alias.span())?;
             insert(
