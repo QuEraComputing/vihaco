@@ -16,28 +16,28 @@ machine changes its devices and invocation state, the program’s code and
 metadata stay stable.</p>
 <h2 id="module-image-and-owner">Module, image, and owner</h2>
 <p>There are three types involved in owning a program:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Type</th><th>What it holds</th></tr></thead><tbody><tr><td><code>LocalModule&#x3C;I, Info></code></td><td>Runtime code, functions, type definitions, symbols, constants, strings, entry selection, source symbols, and application metadata</td></tr><tr><td><code>Image&#x3C;I, Info></code></td><td>The module as owned program data</td></tr><tr><td><code>Loadable&#x3C;Image&#x3C;I, Info>, M></code></td><td>The image paired with composite <code>M</code>, with methods to run and manage it</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>What it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LocalModule&#x3C;I, Info></code></td>
+<td>Runtime code, functions, type definitions, symbols, constants, strings, entry selection, source symbols, and application metadata</td>
+</tr>
+<tr>
+<td><code>Image&#x3C;I, Info></code></td>
+<td>The module as owned program data</td>
+</tr>
+<tr>
+<td><code>Loadable&#x3C;Image&#x3C;I, Info>, M></code></td>
+<td>The image paired with composite <code>M</code>, with methods to run and manage it</td>
+</tr>
+</tbody>
+</table>
 <p>For a machine with instruction set <code>I</code>, use <code>LocalModule&#x3C;I></code> and <code>Image&#x3C;I></code>.
 Both default to <code>NoInfo</code>. If the header carries application metadata such as
 <code>ExperimentInfo</code>, use <code>LocalModule&#x3C;I, ExperimentInfo></code> and
@@ -77,40 +77,40 @@ program for you.</p>
 machine’s <code>ExecutionState</code>. <code>Loadable::new</code> resets that invocation state when
 it pairs the objects, keeping the device state intact.</p>
 <h3 id="migrating-the-rust-api">Migrating the Rust API</h3>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Earlier API</th><th>Replacement</th></tr></thead><tbody><tr><td>Generic value and type arguments</td><td><code>LocalModule&#x3C;I, Info></code>, <code>Image&#x3C;I, Info></code> and <code>ProgramMetadata&#x3C;Info></code> use concrete metadata. <code>Info</code> defaults to <code>NoInfo</code>.</td></tr><tr><td><code>Type</code> and recursive arrays</td><td>Use <code>ScalarType</code> for primitives, <code>TypeExpr</code> before resolution and <code>TypeRef</code> in resolved records.</td></tr><tr><td><code>StructDirective</code> and <code>module.structs</code></td><td>Use <code>ProgramDirective::Type(TypeDirective { name, body })</code> and <code>module.types</code>.</td></tr><tr><td><code>InternedStrings</code> and <code>into_strings()</code></td><td>Implement <code>InternedTables</code> and delegate <code>finish_tables</code>. Manual loaders call <code>context.finish(&#x26;mut metadata)</code> after successful lowering.</td></tr><tr><td><code>StructLookup</code> and <code>StructLayouts</code></td><td>Implement <code>vihaco_cpu::field::TypeLookup</code> and <code>vihaco_module::raising::TypeNames</code> for custom contexts.</td></tr><tr><td>CPU array element operands and raw struct indices</td><td>Supply the whole array or struct’s <code>TypeId</code>. Field slots and counts remain <code>u32</code>.</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Earlier API</th>
+<th>Replacement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Generic value and type arguments</td>
+<td><code>LocalModule&#x3C;I, Info></code>, <code>Image&#x3C;I, Info></code> and <code>ProgramMetadata&#x3C;Info></code> use concrete metadata. <code>Info</code> defaults to <code>NoInfo</code>.</td>
+</tr>
+<tr>
+<td><code>Type</code> and recursive arrays</td>
+<td>Use <code>ScalarType</code> for primitives, <code>TypeExpr</code> before resolution and <code>TypeRef</code> in resolved records.</td>
+</tr>
+<tr>
+<td><code>StructDirective</code> and <code>module.structs</code></td>
+<td>Use <code>ProgramDirective::Type(TypeDirective { name, body })</code> and <code>module.types</code>.</td>
+</tr>
+<tr>
+<td><code>InternedStrings</code> and <code>into_strings()</code></td>
+<td>Implement <code>InternedTables</code> and delegate <code>finish_tables</code>. Manual loaders call <code>context.finish(&#x26;mut metadata)</code> after successful lowering.</td>
+</tr>
+<tr>
+<td><code>StructLookup</code> and <code>StructLayouts</code></td>
+<td>Implement <code>vihaco_cpu::field::TypeLookup</code> and <code>vihaco_module::raising::TypeNames</code> for custom contexts.</td>
+</tr>
+<tr>
+<td>CPU array element operands and raw struct indices</td>
+<td>Supply the whole array or struct’s <code>TypeId</code>. Field slots and counts remain <code>u32</code>.</td>
+</tr>
+</tbody>
+</table>
 <p>Use <a href="/vihaco/pr-preview/pr-260/guide/sst-reference#migrating-from-sst-v2">the SST migration table</a>
 for source files and <a href="/vihaco/pr-preview/pr-260/guide/bytecode-reference#type-encodings">VBC3 type encodings</a>
 for persisted operands.</p>
