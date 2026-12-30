@@ -135,7 +135,8 @@ fn emit(component: Component) -> TokenStream {
             codes: vec![],
         })
         .collect();
-    let inventory = crate::inventory::start("component", &root, &item, requests);
+    let inventory =
+        crate::inventory::start(vihaco_inventory::Any::Component, &root, &item, requests);
     quote! {
         #item
         #(#[#gates])*

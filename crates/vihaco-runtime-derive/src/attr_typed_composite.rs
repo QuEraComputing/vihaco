@@ -385,14 +385,15 @@ pub(crate) fn expand(options: TokenStream, item: TokenStream) -> Result<TokenStr
             dialect_index: None,
             callback: syn::parse_quote!(#companion::__enumerate),
             provider: syn::parse_quote!(#companion::Provider),
-            prefix: vec![crate::inventory::Segment {
+            prefix: vec![vihaco_inventory::Segment {
                 name: marker.clone(),
                 source,
             }],
             codes: vec![syn::LitInt::new(&code.to_string(), marker.span())],
         });
     }
-    let inventory = crate::inventory::start("composite", &root, &item, requests);
+    let inventory =
+        crate::inventory::start(vihaco_inventory::Any::Composite, &root, &item, requests);
     let relations = fields.iter().map(|field| {
         let marker = &field.ident;
         let ty = &field.ty;

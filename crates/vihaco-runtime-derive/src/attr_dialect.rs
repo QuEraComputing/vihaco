@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use proc_macro2::TokenStream;
-use quote::{format_ident, quote};
+use quote::{ToTokens, format_ident, quote};
 use syn::{
     Attribute, Fields, Item, ItemMod, ItemStruct, Meta, Path, Result, Token, Visibility,
     ext::IdentExt,
@@ -407,7 +407,8 @@ fn emit(dialect: Dialect) -> Result<TokenStream> {
         .enumerate()
         .map(|(slot, leaf)| {
             let unit = leaves[slot].fields.is_empty();
-            quote!(([] #dialect_name #leaf #slot [] 0 #slot #unit))
+            vihaco_inventory::__private::Record::dialect_leaf(dialect_name, leaf, slot, unit)
+                .into_token_stream()
         })
         .collect();
     let producer = crate::inventory::producer(&format_ident!("__vihaco_inventory"), records, None);

@@ -40,10 +40,11 @@ use syn::{
     parenthesized,
     parse::{Parse, ParseStream},
 };
-pub(crate) use vihaco_inventory::{__private::module_ident, Segment};
-use vihaco_inventory::{Inventory, Record};
+use vihaco_inventory::{
+    __private::{self, Record, module_ident},
+    Any, Inventory, Segment,
+};
 
-#[derive(Clone)]
 pub(crate) struct Request {
     pub callback: Path,
     pub provider: Type,
@@ -129,7 +130,7 @@ impl ToTokens for Collected {
 }
 
 struct Target {
-    kind: Ident,
+    kind: Any,
     root: Path,
     item: ItemStruct,
 }
@@ -209,12 +210,11 @@ impl ToTokens for Collection {
 
 /// Begin inventory collection with only the declaration signature and pending child queries.
 pub(crate) fn start(
-    kind: &str,
+    kind: Any,
     root: &Path,
     item: &ItemStruct,
     requests: Vec<Request>,
 ) -> TokenStream {
-    let kind = Ident::new(kind, item.ident.span());
     // Retain Rust's generic signature, including defaults and where bounds,
     // without carrying authored fields, visibility, or attributes through callbacks.
     let mut signature = item.clone();
@@ -306,7 +306,7 @@ pub(crate) fn collect(input: TokenStream) -> Result<TokenStream> {
         let root = &collection.target.root;
         Ok(quote!(#callback! { #root::__private::__inventory_collect, {#collection} }))
     } else {
-        let (inventory, sources) = collection.finish()?;
+        let (inventory, sources) = collection.finish();
         emit(&inventory, &sources)
     }
 }
@@ -351,16 +351,14 @@ pub(crate) fn producer(
 
 impl Collection {
     /// Freeze the ordering at the boundary between collection and generation.
-    fn finish(self) -> Result<(Inventory, Vec<Type>)> {
+    fn finish(self) -> (Inventory, Vec<Type>) {
         let Target { kind, root, item } = self.target;
-        let kind = syn::parse2(quote!(#kind))?;
-        let target = Path::from(item.ident.clone());
         let (records, sources) = self
             .entries
             .into_iter()
             .map(|e| (e.record, e.provider))
             .unzip();
-        Ok((Inventory::new(kind, item, target, root, records), sources))
+        (__private::declaration(kind, item, root, records), sources)
     }
 }
 
@@ -370,10 +368,10 @@ fn emit(inventory: &Inventory, sources: &[Type]) -> Result<TokenStream> {
     let name = &item.ident;
     let module = module_ident(name);
     let provider = inventory.provider();
-    let records = inventory.child_records();
+    let records = __private::child_records(inventory);
     let export = macro_magic::mm_core::export_tokens_internal(
         quote!(Rows),
-        inventory.export_item(),
+        __private::export_item(inventory),
         false,
         true,
     )?;
