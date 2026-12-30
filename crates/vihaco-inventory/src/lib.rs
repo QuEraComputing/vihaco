@@ -173,10 +173,210 @@ impl Record {
     }
 }
 
+/// Which declaration published an inventory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// A component's ordered dialects.
+    Component,
+    /// A composite's flattened device routes.
+    Composite,
+}
+
+/// A complete declaration viewed from the caller of `with_inventory!`.
+pub struct Inventory {
+    kind: Kind,
+    signature: syn::ItemStruct,
+    target: Path,
+    root: Path,
+    provider: Type,
+    records: Vec<Record>,
+}
+
+impl Inventory {
+    #[doc(hidden)]
+    pub fn new(
+        kind: Kind,
+        signature: syn::ItemStruct,
+        target: Path,
+        root: Path,
+        records: Vec<Record>,
+    ) -> Self {
+        let companion = __private::companion(&target);
+        let provider = syn::parse_quote!(#companion::Provider);
+        Self {
+            kind,
+            signature,
+            target,
+            root,
+            provider,
+            records,
+        }
+    }
+
+    /// Component or composite, including when the inventory is empty.
+    pub fn kind(&self) -> Kind {
+        self.kind
+    }
+
+    /// The queried path, including the caller's concrete type arguments.
+    pub fn target(&self) -> &Path {
+        &self.target
+    }
+
+    /// The original declaration name and generics, represented by a unit
+    /// struct. Its bounds are meaningful in the declaration's scope.
+    pub fn signature(&self) -> &syn::ItemStruct {
+        &self.signature
+    }
+
+    /// The framework path in the caller's scope.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// The companion type on which Rust resolves instruction projections.
+    pub fn provider(&self) -> &Type {
+        &self.provider
+    }
+
+    /// All leaves in declaration order. Repeated types retain distinct slots.
+    pub fn entries(&self) -> impl ExactSizeIterator<Item = Entry<'_>> + Clone {
+        self.records.iter().enumerate().map(|(slot, record)| Entry {
+            inventory: self,
+            slot,
+            record,
+        })
+    }
+
+    #[doc(hidden)]
+    pub fn child_records(&self) -> TokenStream {
+        self.entries().map(|e| e.record.at_slot(e.slot)).collect()
+    }
+}
+
+/// One destination in a published inventory.
+#[derive(Clone, Copy)]
+pub struct Entry<'a> {
+    inventory: &'a Inventory,
+    slot: usize,
+    record: &'a Record,
+}
+
+impl<'a> Entry<'a> {
+    /// Position in this declaration, used for instruction projections.
+    pub fn slot(self) -> usize {
+        self.slot
+    }
+
+    /// Original position in the immediate device or dialect.
+    pub fn child_slot(self) -> usize {
+        self.record.slot
+    }
+
+    /// Outer-to-inner field names and accepted source spellings.
+    pub fn route(self) -> &'a [Segment] {
+        &self.record.segments
+    }
+
+    /// Canonical dialect identifier.
+    pub fn dialect(self) -> &'a Ident {
+        &self.record.dialect
+    }
+
+    /// Rust leaf name. Use [Self::mnemonic] for its SST spelling.
+    pub fn leaf(self) -> &'a Ident {
+        &self.record.leaf
+    }
+
+    /// Device codes in route order, retaining the original literal spans.
+    pub fn device_codes(self) -> &'a [LitInt] {
+        &self.record.codes
+    }
+
+    /// Position of the dialect in the originating component.
+    pub fn dialect_index(self) -> usize {
+        self.record.dialect_index
+    }
+
+    /// Position of the leaf in the originating dialect.
+    pub fn opcode(self) -> usize {
+        self.record.opcode
+    }
+
+    /// Whether the instruction has no operands, including empty tuples.
+    pub fn is_unit(self) -> bool {
+        self.record.unit
+    }
+
+    /// Flat variant identifier used by composite instruction patterns.
+    pub fn variant_ident(self) -> Ident {
+        let names = self
+            .route()
+            .iter()
+            .map(|s| &s.name)
+            .chain([self.dialect(), self.leaf()]);
+        __private::variant_ident(names, self.leaf().span())
+    }
+
+    /// Project the Rust instruction type without naming its defining module.
+    pub fn instruction_type(self) -> Type {
+        self.record
+            .instruction(self.inventory.root(), self.inventory.provider(), self.slot)
+    }
+
+    /// Project the instruction's syntax representation.
+    pub fn syntax_type(self) -> Type {
+        let root = self.inventory.root();
+        let ty = self.instruction_type();
+        syn::parse_quote!(<#ty as #root::__private::InstructionSpec>::Syntax)
+    }
+
+    /// Project the nominal dialect identity.
+    pub fn dialect_type(self) -> Type {
+        let root = self.inventory.root();
+        let ty = self.instruction_type();
+        syn::parse_quote!(<#ty as #root::__private::InstructionSpec>::Dialect)
+    }
+
+    /// Rust expression for the instruction's canonical mnemonic.
+    pub fn mnemonic(self) -> syn::Expr {
+        let root = self.inventory.root();
+        let ty = self.instruction_type();
+        syn::parse_quote!(<#ty as #root::__private::InstructionSpec>::MNEMONIC)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use syn::parse_quote;
+
+    #[test]
+    fn local_slots_preserve_each_child_slot() {
+        let row: Record =
+            parse_quote!(([(tx ["tx"])(channel ["channel","rf"])] gate Open 2 [19,8] 1 0 true));
+        let inventory = Inventory::new(
+            Kind::Composite,
+            parse_quote!(
+                struct Bench;
+            ),
+            parse_quote!(Bench),
+            parse_quote!(::rt),
+            vec![row],
+        );
+        let entry = inventory.entries().next().unwrap();
+        assert_eq!((entry.slot(), entry.child_slot()), (0, 2));
+        assert_eq!(entry.route()[1].source[1].value(), "rf");
+        assert_eq!(entry.variant_ident(), "V_tx__channel__gate__Open");
+        let syntax = entry.syntax_type();
+        assert!(quote!(#syntax).to_string().contains("LeafAt < 0 >"));
+        let parent_row: Record = syn::parse2(inventory.child_records()).unwrap();
+        assert_eq!(
+            (parent_row.slot, parent_row.dialect_index, parent_row.opcode),
+            (0, 1, 0)
+        );
+        assert!(parent_row.unit);
+    }
 
     #[test]
     fn lookup_strips_arguments_only_from_the_companion() {

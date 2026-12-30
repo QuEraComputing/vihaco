@@ -29,7 +29,7 @@
 //! Request rows are `(enumerator; provider; [segments] [codes] dialect_index?)`.
 //! Response rows are `([segments] dialect leaf slot [codes] dialect_index opcode unit)`; a segment is
 //! `(identifier [source_names])`. Collected entries pair a response row with its
-//! resolved instruction projection. Slots select
+//! source provider. Slots select
 //! `LeafAt` associations; producers never transport leaf type spellings.
 
 use proc_macro2::TokenStream;
@@ -45,7 +45,7 @@ use syn::{
 pub(crate) use vihaco_inventory::{__private::module_ident, Segment};
 use vihaco_inventory::{
     __private::{phase_ident, runtime_ident, variant_ident},
-    Record,
+    Inventory, Kind, Record,
 };
 
 #[derive(Clone)]
@@ -107,22 +107,19 @@ impl ToTokens for Request {
 
 struct Entry {
     record: Record,
-    instruction: Type,
     provider: Type,
 }
 
 impl Parse for Entry {
-    /// Read a collected record with its resolved instruction type.
+    /// Read a collected record with its source provider.
     fn parse(input: ParseStream) -> Result<Self> {
         let body;
         parenthesized!(body in input);
         let record = body.parse()?;
-        let instruction = body.parse()?;
         let provider;
         bracketed!(provider in body);
         Ok(Self {
             record,
-            instruction,
             provider: provider.parse()?,
         })
     }
@@ -131,12 +128,8 @@ impl Parse for Entry {
 impl ToTokens for Entry {
     /// Carry a resolved leaf through subsequent child queries.
     fn to_tokens(&self, tokens: &mut TokenStream) {
-        let Self {
-            record,
-            instruction,
-            provider,
-        } = self;
-        tokens.extend(quote!((#record #instruction [#provider])));
+        let Self { record, provider } = self;
+        tokens.extend(quote!((#record [#provider])));
     }
 }
 
@@ -290,13 +283,11 @@ pub(crate) fn collect(input: TokenStream) -> Result<TokenStream> {
         }
         // The first request remains in the continuation until its response arrives.
         let current = collection.requests.remove(0);
-        let root = &collection.target.root;
         let provider = &current.provider;
         for mut record in records {
             if let Some(position) = current.dialect_index {
                 record.dialect_index = position;
             }
-            let instruction = record.instruction(root, provider, record.slot);
             record.segments = current
                 .prefix
                 .iter()
@@ -306,7 +297,6 @@ pub(crate) fn collect(input: TokenStream) -> Result<TokenStream> {
             record.codes = current.codes.iter().cloned().chain(record.codes).collect();
             collection.entries.push(Entry {
                 record,
-                instruction,
                 provider: provider.clone(),
             });
         }
@@ -321,7 +311,8 @@ pub(crate) fn collect(input: TokenStream) -> Result<TokenStream> {
         let root = &collection.target.root;
         Ok(quote!(#callback! { #root::__private::__inventory_collect, {#collection} }))
     } else {
-        emit(collection)
+        let (inventory, entries) = collection.finish()?;
+        emit(&inventory, &entries)
     }
 }
 
@@ -367,26 +358,36 @@ fn variant(record: &Record) -> Ident {
     variant_ident(names, record.leaf.span())
 }
 
-/// Publish collected leaf associations and generate composite instruction machinery.
-fn emit(collection: Collection) -> Result<TokenStream> {
-    let Collection {
-        target: Target { kind, root, item },
-        entries,
-        ..
-    } = collection;
+impl Collection {
+    /// Freeze the ordering at the boundary between collection and generation.
+    fn finish(self) -> Result<(Inventory, Vec<Entry>)> {
+        let Target { kind, root, item } = self.target;
+        let kind = match kind.to_string().as_str() {
+            "composite" => Kind::Composite,
+            "component" => Kind::Component,
+            _ => return Err(syn::Error::new(kind.span(), "invalid inventory kind")),
+        };
+        let target = Path::from(item.ident.clone());
+        let records = self.entries.iter().map(|e| e.record.clone()).collect();
+        Ok((
+            Inventory::new(kind, item, target, root, records),
+            self.entries,
+        ))
+    }
+}
+
+fn emit(inventory: &Inventory, entries: &[Entry]) -> Result<TokenStream> {
+    let root = inventory.root();
+    let item = inventory.signature();
     let name = &item.ident;
     let module = module_ident(name);
-    let provider = quote!(#module::Provider);
-    // Re-export each record with its new provider slot. Its originating
-    // dialect and opcode travel unchanged through nested composites.
-    let records = entries
-        .iter()
-        .enumerate()
-        .map(|(slot, entry)| entry.record.at_slot(slot))
-        .collect::<TokenStream>();
+    let provider = inventory.provider();
+    let records = inventory.child_records();
     let producer = producer(&module, records, true);
     let associations = entries.iter().enumerate().map(|(slot, entry)| {
-        let instruction = &entry.instruction;
+        let instruction = entry
+            .record
+            .instruction(root, &entry.provider, entry.record.slot);
         let codes = &entry.record.codes;
         let slot = LitInt::new(&slot.to_string(), entry.record.leaf.span());
         quote! {
@@ -397,10 +398,10 @@ fn emit(collection: Collection) -> Result<TokenStream> {
         }
     });
     let (impl_generics, type_generics, where_clause) = item.generics.split_for_impl();
-    let generated = if kind == "composite" {
-        aggregate(&root, &item, &entries)?
+    let generated = if inventory.kind() == Kind::Composite {
+        aggregate(root, item, entries)?
     } else {
-        let instructions = entries.iter().map(|entry| &entry.instruction);
+        let instructions = inventory.entries().map(|entry| entry.instruction_type());
         let checks = instructions.map(|instruction| {
             quote_spanned! {name.span()=>
                 (&&#root::__private::ExecutionProbe::<#name #type_generics, #instruction>(
@@ -799,7 +800,6 @@ mod tests {
                 unit: false,
                 codes: vec![],
             },
-            instruction: syn::parse_quote!(arithmetic::Add),
             provider: syn::parse_quote!(CpuProvider),
         };
         let output: syn::File = syn::parse2(aggregate(&root, &item, &[entry]).unwrap()).unwrap();
