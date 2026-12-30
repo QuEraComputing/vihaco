@@ -9,6 +9,42 @@ use syn::{Path, Result};
 
 pub(crate) use vihaco_inventory::__private::field_module_ident as module_ident;
 
+/// Components publish an empty namespace so nested field paths always use
+/// the same lookup rules, regardless of which kind of child they reach.
+pub(crate) fn namespace(
+    item: &syn::ItemStruct,
+    root: &Path,
+    markers: TokenStream,
+    children: TokenStream,
+) -> TokenStream {
+    let marker_module = module_ident(&item.ident);
+    let namespace_root = crate::paths::Scope::Fields.rebase(root.clone());
+    let gates = crate::common::gates(&item.attrs);
+    quote! {
+        #(#[#gates])*
+        #[doc(hidden)]
+        #[allow(non_snake_case)]
+        pub mod #marker_module {
+            #[allow(unused_imports)]
+            use super::*;
+
+            #[doc(hidden)]
+            #[allow(unused_imports)]
+            pub use #namespace_root::__private::FieldPath as __FieldPath;
+
+            #[doc(hidden)]
+            pub mod __markers { #markers }
+
+            #[doc(hidden)]
+            pub mod __children {
+                #[allow(unused_imports)]
+                use super::super::*;
+                #children
+            }
+        }
+    }
+}
+
 /// Resolve a field declaration or nested route to its nominal marker type.
 pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
     let path: Path = syn::parse2(input)?;

@@ -1,46 +1,22 @@
 // SPDX-FileCopyrightText: 2026 The vihaco Authors
 // SPDX-License-Identifier: MIT
 
-//! Nongeneric dialect validation and phase-aware instruction parsing.
-
+//! Only marked, immediate structs participate in dialect membership.
+use super::Dialect;
+use crate::common::{resolve_root, strip_attrs};
 use std::collections::HashSet;
-
-use proc_macro2::TokenStream;
-use quote::{ToTokens, format_ident, quote};
+use syn::ext::IdentExt;
 use syn::{
     Attribute, Fields, Item, ItemMod, ItemStruct, Meta, Path, Result, Token, Visibility,
-    ext::IdentExt,
     parse_quote,
     punctuated::Punctuated,
     visit::{self, Visit},
 };
 
-use crate::common::{resolve_root, strip_attrs};
-
-struct Dialect {
-    module: ItemMod,
-    parent_root: Path,
-    root: Path,
-    leaves: Vec<ItemStruct>,
-}
-
-/// Validate an inline dialect declaration and generate instruction syntax parsers.
-pub(crate) fn expand(options: TokenStream, item: TokenStream) -> Result<TokenStream> {
-    if !options.is_empty() {
-        return Err(syn::Error::new_spanned(
-            options,
-            "#[dialect] takes no arguments",
-        ));
-    }
-    let module = syn::parse2(item)?;
-    let declaration = validate(module)?;
-    emit(declaration)
-}
-
 /// Resolve the framework root and collect valid leaves after checking reserved names.
-fn validate(mut module: ItemMod) -> Result<Dialect> {
+pub(super) fn validate(mut module: ItemMod) -> Result<Dialect> {
     let parent_root = resolve_root(&module.attrs)?;
-    let root = resolve_dialect_root(parent_root.clone());
+    let root = crate::paths::Scope::Dialect.rebase(parent_root.clone());
     strip_attrs(&mut module.attrs, &["vihaco"]);
     reject_helpers(&module.attrs)?;
     let (_, items) = module.content.as_mut().ok_or_else(|| {
@@ -77,35 +53,16 @@ fn validate(mut module: ItemMod) -> Result<Dialect> {
     })
 }
 
-/// Adjust the parent-authored framework path for references inside the dialect module.
-fn resolve_dialect_root(mut root: Path) -> Path {
-    // The root helper is authored on the module in its parent scope. All
-    // generated references live one module deeper; operand paths stay untouched.
-    if root.leading_colon.is_none() {
-        if root.segments[0].ident == "self" {
-            root.segments[0].ident = syn::Ident::new("super", root.segments[0].ident.span());
-        } else if root.segments[0].ident != "crate" {
-            root.segments.insert(
-                0,
-                syn::PathSegment {
-                    ident: syn::Ident::new("super", proc_macro2::Span::call_site()),
-                    arguments: syn::PathArguments::None,
-                },
-            );
-        }
-    }
-    root
-}
-
 /// Collect immediate marked instruction structs and reject misplaced helpers elsewhere.
-fn collect_instruction_leaves(items: &mut [Item]) -> Result<Vec<ItemStruct>> {
+fn collect_instruction_leaves(items: &mut [Item]) -> Result<Vec<usize>> {
     let mut leaves = Vec::new();
     let mut leaf_names = HashSet::new();
-    for item in items {
+    for (index, item) in items.iter_mut().enumerate() {
         if let Item::Struct(leaf) = item
             && has_instruction_marker(&leaf.attrs)?
         {
-            leaves.push(validate_instruction(leaf, &mut leaf_names)?);
+            validate_instruction(leaf, &mut leaf_names)?;
+            leaves.push(index);
         } else {
             check_item(item, HelperValidationMode::UnmarkedItem)?;
         }
@@ -137,10 +94,7 @@ fn has_instruction_marker(attrs: &[Attribute]) -> Result<bool> {
 }
 
 /// Validate a runtime leaf and prepare its parser metadata.
-fn validate_instruction(
-    leaf: &mut ItemStruct,
-    leaf_names: &mut HashSet<String>,
-) -> Result<ItemStruct> {
+fn validate_instruction(leaf: &mut ItemStruct, leaf_names: &mut HashSet<String>) -> Result<()> {
     validate_instruction_shape(leaf)?;
     let name = leaf.ident.to_string();
     if name.starts_with("r#") {
@@ -149,7 +103,7 @@ fn validate_instruction(
             "raw instruction names are unsupported",
         ));
     }
-    if !leaf_names.insert(name.clone()) {
+    if !leaf_names.insert(name) {
         return Err(syn::Error::new(
             leaf.ident.span(),
             "duplicate instruction name",
@@ -160,10 +114,7 @@ fn validate_instruction(
     let mut checked = leaf.clone();
     strip_attrs(&mut checked.attrs, &["pattern"]);
     check_item(&Item::Struct(checked), HelperValidationMode::Instruction)?;
-    add_derives(leaf)?;
-    let instruction = leaf.clone();
-    strip_attrs(&mut leaf.attrs, &["pattern"]);
-    Ok(instruction)
+    add_derives(leaf)
 }
 
 /// Require public, nongeneric unit or tuple structs for instruction leaves.
@@ -345,184 +296,5 @@ fn collect_names(item: &Item, names: &mut HashSet<String>) {
     }
     if let Item::Use(item) = item {
         imports(&item.tree, names);
-    }
-}
-
-/// Emit runtime parsers, dialect identity, coverage, and the leaf inventory producer.
-fn emit(dialect: Dialect) -> Result<TokenStream> {
-    let Dialect {
-        mut module,
-        parent_root,
-        root,
-        leaves,
-    } = dialect;
-    let head = module.ident.unraw().to_string();
-    let mut instructions = Vec::new();
-    let mut operand_inspectors = Vec::new();
-    let mut runtime_names = Vec::new();
-    for leaf in &leaves {
-        let runtime = &leaf.ident;
-        runtime_names.push(runtime);
-        let mut instruction = leaf.clone();
-        instruction
-            .attrs
-            .push(parse_quote!(#[syntax_class(instruction)]));
-        if !instruction
-            .attrs
-            .iter()
-            .any(|attr| attr.path().is_ident("pattern"))
-        {
-            let mut pattern = format!("'{}", runtime.to_string().to_lowercase());
-            if !leaf.fields.is_empty() {
-                pattern.push(' ');
-                pattern.push_str(
-                    &(0..leaf.fields.len())
-                        .map(|i| format!("${i}"))
-                        .collect::<Vec<_>>()
-                        .join(" `,` "),
-                );
-            }
-            let pattern = syn::LitStr::new(&pattern, runtime.span());
-            instruction.attrs.push(parse_quote!(#[pattern = #pattern]));
-        }
-        instruction
-            .attrs
-            .push(parse_quote!(#[__vihaco_runtime(#runtime)]));
-        instructions.push(quote!(#instruction));
-        operand_inspectors.push(inspection_impl(&root, leaf));
-    }
-    // A coverage parameter must not shadow an authored instruction type.
-    let component = crate::names::FreshNames::from_tokens(quote!(#(#runtime_names)*))
-        .fresh("__VihacoComponent");
-    let slots = runtime_names.iter().enumerate().map(|(slot, runtime)| quote! {
-        impl #root::__private::LeafAt<#slot> for __VihacoDialect { type Instruction = #runtime; type Source = Self; }
-    });
-    let dialect_name = &module.ident;
-    let records = runtime_names
-        .iter()
-        .enumerate()
-        .map(|(slot, leaf)| {
-            let unit = leaves[slot].fields.is_empty();
-            vihaco_inventory::__private::Record::dialect_leaf(dialect_name, leaf, slot, unit)
-                .into_token_stream()
-        })
-        .collect();
-    let producer = crate::inventory::producer(&format_ident!("__vihaco_inventory"), records, None);
-    let units = leaves.iter().filter(|leaf| leaf.fields.is_empty()).map(|leaf| {
-        let name = &leaf.ident;
-        let constructor = if matches!(leaf.fields, Fields::Unit) { quote!(Self) } else { quote!(Self()) };
-        quote! { impl #root::__private::UnitInstruction for #name { const UNIT: Self = #constructor; } }
-    });
-    let declarations = quote! {
-        #(#units)*
-        #producer
-        #(#slots)*
-        #(#operand_inspectors)*
-        #[doc(hidden)]
-        pub struct __VihacoDialect;
-
-        impl #root::__private::DialectSpec for __VihacoDialect {
-            const LEAVES: &'static [#root::__private::Leaf] = &[
-                #(#root::__private::Leaf {
-                    dialect: #head,
-                    mnemonic: <#runtime_names as #root::__private::InstructionSpec>::MNEMONIC,
-                }),*
-            ];
-        }
-
-        impl<#component: #root::Component> #root::__private::Coverage<#component> for __VihacoDialect
-        where #component: #root::__private::Supports<__VihacoDialect> {}
-    };
-    // Ordinary items remain visible to expansion formatters. The internal
-    // module attribute consumes parser markers and emits their parsers without
-    // hiding the declarations inside an opaque function-like macro body.
-    module.attrs.push(parse_quote!(
-        #[#parent_root::__private::__dialect_parsers(#root)]
-    ));
-    let mut instructions = instructions.into_iter();
-    for item in &mut module.content.as_mut().expect("validated inline module").1 {
-        if let Item::Struct(leaf) = item
-            && runtime_names.iter().any(|name| **name == leaf.ident)
-        {
-            *item = syn::parse2(instructions.next().expect("one parser per runtime leaf"))?;
-        }
-    }
-    let generated = quote!(#declarations);
-    // Append ordinary items to the authored module, retaining item order/scope.
-    let generated: syn::File = syn::parse2(generated)?;
-    module
-        .content
-        .as_mut()
-        .expect("validated inline module")
-        .1
-        .extend(generated.items);
-    Ok(quote!(#module))
-}
-
-/// Emit operand inspection for one runtime leaf.
-fn inspection_impl(root: &Path, leaf: &ItemStruct) -> TokenStream {
-    let runtime = &leaf.ident;
-    let packed = leaf
-        .attrs
-        .iter()
-        .filter(|attr| attr.path().is_ident("repr"))
-        .any(|attr| {
-            attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
-                .is_ok_and(|args| args.iter().any(|meta| meta.path().is_ident("packed")))
-        });
-    let fields = (0..leaf.fields.len()).map(syn::Index::from);
-    let operands = if packed {
-        quote!(::core::option::Option::None)
-    } else {
-        quote!(::core::option::Option::Some(&[#(#root::__private::InstructionOperand {
-            debug: &self.#fields,
-            value: &self.#fields,
-        }),*]))
-    };
-    quote! {
-        impl #root::__private::InspectOperands for #runtime {
-            fn inspect_operands<__VihacoResult>(
-                &self,
-                inspect: impl FnOnce(::core::option::Option<&[#root::__private::InstructionOperand<'_>]>) -> __VihacoResult,
-            ) -> __VihacoResult {
-                inspect(#operands)
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn expansion_exposes_declarations_to_rust_formatters() {
-        let expanded = expand(
-            TokenStream::new(),
-            quote! {
-                #[vihaco(crate = crate)]
-                mod control {
-                    #[instruction]
-                    pub struct Halt;
-                }
-            },
-        )
-        .unwrap();
-        let file: syn::File = syn::parse2(expanded).unwrap();
-        let formatted = prettyplease::unparse(&file);
-        assert!(
-            formatted.contains("#[__vihaco_runtime(Halt)]"),
-            "{formatted}"
-        );
-        assert!(formatted.contains("pub struct Halt;"), "{formatted}");
-        assert!(
-            formatted.contains("\n    pub struct __VihacoDialect;\n"),
-            "{formatted}"
-        );
-        assert!(
-            formatted.contains("\n    impl crate::__private::DialectSpec for __VihacoDialect {\n"),
-            "{formatted}"
-        );
-        assert!(!formatted.contains("__dialect_parsers!"), "{formatted}");
     }
 }

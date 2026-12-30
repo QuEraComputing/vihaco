@@ -3,10 +3,11 @@
 
 mod attr_observe;
 
-mod attr_typed_composite;
+mod composite;
 
 mod common;
 mod names;
+mod paths;
 
 mod derive_message;
 
@@ -24,14 +25,14 @@ pub fn observe(attr: TokenStream, item: TokenStream) -> TokenStream {
     attr_observe::expand(attr, item)
 }
 
-mod attr_dialect;
+mod dialect;
 
-mod attr_typed_component;
+mod component;
 
 /// Declare complete dialect support on a struct with `#[instructions { dialects }]`.
 #[proc_macro_attribute]
 pub fn component(attr: TokenStream, item: TokenStream) -> TokenStream {
-    attr_typed_component::expand(attr.into(), item.into())
+    component::expand(attr.into(), item.into())
         .unwrap_or_else(|error| error.into_compile_error())
         .into()
 }
@@ -46,7 +47,7 @@ pub fn component(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// supported. Operand types retain their authored scope.
 #[proc_macro_attribute]
 pub fn dialect(attr: TokenStream, item: TokenStream) -> TokenStream {
-    attr_dialect::expand(attr.into(), item.into())
+    dialect::expand(attr.into(), item.into())
         .unwrap_or_else(|error| error.into_compile_error())
         .into()
 }
@@ -54,7 +55,7 @@ pub fn dialect(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// Declare typed device fields and complete capabilities.
 #[proc_macro_attribute]
 pub fn composite(attr: TokenStream, item: TokenStream) -> TokenStream {
-    attr_typed_composite::expand(attr.into(), item.into())
+    composite::expand(attr.into(), item.into())
         .unwrap_or_else(|error| error.into_compile_error())
         .into()
 }

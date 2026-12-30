@@ -93,9 +93,8 @@ fn emit(component: Component) -> TokenStream {
         root,
         dialects,
     } = component;
-    let namespace_root = crate::common::root_in_child_module(&root);
+    let namespace = crate::field::namespace(&item, &root, TokenStream::new(), TokenStream::new());
     let name = &item.ident;
-    let fields_module = crate::field::module_ident(name);
     let (impl_generics, type_generics, where_clause) = item.generics.split_for_impl();
     let gates = gates(&item.attrs);
     let identities: Vec<_> = dialects
@@ -135,21 +134,7 @@ fn emit(component: Component) -> TokenStream {
         #item
         #(#[#gates])*
         #inventory
-        #(#[#gates])*
-        #[doc(hidden)]
-        #[allow(non_snake_case)]
-        pub mod #fields_module {
-            #[allow(unused_imports)]
-            use super::*;
-
-            #[doc(hidden)]
-            #[allow(unused_imports)]
-            pub use #namespace_root::__private::FieldPath as __FieldPath;
-
-            pub mod __markers {}
-
-            pub mod __children {}
-        }
+        #namespace
         #(#[#gates])*
         const _: () = {
             #root::__private::validate(&#description);
