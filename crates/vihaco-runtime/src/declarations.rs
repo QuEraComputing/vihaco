@@ -42,6 +42,8 @@ pub trait UnitInstruction: Sized {
 /// Indexed instruction types; slots are not bytecode identities.
 pub trait LeafAt<const SLOT: usize> {
     type Instruction: InstructionSpec;
+    /// Immediate provider from which this slot was collected.
+    type Source;
     const DEVICE_CODES: &'static [u8] = &[];
 }
 

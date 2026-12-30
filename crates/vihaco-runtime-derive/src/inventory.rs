@@ -44,7 +44,7 @@ use syn::{
 };
 pub(crate) use vihaco_inventory::{__private::module_ident, Segment};
 use vihaco_inventory::{
-    __private::{phase_ident, runtime_ident, variant_ident},
+    __private::{phase_ident, runtime_ident},
     Inventory, Kind, Record,
 };
 
@@ -354,13 +354,14 @@ pub(crate) fn producer(
     }
 }
 
+#[cfg(test)]
 fn variant(record: &Record) -> Ident {
     let names = record
         .segments
         .iter()
         .map(|segment| &segment.name)
         .chain([&record.dialect, &record.leaf]);
-    variant_ident(names, record.leaf.span())
+    vihaco_inventory::__private::variant_ident(names, record.leaf.span())
 }
 
 impl Collection {
@@ -395,37 +396,21 @@ fn emit(inventory: &Inventory, entries: &[Entry]) -> Result<TokenStream> {
         let instruction = entry
             .record
             .instruction(root, &entry.provider, entry.record.slot);
+        let source = &entry.provider;
         let codes = &entry.record.codes;
         let slot = LitInt::new(&slot.to_string(), entry.record.leaf.span());
         quote! {
             impl #root::__private::LeafAt<#slot> for #provider {
                 type Instruction = #instruction;
+                type Source = #source;
                 const DEVICE_CODES: &'static [u8] = &[#(#codes),*];
             }
         }
     });
     let (impl_generics, type_generics, where_clause) = item.generics.split_for_impl();
-    let generated = if inventory.kind() == Kind::Composite {
-        aggregate(root, item, entries)?
-    } else {
-        let instructions = inventory.entries().map(|entry| entry.instruction_type());
-        let checks = instructions.map(|instruction| {
-            quote_spanned! {name.span()=>
-                (&&#root::__private::ExecutionProbe::<#name #type_generics, #instruction>(
-                    ::core::marker::PhantomData,
-                )).check_execution();
-            }
-        });
-        quote! {
-            const _: () = {
-                // Rust checks this unused body under the exact authored bounds.
-                #[allow(dead_code, clippy::multiple_bound_locations)]
-                fn __vihaco_check_coverage #impl_generics () #where_clause {
-                    use #root::__private::CheckExecution as _;
-                    #(#checks)*
-                }
-            };
-        }
+    let generated = match inventory.kind() {
+        Kind::Composite => aggregate(inventory, entries)?,
+        Kind::Component => coverage(inventory),
     };
     Ok(quote! {
         #producer
@@ -436,21 +421,47 @@ fn emit(inventory: &Inventory, entries: &[Entry]) -> Result<TokenStream> {
     })
 }
 
-/// Generate a phase-aware flat enum, lowering, qualified parsing, and runtime Step dispatch.
-fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenStream> {
+fn coverage(inventory: &Inventory) -> TokenStream {
+    let root = inventory.root();
+    let item = inventory.signature();
     let name = &item.ident;
-    let runtime = runtime_ident(name);
-    let phase = phase_ident(name);
-    let provider = module_ident(name);
     let (impl_generics, type_generics, where_clause) = item.generics.split_for_impl();
-    let variants: Vec<_> = entries.iter().map(|entry| variant(&entry.record)).collect();
-    let types: Vec<Type> = entries
-        .iter()
-        .enumerate()
-        .map(|(slot, entry)| {
-            let slot = LitInt::new(&slot.to_string(), entry.record.leaf.span());
-            syn::parse_quote!(<#provider::Provider as #root::__private::LeafAt<#slot>>::Instruction)
-        })
+    let instructions = inventory.entries().map(|entry| entry.instruction_type());
+    let checks = instructions.map(|instruction| {
+        quote_spanned! {name.span()=>
+            (&&#root::__private::ExecutionProbe::<#name #type_generics, #instruction>(
+                ::core::marker::PhantomData,
+            )).check_execution();
+        }
+    });
+    quote! {
+        const _: () = {
+            // Rust checks this unused body under the exact authored bounds.
+            #[allow(dead_code, clippy::multiple_bound_locations)]
+            fn __vihaco_check_coverage #impl_generics () #where_clause {
+                use #root::__private::CheckExecution as _;
+                #(#checks)*
+            }
+        };
+    }
+}
+
+/// Generate a phase-aware flat enum, lowering, qualified parsing, and runtime Step dispatch.
+fn aggregate(inventory: &Inventory, entries: &[Entry]) -> Result<TokenStream> {
+    let root = inventory.root();
+    let item = inventory.signature();
+    let name = &item.ident;
+    let runtime = inventory.runtime_ident();
+    let phase = inventory.phase_ident();
+    let provider = inventory.provider();
+    let (impl_generics, type_generics, where_clause) = item.generics.split_for_impl();
+    let variants: Vec<_> = inventory
+        .entries()
+        .map(|entry| entry.variant_ident())
+        .collect();
+    let types: Vec<_> = inventory
+        .entries()
+        .map(|entry| entry.instruction_type())
         .collect();
     let authored = quote!(#root #item #(#types)*);
     let phase_parameter = fresh_aggregate_ident("__VihacoPhase", authored.clone());
@@ -460,15 +471,14 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
     leaf_generics
         .params
         .push(syn::parse_quote!(#execution_context: ?Sized));
-    let field_module = crate::field::module_ident(name);
     let mut dispatch_generics = leaf_generics.clone();
     let mut arms = Vec::new();
     let mut leaf_dispatch_impls = Vec::new();
-    for (slot, ((entry, variant), ty)) in entries.iter().zip(&variants).zip(&types).enumerate() {
-        let field = &entry.record.segments[0].name;
-        let field = quote!(#field_module::__markers::#field);
-        let (bound, body) = if entry.record.segments.len() > 1 {
-            let child_slot = LitInt::new(&entry.record.slot.to_string(), entry.record.leaf.span());
+    for (slot, ((entry, variant), ty)) in inventory.entries().zip(&variants).zip(&types).enumerate()
+    {
+        let field = entry.field_marker().expect("composite entry has a device");
+        let (bound, body) = if entry.route().len() > 1 {
+            let child_slot = LitInt::new(&entry.child_slot().to_string(), entry.leaf().span());
             let child = quote!(<Self as #root::Field<#field>>::Child);
             let dispatch_leaf =
                 quote!(#root::__private::DispatchLeaf<#child_slot, #ty, #execution_context>);
@@ -512,12 +522,13 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
         });
     }
     let (dispatch_impl_generics, _, dispatch_where_clause) = dispatch_generics.split_for_impl();
-    let members: Vec<_> = (0..entries.len())
-        .map(|i| format_ident!("Instruction{i}"))
+    let members: Vec<_> = inventory
+        .entries()
+        .map(|entry| entry.phase_member())
         .collect();
-    let syntax_types: Vec<_> = types
-        .iter()
-        .map(|ty| quote!(<#ty as #root::__private::InstructionSpec>::Syntax))
+    let syntax_types: Vec<_> = inventory
+        .entries()
+        .map(|entry| entry.syntax_type())
         .collect();
     // Print the canonical route: each segment's field name (never an alias),
     // then the dialect, then the leaf's own spelling.
@@ -654,13 +665,12 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
     let inspection = inspection_impl(root, &runtime, entries, &variants, &types);
     // A distinct inventory slot keeps constructor impls disjoint during
     // coherence checking, including when leaf types resolve in another crate.
-    let constructors = entries.iter().zip(&types).zip(&variants).enumerate().map(
+    let constructors = inventory.entries().zip(&types).zip(&variants).enumerate().map(
         |(slot, ((entry, ty), variant))| {
-            let field = &entry.record.segments[0].name;
-            let head = quote!(#field_module::__markers::#field);
-            let (generics, route, bounds) = if entry.record.segments.len() > 1 {
-                let child_provider = &entry.provider;
-                let child_slot = entry.record.slot;
+            let head = entry.field_marker().expect("composite entry has a device");
+            let (generics, route, bounds) = if entry.route().len() > 1 {
+                let child_provider = entry.child_provider();
+                let child_slot = entry.child_slot();
                 let tail = fresh_aggregate_ident("__VihacoRouteTail", quote!(#root #item #ty));
                 (
                     quote!(<#tail>),
@@ -668,10 +678,10 @@ fn aggregate(root: &Path, item: &ItemStruct, entries: &[Entry]) -> Result<TokenS
                     quote!(where #child_provider: #root::__private::RouteMatches<#child_slot, #tail>),
                 )
             } else {
-                (TokenStream::new(), head, TokenStream::new())
+                (TokenStream::new(), quote!(#head), TokenStream::new())
             };
             quote! {
-                impl #generics #root::__private::RouteMatches<#slot, #route> for #provider::Provider #bounds {}
+                impl #generics #root::__private::RouteMatches<#slot, #route> for #provider #bounds {}
 
                 impl #generics #root::IntoInstruction<#runtime, #route, #root::__private::InstructionSlot<#slot>> for #ty #bounds {
                     fn into_instruction(self) -> #runtime {
@@ -809,7 +819,14 @@ mod tests {
             },
             provider: syn::parse_quote!(CpuProvider),
         };
-        let output: syn::File = syn::parse2(aggregate(&root, &item, &[entry]).unwrap()).unwrap();
+        let inventory = Inventory::new(
+            Kind::Composite,
+            item,
+            syn::parse_quote!(Machine<T>),
+            root,
+            vec![entry.record.clone()],
+        );
+        let output: syn::File = syn::parse2(aggregate(&inventory, &[entry]).unwrap()).unwrap();
         let implementation = output
             .items
             .iter()

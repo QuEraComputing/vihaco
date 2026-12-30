@@ -239,6 +239,16 @@ impl Inventory {
         &self.provider
     }
 
+    /// Local aggregate name for code emitted beside a composite declaration.
+    pub fn runtime_ident(&self) -> Ident {
+        __private::runtime_ident(&self.signature.ident)
+    }
+
+    /// Local phase trait used by nonempty composite instruction sets.
+    pub fn phase_ident(&self) -> Ident {
+        __private::phase_ident(&self.signature.ident)
+    }
+
     /// All leaves in declaration order. Repeated types retain distinct slots.
     pub fn entries(&self) -> impl ExactSizeIterator<Item = Entry<'_>> + Clone {
         self.records.iter().enumerate().map(|(slot, record)| Entry {
@@ -316,6 +326,30 @@ impl<'a> Entry<'a> {
             .map(|s| &s.name)
             .chain([self.dialect(), self.leaf()]);
         __private::variant_ident(names, self.leaf().span())
+    }
+
+    /// Associated type name for this slot in the composite phase trait.
+    pub fn phase_member(self) -> Ident {
+        quote::format_ident!("Instruction{}", self.slot)
+    }
+
+    /// First device marker, subject to the field's visibility. Component
+    /// leaves have no device. Inner markers stay private to their owners.
+    pub fn field_marker(self) -> Option<Path> {
+        let field = &self.route().first()?.name;
+        let mut path = self.inventory.target.clone();
+        let last = path.segments.last_mut()?;
+        last.ident = __private::field_module_ident(&last.ident);
+        last.arguments = syn::PathArguments::None;
+        Some(syn::parse_quote!(#path::__markers::#field))
+    }
+
+    /// Project the provider of the immediate child without naming its module.
+    pub fn child_provider(self) -> Type {
+        let root = self.inventory.root();
+        let provider = self.inventory.provider();
+        let slot = self.slot;
+        syn::parse_quote!(<#provider as #root::__private::LeafAt<#slot>>::Source)
     }
 
     /// Project the Rust instruction type without naming its defining module.

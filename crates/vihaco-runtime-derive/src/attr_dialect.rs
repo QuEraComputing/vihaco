@@ -399,7 +399,7 @@ fn emit(dialect: Dialect) -> Result<TokenStream> {
         suffix += 1;
     }
     let slots = runtime_names.iter().enumerate().map(|(slot, runtime)| quote! {
-        impl #root::__private::LeafAt<#slot> for __VihacoDialect { type Instruction = #runtime; }
+        impl #root::__private::LeafAt<#slot> for __VihacoDialect { type Instruction = #runtime; type Source = Self; }
     });
     let dialect_name = &module.ident;
     let records = runtime_names
