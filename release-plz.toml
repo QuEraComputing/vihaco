@@ -80,6 +80,7 @@ changelog_include = [
     "vihaco-abi-derive",
     "vihaco-bytecode",
     "vihaco-cpu",
+    "vihaco-inventory",
     "vihaco-module",
     "vihaco-parser",
     "vihaco-parser-derive",
@@ -124,6 +125,12 @@ version_group = "workspace"
 [[package]]
 name = "vihaco-cpu"
 version_group = "workspace"
+
+[[package]]
+name = "vihaco-inventory"
+version_group = "workspace"
+# As with vihaco-sst, the previous shared tag predates this crate.
+git_tag_name = "{{ package }}-v{{ version }}"
 
 [[package]]
 name = "vihaco-module"
