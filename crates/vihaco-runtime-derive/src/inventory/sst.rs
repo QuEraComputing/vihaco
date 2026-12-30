@@ -11,6 +11,26 @@ use vihaco_inventory::{Composite, Inventory};
 
 use super::generate::ProjectedEntry;
 
+/// Implement `Parse`, `Print`, `Lower` and `Raise` for the composite instruction set.
+///
+/// Both `rx::rf::tone::stop` and `rx::channel::tone::stop` select the same
+/// variant. Each device segment accepts its aliases on input. The generated
+/// print arm uses the first spelling of each segment and lets the leaf write
+/// its mnemonic and operands.
+///
+/// ```text
+/// Self::V_rx__channel__tone__Stop(instruction) => {
+///     out.write_str("rx::channel::tone::")?;
+///     Print::print(instruction, out)
+/// }
+/// ```
+///
+/// `Parse` and `Print` each require the corresponding trait on every member
+/// of the selected phase. `Lower<C>` converts syntax to runtime and `Raise<C>`
+/// converts runtime to syntax. Each preserves the route and forwards the
+/// context to the leaf, whose output must match the opposite phase's type.
+/// For an [empty] inventory, parsing always fails and the other methods
+/// match the uninhabited enum.
 pub(super) fn emit(
     inventory: &Inventory<Composite>,
     rows: &[ProjectedEntry<'_>],

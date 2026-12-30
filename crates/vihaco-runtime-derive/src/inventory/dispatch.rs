@@ -40,6 +40,26 @@ fn step(
     }
 }
 
+/// Implement `Dispatch<C>` for the composite and `DispatchLeaf<slot, I, C>`
+/// for each runtime leaf so a parent can delegate to this composite.
+///
+/// The `Bench` match arm for slot 4 borrows the `rx` rack through `Field`
+/// and forwards the instruction to slot 1 in that rack. With names shortened,
+/// the arm is
+///
+/// ```text
+/// BenchInstruction::V_rx__channel__tone__Stop(instruction) =>
+///     <Rack as DispatchLeaf<1, tone::Stop, C>>::dispatch_leaf(
+///         <Self as Field<Rx>>::get_mut(self), instruction, context
+///     )
+/// ```
+///
+/// Dispatching this leaf requires `Rack` to implement `Step<Channel, tone::Stop, C>`.
+/// Only `Rack` needs to name its private `Channel` marker. Each leaf impl adds
+/// just its own route's bound to the declaration's bounds. The enum dispatcher
+/// requires all routes for the chosen `C: ?Sized`, so a machine can parse
+/// instructions before its author supplies any steps. With no leaves it
+/// matches the empty enum and emits no `DispatchLeaf` impls.
 pub(super) fn emit(
     inventory: &Inventory<Composite>,
     rows: &[ProjectedEntry<'_>],

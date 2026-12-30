@@ -9,6 +9,26 @@ use quote::quote;
 use syn::ext::IdentExt;
 use vihaco_inventory::{Composite, Inventory};
 
+/// Implement `InspectInstruction` on the generated runtime enum.
+///
+/// For `rx::rf::tone::stop`, `rf` aliases the field `channel`. The match arm
+/// for `V_rx__channel__tone__Stop(leaf)` passes this view to the callback
+/// after resolving the mnemonic and borrowing the operands.
+///
+/// ```text
+/// InstructionView {
+///     device_path: &["rx", "channel"],
+///     dialect: "tone",
+///     mnemonic: "stop",
+///     operands: Some(&[]),
+///     leaf,
+/// }
+/// ```
+///
+/// The generator reads the public inventory directly. The emitted arms use
+/// the dialect's `InstructionSpec::MNEMONIC` and `InspectOperands` impl.
+/// A packed leaf reports `None` because its operands cannot be borrowed.
+/// The empty enum uses an exhaustive match with no arms.
 pub(super) fn emit(inventory: &Inventory<Composite>) -> TokenStream {
     let root = inventory.root();
     let runtime = inventory.runtime_ident();

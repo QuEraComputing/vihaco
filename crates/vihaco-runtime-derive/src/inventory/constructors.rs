@@ -9,6 +9,26 @@ use quote::quote_spanned;
 use syn::Ident;
 use vihaco_inventory::{Composite, Inventory};
 
+/// Generate the conversions used by `instruction_at::<Route>().build(leaf)`.
+///
+/// Selecting `field!(Bench::rx::channel)` and building `tone::Stop` picks
+/// slot 4. With the provider and marker names shortened, the conversion is
+///
+/// ```text
+/// impl<Tail> IntoInstruction<BenchInstruction, FieldPath<Rx, Tail>, InstructionSlot<4>>
+///     for tone::Stop
+/// where RackProvider: RouteMatches<1, Tail> {
+///     fn into_instruction(self) -> BenchInstruction {
+///         BenchInstruction::V_rx__channel__tone__Stop(self)
+///     }
+/// }
+/// ```
+///
+/// Each row also implements `RouteMatches<slot, Route>` for the composite's
+/// provider. A direct route uses its field marker. A nested route checks the
+/// tail against the child provider's own slot, here 1 in `Rack`. The parent
+/// slot keeps conversions for repeated leaves distinct. An empty inventory
+/// emits neither impl.
 pub(super) fn emit(
     inventory: &Inventory<Composite>,
     rows: &[ProjectedEntry<'_>],

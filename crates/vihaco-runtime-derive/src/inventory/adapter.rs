@@ -62,6 +62,26 @@ fn payload(inventory: &Inventory<Composite>, leaf: &TokenStream, unit: bool) -> 
     }
 }
 
+/// Connect the composite to its runtime enum with `CompositeCode` and
+/// implement `Record` on the instruction enum for VBC3 encoding and decoding.
+///
+/// For `Bench.rx.channel`, the device codes are 240 and 8. The first dialect
+/// is `tone`, where `Stop` has opcode 1. Its `ROUTES` entry and write arm
+/// therefore use this key even though the leaf occupies slot 4 in `Bench`.
+///
+/// ```text
+/// Route { key: &[240, 8, 0, 1], mnemonic: "stop" }
+/// Self::V_rx__channel__tone__Stop(_) => { out.extend_from_slice(&[240, 8, 0, 1]); }
+/// ```
+///
+/// `Record::parse` reconstructs a unit leaf through `UnitInstruction` and
+/// rejects trailing bytes. Other leaves supply `Payload` for both directions.
+/// Bounds on the enum's phase members defer those requirements until a codec
+/// is used. The blanket `Machine` impl requires the runtime enum to implement `Record`.
+///
+/// If [`keys`] finds a duplicate key or a part outside `u8`, neither impl is emitted.
+/// The facade enables them through `with_bytecode!` and the runtime-only
+/// root discards them. An empty enum has no routes and rejects every record.
 pub(super) fn emit(
     inventory: &Inventory<Composite>,
     rows: &[ProjectedEntry<'_>],

@@ -66,6 +66,33 @@ impl<'a> From<Entry<'a, Composite>> for ProjectedEntry<'a> {
     }
 }
 
+/// Generate all instruction-related items for a composite in one inventory query.
+///
+/// In `crates/vihaco/tests/bytecode_nested.rs`, `Bench` has two `Rack` devices.
+/// Each rack contributes `tone::Play`, `tone::Stop` and `gate::Open` through
+/// its `channel` field. The two `Stop` entries expand to distinct variants.
+///
+/// ```text
+/// Bench slot 1 → tx.channel → Rack slot 1 → V_tx__channel__tone__Stop
+/// Bench slot 4 → rx.channel → Rack slot 1 → V_rx__channel__tone__Stop
+/// ```
+///
+/// The declaration supplies the field markers, `Field` impls, capabilities,
+/// optional `HasProgram` impl and inventory provider. This consumer projects the
+/// published entries in order and picks fresh generic names once. The following
+/// functions are internal emission passes within that single expansion.
+///
+/// | Pass | Generated support |
+/// | --- | --- |
+/// | [`instruction_set`] | The enum and phase types used by the other passes |
+/// | [`inspection::emit`] | Borrowed views of runtime instructions |
+/// | [`adapter::emit`] | VBC3 records for eligible composites |
+/// | [`constructors::emit`] | Conversion from a leaf at a selected field route |
+/// | [`dispatch::emit`] | Calls to direct steps or child dispatch implementations |
+/// | [`sst::emit`] | Parsing, printing and conversion between syntax and runtime |
+///
+/// A composite with no leaves still needs an instruction type. The passes
+/// handle the empty enum individually so no phase trait or leaf bounds are needed.
 fn aggregate(inventory: &Inventory<Composite>) -> TokenStream {
     let rows: Vec<_> = inventory.entries().map(ProjectedEntry::from).collect();
     let root = inventory.root();
@@ -86,7 +113,26 @@ fn aggregate(inventory: &Inventory<Composite>) -> TokenStream {
     quote!(#set #inspection #bytecode #constructors #dispatch #sst)
 }
 
-/// Empty inventories have no phase parameter or associated members.
+/// Define the flat instruction enum and associate its two forms with the machine.
+///
+/// For the two `Stop` routes in [`aggregate`], the enum has these variants
+/// (other variants omitted and the phase parameter shortened to `P`).
+///
+/// ```text
+/// pub enum __vihaco_BenchInstruction<P: __vihaco_BenchInstructionPhase = Runtime> {
+///     V_tx__channel__tone__Stop(P::Instruction1),
+///     V_rx__channel__tone__Stop(P::Instruction4),
+/// }
+/// ```
+///
+/// Each slot contributes one associated type to the phase trait. Its `Runtime`
+/// and `Syntax` impls select the provider's leaf and that leaf's
+/// `InstructionSpec::Syntax`, respectively. The phase and each member must
+/// implement `Clone`, `Debug` and `PartialEq` for the enum's derives.
+///
+/// The `HasInstructionSet` impl preserves the machine's generic bounds and
+/// exposes both forms. The syntax form implements `SurfaceInstruction`.
+/// With no entries, both forms name the same empty enum without a phase parameter.
 fn instruction_set(
     inventory: &Inventory<Composite>,
     rows: &[ProjectedEntry<'_>],
