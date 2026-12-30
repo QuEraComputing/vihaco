@@ -32,7 +32,7 @@
 //! resolved instruction projection. Slots select
 //! `LeafAt` associations; producers never transport leaf type spellings.
 
-use proc_macro2::{Span, TokenStream};
+use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident, quote, quote_spanned};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use syn::{
@@ -42,41 +42,11 @@ use syn::{
     parenthesized,
     parse::{Parse, ParseStream},
 };
-
-/// Derive the fixed companion namespace used to query a component or composite inventory.
-pub(crate) fn module_ident(name: &Ident) -> Ident {
-    format_ident!("__vihaco_inventory_{}", name.unraw(), span = name.span())
-}
-
-#[derive(Clone)]
-pub(crate) struct Segment {
-    pub name: Ident,
-    pub source: Vec<LitStr>,
-}
-
-impl Parse for Segment {
-    /// Read a structural field identifier and its accepted source spellings.
-    fn parse(input: ParseStream) -> Result<Self> {
-        let body;
-        parenthesized!(body in input);
-        let name = body.parse()?;
-        let source;
-        bracketed!(source in body);
-        let source = source
-            .parse_terminated(<LitStr as Parse>::parse, Token![,])?
-            .into_iter()
-            .collect();
-        Ok(Self { name, source })
-    }
-}
-
-impl ToTokens for Segment {
-    /// Serialize a field segment for inventory transport between macro expansions.
-    fn to_tokens(&self, tokens: &mut TokenStream) {
-        let Self { name, source } = self;
-        tokens.extend(quote!((#name [#(#source),*])));
-    }
-}
+pub(crate) use vihaco_inventory::{__private::module_ident, Segment};
+use vihaco_inventory::{
+    __private::{phase_ident, runtime_ident, variant_ident},
+    Record,
+};
 
 #[derive(Clone)]
 pub(crate) struct Request {
@@ -135,52 +105,6 @@ impl ToTokens for Request {
     }
 }
 
-struct Record {
-    segments: Vec<Segment>,
-    dialect: Ident,
-    leaf: Ident,
-    slot: usize,
-    // These are fixed by the originating declarations, even when the
-    // provider assigns a different slot to the leaf at every level.
-    dialect_index: usize,
-    opcode: usize,
-    unit: bool,
-    codes: Vec<LitInt>,
-}
-
-impl Parse for Record {
-    /// Read a producer's structural leaf identity, slot, and device code path.
-    fn parse(input: ParseStream) -> Result<Self> {
-        let body;
-        parenthesized!(body in input);
-        let fields;
-        bracketed!(fields in body);
-        let mut segments = Vec::new();
-        while !fields.is_empty() {
-            segments.push(fields.parse()?);
-        }
-        let dialect = body.parse()?;
-        let leaf = body.parse()?;
-        let slot = body.parse::<LitInt>()?.base10_parse()?;
-        let codes;
-        bracketed!(codes in body);
-        let codes = codes
-            .parse_terminated(LitInt::parse, Token![,])?
-            .into_iter()
-            .collect();
-        Ok(Self {
-            segments,
-            dialect,
-            leaf,
-            slot,
-            codes,
-            dialect_index: body.parse::<LitInt>()?.base10_parse()?,
-            opcode: body.parse::<LitInt>()?.base10_parse()?,
-            unit: body.parse::<syn::LitBool>()?.value,
-        })
-    }
-}
-
 struct Entry {
     record: Record,
     instruction: Type,
@@ -201,29 +125,6 @@ impl Parse for Entry {
             instruction,
             provider: provider.parse()?,
         })
-    }
-}
-
-impl Record {
-    fn at_slot(&self, slot: usize) -> TokenStream {
-        let Self {
-            segments,
-            dialect,
-            leaf,
-            codes,
-            dialect_index,
-            opcode,
-            unit,
-            ..
-        } = self;
-        let slot = LitInt::new(&slot.to_string(), leaf.span());
-        quote!(([#(#segments)*] #dialect #leaf #slot [#(#codes),*] #dialect_index #opcode #unit))
-    }
-}
-
-impl ToTokens for Record {
-    fn to_tokens(&self, tokens: &mut TokenStream) {
-        tokens.extend(self.at_slot(self.slot));
     }
 }
 
@@ -395,9 +296,7 @@ pub(crate) fn collect(input: TokenStream) -> Result<TokenStream> {
             if let Some(position) = current.dialect_index {
                 record.dialect_index = position;
             }
-            let slot = LitInt::new(&record.slot.to_string(), record.leaf.span());
-            let instruction =
-                syn::parse_quote!(<#provider as #root::__private::LeafAt<#slot>>::Instruction);
+            let instruction = record.instruction(root, provider, record.slot);
             record.segments = current
                 .prefix
                 .iter()
@@ -459,16 +358,6 @@ pub(crate) fn producer(module: &Ident, records: TokenStream, provider: bool) -> 
     }
 }
 
-/// Encode the field, dialect, and leaf names into a readable, unambiguous flat variant name.
-pub(crate) fn variant_ident<'a>(names: impl IntoIterator<Item = &'a Ident>, span: Span) -> Ident {
-    let name = names
-        .into_iter()
-        .map(|name| name.unraw().to_string().replace('_', "_u"))
-        .collect::<Vec<_>>()
-        .join("__");
-    format_ident!("V_{name}", span = span)
-}
-
 fn variant(record: &Record) -> Ident {
     let names = record
         .segments
@@ -476,18 +365,6 @@ fn variant(record: &Record) -> Ident {
         .map(|segment| &segment.name)
         .chain([&record.dialect, &record.leaf]);
     variant_ident(names, record.leaf.span())
-}
-
-fn phase_ident(name: &Ident) -> Ident {
-    format_ident!("__vihaco_{}InstructionPhase", name.unraw())
-}
-
-pub(crate) fn runtime_ident(composite: &Ident) -> Ident {
-    format_ident!(
-        "__vihaco_{}Instruction",
-        composite.unraw(),
-        span = composite.span()
-    )
 }
 
 /// Publish collected leaf associations and generate composite instruction machinery.

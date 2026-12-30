@@ -12,6 +12,7 @@ members = [
     "crates/vihaco-abi-derive",
     "crates/vihaco-bytecode",
     "crates/vihaco-doctests",
+    "crates/vihaco-inventory",
     "crates/vihaco-module",
     "crates/vihaco-parser",
     "crates/vihaco-parser-derive",
@@ -38,6 +39,7 @@ vihaco-abi        = { version = "0.9.1", path = "crates/vihaco-abi" }
 vihaco-abi-derive = { version = "0.9.1", path = "crates/vihaco-abi-derive" }
 vihaco-bytecode   = { version = "0.9.1", path = "crates/vihaco-bytecode" }
 vihaco-cpu        = { version = "0.9.1", path = "crates/vihaco-cpu" }
+vihaco-inventory  = { version = "0.9.1", path = "crates/vihaco-inventory" }
 vihaco-module     = { version = "0.9.1", path = "crates/vihaco-module" }
 vihaco-parser     = { version = "0.9.1", path = "crates/vihaco-parser" }
 vihaco-parser-derive = { version = "0.9.1", path = "crates/vihaco-parser-derive" }

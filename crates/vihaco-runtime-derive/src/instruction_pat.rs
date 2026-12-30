@@ -6,7 +6,7 @@ use quote::quote;
 use syn::parse::{Parse, ParseStream};
 use syn::{Error, Pat, Path, Result, Token, parenthesized};
 
-use crate::inventory::{runtime_ident, variant_ident};
+use vihaco_inventory::__private::{runtime_ident, variant_ident};
 
 struct InstructionPattern {
     route: Path,

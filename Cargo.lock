@@ -534,6 +534,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "vihaco-inventory"
+version = "0.9.1"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
+]
+
+[[package]]
 name = "vihaco-module"
 version = "0.9.1"
 dependencies = [
@@ -592,6 +601,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn",
+ "vihaco-inventory",
 ]
 
 [[package]]

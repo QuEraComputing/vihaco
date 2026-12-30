@@ -11,6 +11,7 @@ authors.workspace = true
 proc-macro = true
 
 [dependencies]
+vihaco-inventory = { workspace = true }
 convert_case = "0.6"
 proc-macro2 = "1.0"
 proc-macro-crate = "3"

@@ -4,18 +4,10 @@
 //! Shared marker naming and declaration-path lookup.
 
 use proc_macro2::TokenStream;
-use quote::{format_ident, quote};
-use syn::ext::IdentExt;
-use syn::{Ident, Path, Result};
+use quote::quote;
+use syn::{Path, Result};
 
-/// Derive the reproducible companion namespace used to look up field markers.
-pub(crate) fn module_ident(composite: &Ident) -> Ident {
-    format_ident!(
-        "__vihaco_fields_{}",
-        composite.unraw(),
-        span = composite.span()
-    )
-}
+pub(crate) use vihaco_inventory::__private::field_module_ident as module_ident;
 
 /// Resolve a field declaration or nested route to its nominal marker type.
 pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
