@@ -1,3 +1,3 @@
 struct Missing;
-vihaco_runtime::with_inventory!(Missing => consume);
+vihaco_runtime::generate!(consume for Missing);
 fn main() {}

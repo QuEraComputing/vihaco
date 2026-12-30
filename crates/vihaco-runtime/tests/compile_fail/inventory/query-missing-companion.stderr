@@ -1,5 +1,5 @@
 error[E0433]: cannot find module or crate `__vihaco_inventory_Missing` in this scope
- --> tests/compile_fail/inventory/query-missing-companion.rs:2:33
+ --> tests/compile_fail/inventory/query-missing-companion.rs:2:39
   |
-2 | vihaco_runtime::with_inventory!(Missing => consume);
-  |                                 ^^^^^^^ use of unresolved module or unlinked crate `__vihaco_inventory_Missing`
+2 | vihaco_runtime::generate!(consume for Missing);
+  |                                       ^^^^^^^ use of unresolved module or unlinked crate `__vihaco_inventory_Missing`

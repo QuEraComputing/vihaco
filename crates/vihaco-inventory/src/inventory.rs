@@ -6,7 +6,7 @@
 use crate::{Any, Component, Composite, Entry, Kind, names, transport::Record};
 use syn::{Ident, Path, Type};
 
-/// A complete declaration viewed from the caller of `with_inventory!`.
+/// A complete declaration viewed from the caller of `generate!`.
 pub struct Inventory<K: Kind = Any> {
     pub(crate) origin: proc_macro2::Span,
     kind: K,

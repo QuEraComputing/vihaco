@@ -24,7 +24,7 @@
 //! the collector removes the current request and combines its provider, field
 //! prefix, and device codes with each returned record. Once no requests remain,
 //! it publishes the inventory and invokes the built-in consumer through
-//! `with_inventory!`. `start` uses the same three sections without a response.
+//! `generate!`. `start` uses the same three sections without a response.
 //!
 //! Request rows are `(enumerator; provider; [segments] [codes] dialect_index?)`.
 //! The shared record serializer defines the response rows. The collector

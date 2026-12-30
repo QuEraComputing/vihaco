@@ -11,7 +11,7 @@ A machine author can ask a procedural macro to generate code from a component
 or composite declared in another crate.
 
 ```rust,ignore
-vihaco::with_inventory!(devices::Bench => tools::describe_instructions);
+vihaco::generate!(tools::describe_instructions for devices::Bench);
 ```
 
 The consumer is an ordinary function-like procedural macro. It receives one
@@ -65,7 +65,7 @@ Split this sequence into three steps.
    and a versioned, complete inventory using `macro_magic`. Keep field wiring,
    provider identity checks and capabilities with the declaration. Publish
    empty inventories too. End collection here.
-3. **Consume through `with_inventory!`.** The declaration requests a single
+3. **Consume through `generate!`.** The declaration requests a single
    import. The [built-in consumer](../crates/vihaco-runtime-derive/src/inventory/generate.rs)
    parses the same `Inventory` as a downstream procedural macro and passes
    it to the generators. A component runs coverage checks. A composite
@@ -135,9 +135,9 @@ route markers or borrowing a child's fields directly.
 
 ### Transport and name resolution
 
-- Implement `with_inventory!` in `vihaco-runtime-derive` and re-export it from
-  `vihaco-runtime` with derives enabled and from `vihaco`. Accept a named
-  target and a qualified consumer path separated by `=>`.
+- Implement `generate!` in `vihaco-runtime-derive` and re-export it from
+  `vihaco-runtime` with derives enabled and from `vihaco`. Accept a generator
+  path followed by `for` and a named component or composite.
 - Reuse the companion lookup rules in
   [the composite macro](../crates/vihaco-runtime-derive/src/composite/mod.rs).
   Retain the existing requirement for matching companion re-exports when
@@ -201,7 +201,7 @@ collection. Add round-trip tests for empty and populated inventories and
 spanned errors for malformed records and unsupported versions. Verify that
 existing declarations still compile without a direct `macro_magic` dependency.
 
-#### 5. `feat: expose with_inventory! to downstream procedural macros`
+#### 5. `feat: expose generate! to downstream procedural macros`
 
 Implement target lookup, provider checks, caller context and callback
 forwarding. Re-export the macro from both framework roots. Add an independent
@@ -245,7 +245,7 @@ commit 1, duplicate and oversized keys, zero-operand leaves and missing
 payload diagnostics. Verify the runtime-only fixture still builds without
 `vihaco-bytecode`.
 
-#### 9. `refactor: invoke built-in generators through with_inventory!`
+#### 9. `refactor: invoke built-in generators through generate!`
 
 Emit one import per declaration and parse the published inventory once in
 each built-in consumer. Remove the direct call from collection to generation
@@ -258,7 +258,7 @@ replacing it changes path resolution or diagnostics.
 
 #### 10. `docs: explain how to consume a Vihaco instruction inventory`
 
-Complete the rustdoc for `Inventory` and `with_inventory!`. Walk through the
+Complete the rustdoc for `Inventory` and `generate!`. Walk through the
 tested consumer from commit 5, including companion re-exports, concrete
 generic targets and the difference between slots and VBC3 keys. Run the
 workspace checks below and review the completion criteria against the series.
@@ -269,7 +269,7 @@ workspace checks below and review the completion criteria against the series.
       round trips and VBC3 bytes remain unchanged. Runtime-only users acquire
       no bytecode dependency.
 - [x] Built-in consumers receive the published inventory through
-      `with_inventory!`. They have no access to private collector state.
+      `generate!`. They have no access to private collector state.
 - [x] An independent consumer uses the documented API for both components
       and composites, including repeated leaves and associated-type projections.
 - [x] Fixtures cover empty and generic declarations, aliases, private fields,
@@ -301,7 +301,7 @@ Including type checking, the minimum passing limit rose from 13 to 14.
 
 Investigate a function-level `#[inventory_macro]` separately. Its goal is to
 let users write `my_crate::generate_xyz!(Machine)` while using the same
-`with_inventory!` protocol. Evaluate callback resolution under renames and
+`generate!` protocol. Evaluate callback resolution under renames and
 transitive re-exports before choosing a wrapper design. This plan requires
 no wrapper or extra facade crate from downstream authors.
 
