@@ -55,3 +55,34 @@ impl<I> rt::Step<rt::field!(Machine::r#type), I> for Machine
 where Cpu: rt::Execute<I, Message = (), Error = std::convert::Infallible> {
     fn step(&mut self, instruction: &I, _: &()) -> rt::eyre::Result<()> { rt::Execute::execute(&mut self.r#type, instruction, ())?; Ok(()) }
 }
+
+// The renamed runtime is the only framework dependency. In particular this
+// crate has no direct dependency on eyre.
+#[derive(rt::Message)]
+struct Recorded<T>(T)
+where
+    T: 'static;
+
+struct Recorder<T>(Option<T>);
+
+#[rt::observe(Recorded<T>)]
+impl<T> Recorder<T>
+where
+    T: Clone + 'static,
+{
+    fn observe_recorded(&mut self, value: &Recorded<T>) -> rt::eyre::Result<rt::Effects<()>> {
+        self.0 = Some(value.0.clone());
+        Ok(rt::Effects::none())
+    }
+}
+
+#[test]
+fn generic_observer_and_message_keep_their_bounds() {
+    fn assert_message<M: rt::Message>() {}
+    assert_message::<Recorded<String>>();
+
+    let mut recorder = Recorder(None);
+    let value = Recorded(String::from("recorded"));
+    let _ = rt::Observe::observe(&mut recorder, &value).unwrap();
+    assert_eq!(recorder.0, Some(value.0));
+}

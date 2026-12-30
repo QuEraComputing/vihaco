@@ -11,7 +11,7 @@ const OUTPUT_ERROR: &str = "observer handlers must return Result<Effects<Effect>
 pub(super) struct Handler<'a> {
     pub method: &'a ImplItemFn,
     pub effect: &'a Type,
-    pub error: Type,
+    pub error: Option<&'a Type>,
 }
 
 impl<'a> Handler<'a> {
@@ -41,8 +41,16 @@ impl<'a> Handler<'a> {
         matches!(self.effect, Type::Tuple(tuple) if tuple.elems.is_empty())
     }
 
-    pub fn check_error(&self, expected: &Type, event: &str) -> Result<()> {
-        if !super::equivalence::types_equivalent(expected, &self.error) {
+    pub fn check_error(&self, first: &Self, default: &Type, event: &str) -> Result<()> {
+        // Compare the conventional eyre path and the runtime re-export as
+        // the same default when mixing short and explicit Result signatures.
+        let equivalent = super::equivalence::types_equivalent;
+        let expected = first.error.unwrap_or(default);
+        let actual = self.error.unwrap_or(default);
+        let is_default = |ty: &Type| {
+            equivalent(ty, default) || equivalent(ty, &syn::parse_quote!(::eyre::Report))
+        };
+        if !(equivalent(expected, actual) || is_default(expected) && is_default(actual)) {
             return Err(Error::new_spanned(
                 &self.method.sig.output,
                 format!(
@@ -74,7 +82,7 @@ fn type_argument(argument: &GenericArgument) -> Result<&Type> {
 }
 
 /// A single argument denotes the eyre Result alias.
-fn parse_output(ty: &Type) -> Result<(&Type, Type)> {
+fn parse_output(ty: &Type) -> Result<(&Type, Option<&Type>)> {
     let result = &arguments(ty, "Result")?.args;
     if !(1..=2).contains(&result.len()) {
         return Err(Error::new_spanned(ty, OUTPUT_ERROR));
@@ -84,10 +92,7 @@ fn parse_output(ty: &Type) -> Result<(&Type, Type)> {
     let Some(GenericArgument::Type(effect)) = effects.first().filter(|_| effects.len() == 1) else {
         return Err(Error::new_spanned(success, OUTPUT_ERROR));
     };
-    let error = match result.get(1) {
-        Some(arg) => type_argument(arg)?.clone(),
-        None => syn::parse_quote!(::eyre::Report),
-    };
+    let error = result.get(1).map(type_argument).transpose()?;
     Ok((effect, error))
 }
 

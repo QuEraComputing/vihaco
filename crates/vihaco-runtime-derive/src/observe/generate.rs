@@ -35,11 +35,12 @@ pub(super) fn emit(
     error: &Type,
 ) -> TokenStream {
     let self_ty = &item.self_ty;
+    let (impl_generics, _, where_clause) = item.generics.split_for_impl();
     let calls = handlers
         .iter()
         .map(|handler| follow_up(root, handler, effect));
     quote! {
-        impl #root::Observe<#event> for #self_ty {
+        impl #impl_generics #root::Observe<#event> for #self_ty #where_clause {
             type Effect = #effect;
             type Error = #error;
 

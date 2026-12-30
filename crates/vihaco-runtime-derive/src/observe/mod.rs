@@ -122,10 +122,11 @@ fn expand_event(
             ),
         )
     })?;
+    let default_error = syn::parse_quote!(#root::eyre::Report);
     let mut handlers = vec![Handler::parse(method)?];
     for method in methods {
         let handler = Handler::parse(method)?;
-        handler.check_error(&handlers[0].error, &name)?;
+        handler.check_error(&handlers[0], &default_error, &name)?;
         handlers.push(handler);
     }
     let composed =
@@ -144,7 +145,7 @@ fn expand_event(
         event,
         &handlers,
         effect,
-        &handlers[0].error,
+        handlers[0].error.unwrap_or(&default_error),
     ))
 }
 
@@ -168,14 +169,27 @@ mod tests {
     }
 
     #[test]
+    fn accepts_explicit_and_default_eyre_errors() {
+        for error in [quote!(eyre::Report), quote!(::rt::eyre::Report)] {
+            expand(quote!(Tick, effect = ()), quote! {
+                #[vihaco(crate = ::rt)]
+                impl Recorder {
+                    fn observe_tick(&mut self, _: &Tick) -> Result<Effects<()>> { todo!() }
+                    fn observe_tick_last(&mut self, _: &Tick) -> Result<Effects<()>, #error> { todo!() }
+                }
+            }).unwrap();
+        }
+    }
+
+    #[test]
     fn incompatible_error_types_are_reported_on_the_later_handler() {
         let err = expand(
             quote!(Tick, effect = ()),
             quote! {
-                #[vihaco(crate=crate)]
+                #[vihaco(crate = crate)]
                 impl Recorder {
-                    fn observe_tick(&mut self,t:&Tick)->Result<Effects<()>,First> { todo!() }
-                    fn observe_tick_last(&mut self,t:&Tick)->Result<Effects<()>,Second> { todo!() }
+                    fn observe_tick(&mut self, _: &Tick) -> Result<Effects<()>, First> { todo!() }
+                    fn observe_tick_last(&mut self, _: &Tick) -> Result<Effects<()>, Second> { todo!() }
                 }
             },
         )

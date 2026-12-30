@@ -11,7 +11,8 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
     let input: DeriveInput = syn::parse2(input)?;
     let root = resolve_root(&input.attrs)?;
     let ident = input.ident;
+    let (impl_generics, type_generics, where_clause) = input.generics.split_for_impl();
     Ok(quote! {
-        impl #root::runtime::Message for #ident {}
+        impl #impl_generics #root::runtime::Message for #ident #type_generics #where_clause {}
     })
 }
