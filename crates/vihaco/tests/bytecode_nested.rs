@@ -67,6 +67,28 @@ pub struct Bench {
     rx: Rack,
 }
 
+#[test]
+fn nested_slots_are_local_to_the_provider() {
+    use vihaco::__private::{HasInventory, LeafAt};
+
+    fn check<M: HasInventory, const SLOT: usize, I>(codes: &[u8])
+    where
+        M::Provider: LeafAt<SLOT, Instruction = I>,
+    {
+        assert_eq!(<M::Provider as LeafAt<SLOT>>::DEVICE_CODES, codes);
+    }
+
+    check::<Rack, 0, tone::Play>(&[8]);
+    check::<Rack, 1, tone::Stop>(&[8]);
+    check::<Rack, 2, gate::Open>(&[8]);
+    check::<Bench, 0, tone::Play>(&[19, 8]);
+    check::<Bench, 1, tone::Stop>(&[19, 8]);
+    check::<Bench, 2, gate::Open>(&[19, 8]);
+    check::<Bench, 3, tone::Play>(&[240, 8]);
+    check::<Bench, 4, tone::Stop>(&[240, 8]);
+    check::<Bench, 5, gate::Open>(&[240, 8]);
+}
+
 #[derive(Debug, Default, PartialEq)]
 pub struct Rate(u32);
 
