@@ -267,6 +267,20 @@ mod published {
         assert_eq!(ROWS[2], (2, 0, &["second"][..], &[6][..], "add"));
     }
 
+    mod renamed {
+        use producer::Encapsulated as Machine;
+        use producer::__vihaco_inventory_Encapsulated as __vihaco_inventory_Machine;
+
+        rt::with_inventory!(Machine => probe::leaf_types);
+
+        #[test]
+        fn companion_follows_the_import_name() {
+            use producer::arithmetic::{Add, Halt};
+            let _: Target = Machine::new();
+            let _: Leaves = (Add(1), Halt, Add(2), Halt);
+        }
+    }
+
     mod private {
         rt::with_inventory!(producer::PrivateDevice => probe::leaf_types);
         #[test]

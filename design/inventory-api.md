@@ -1,7 +1,9 @@
 # A shared instruction inventory for procedural macros
 
-Proposed implementation plan for [#259](https://github.com/QuEraComputing/vihaco/issues/259),
-based on `design/indexed-sst-v3-bytecode`.
+Implementation plan for [#259](https://github.com/QuEraComputing/vihaco/issues/259),
+based on `design/indexed-sst-v3-bytecode`. For the implemented API, see
+[the consumer guide](../docs/src/pages/guide/composites.md#generate-code-from-the-instruction-inventory)
+and [the cross-crate example](../crates/vihaco-runtime/tests/fixtures/dialects/probe/src/lib.rs).
 
 ## Consumer experience
 
@@ -48,10 +50,10 @@ in the independent fixture, with no access to collector internals.
 
 ## Publication and import
 
-Today [the collector](../crates/vihaco-runtime-derive/src/inventory.rs)
-finishes by calling `emit(collection)`. That function publishes the provider
-and passes its private entries directly to `aggregate`. An external consumer
-cannot reproduce that call from the exported rows alone.
+Before this change [the collector](../crates/vihaco-runtime-derive/src/inventory.rs)
+finished by calling `emit(collection)`. That function published the provider
+and passed its private entries directly to `aggregate`. An external consumer
+could not reproduce that call from the exported rows alone.
 
 Split this sequence into three steps.
 
@@ -63,25 +65,23 @@ Split this sequence into three steps.
    and a versioned, complete inventory using `macro_magic`. Keep field wiring,
    provider identity checks and capabilities with the declaration. Publish
    empty inventories too. End collection here.
-3. **Consume through `with_inventory!`.** The declaration emits the same
-   invocation a downstream author can write. The macro locates the companion,
-   forwards the exported records and caller context to the requested consumer,
-   and lets Rust expand that consumer. Importing an inventory never queries
-   its children again.
+3. **Consume through `with_inventory!`.** The declaration requests a single
+   import. The [built-in consumer](../crates/vihaco-runtime-derive/src/inventory/generate.rs)
+   parses the same `Inventory` as a downstream procedural macro and passes
+   it to the generators. A component runs coverage checks. A composite
+   generates its instruction set, dispatch, SST, inspection and VBC3 support.
+   Importing an inventory never queries its children again.
 
-For example, a composite could request all its built-in implementations
-with a single invocation.
+The compiler resolves external requests through the companion and checks
+the provider against the target. The declaration already knows its own
+export and uses its lexical macro name internally. This avoids ambiguous
+glob imports, permits function-local declarations and keeps generic
+parameters inside the generated impls. Both paths invoke the same export
+and forward the same input to the consumer.
 
-```rust,ignore
-vihaco::with_inventory!(Bench => vihaco::__private::generate_composite);
-```
-
-Start with one import per declaration. The built-in consumer parses
-`Inventory` once and passes `&Inventory` to separate generator functions.
-This avoids transmitting a large inventory once per generator. Each function
-must also work on its own. Keep component execution coverage in a corresponding
-component consumer. Preserve the original conditional compilation gates on
-publication and consumption.
+The export adapter expects `macro_magic` 0.6 to emit a macro and a re-export.
+Check that shape when upgrading it. The private `__enumerate!` continuation
+still collects children. Only completed inventories cross the public API.
 
 ## What an inventory must preserve
 
@@ -158,7 +158,7 @@ route markers or borrowing a child's fields directly.
 
 ## Implementation commits
 
-Each numbered item is one proposed commit, in dependency order. Keep each
+Each numbered item is one commit, in dependency order. Keep each
 commit buildable and include its tests. Commit 5 proves the downstream API
 before the built-ins depend on it. Commit 9 switches the built-ins to the
 published inventory once every generator accepts the public model.
@@ -265,17 +265,17 @@ workspace checks below and review the completion criteria against the series.
 
 ## Completion criteria
 
-- [ ] Existing macro invocations, generated names, dispatch behavior, SST
+- [x] Existing macro invocations, generated names, dispatch behavior, SST
       round trips and VBC3 bytes remain unchanged. Runtime-only users acquire
       no bytecode dependency.
-- [ ] Built-in consumers receive the published inventory through
+- [x] Built-in consumers receive the published inventory through
       `with_inventory!`. They have no access to private collector state.
-- [ ] An independent consumer uses the documented API for both components
+- [x] An independent consumer uses the documented API for both components
       and composites, including repeated leaves and associated-type projections.
-- [ ] Fixtures cover empty and generic declarations, aliases, private fields,
+- [x] Fixtures cover empty and generic declarations, aliases, private fields,
       renamed dependencies, explicit roots and incorrect companions. Review
       diagnostic changes individually and retain the existing trybuild snapshots.
-- [ ] Formatting, Clippy, workspace tests, doctests and SPDX checks pass.
+- [x] Formatting, Clippy, workspace tests, doctests and SPDX checks pass.
 
 ```sh
 cargo fmt --all -- --check
@@ -284,6 +284,18 @@ cargo nextest run --workspace --all-targets
 cargo test --workspace --doc
 hawkeye check
 ```
+
+### Expansion and build cost
+
+On this machine a clean offline build of the `bytecode_nested` test took
+8.69 s at commit 1 and 10.62 s at commit 9. These are single observations
+with separate empty target directories, including dependency builds.
+The command was `cargo test --offline -p vihaco --test bytecode_nested --no-run`.
+
+Compiling that test with increasing `recursion_limit` values, macro expansion
+first succeeded at 10 before the switch and 14 after it. The four extra
+expansions are the query, export, forwarding macro and built-in consumer.
+Including type checking, the minimum passing limit rose from 13 to 14.
 
 ## Follow-up work
 

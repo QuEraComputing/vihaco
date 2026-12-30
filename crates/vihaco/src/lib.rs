@@ -80,6 +80,8 @@ pub use runtime::field;
 /// Match a routed composite instruction. See [`runtime::instruction_pat`].
 pub use runtime::instruction_pat;
 
+/// Pass a component or composite inventory to a procedural macro.
+/// See [`runtime::with_inventory`] for path and re-export rules.
 pub use runtime::with_inventory;
 
 /// Declare instruction leaves with phase-aware parsers.
