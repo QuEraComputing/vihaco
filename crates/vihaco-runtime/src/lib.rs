@@ -362,6 +362,14 @@ pub use vihaco_runtime_derive::field;
 #[cfg(feature = "derive")]
 pub use vihaco_runtime_derive::instruction_pat;
 
+/// Invoke a procedural macro with the inventory of a named component or composite.
+///
+/// Use `with_inventory!(path::Machine => tools::consumer)`. The consumer can
+/// parse its input as `vihaco_inventory::Inventory`. As with device fields,
+/// renamed declarations need matching inventory companion imports.
+#[cfg(feature = "derive")]
+pub use vihaco_runtime_derive::with_inventory;
+
 mod stack;
 
 pub use stack::{HasOperandStack, InputCount, PopFromStack, PushToStack, StackInputCount};

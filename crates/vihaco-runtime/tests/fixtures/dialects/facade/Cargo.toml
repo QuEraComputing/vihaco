@@ -5,4 +5,5 @@ edition = "2024"
 publish = false
 
 [dependencies]
+probe = { package = "inventory-probe", path = "../probe" }
 vm = { package = "vihaco", path = "../../../../../vihaco" }

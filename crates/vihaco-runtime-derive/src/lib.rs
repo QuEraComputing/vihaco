@@ -69,6 +69,14 @@ pub fn field(input: TokenStream) -> TokenStream {
 }
 
 mod inventory;
+mod query;
+
+/// Forward a published component or composite inventory to a procedural macro.
+#[proc_macro]
+pub fn with_inventory(input: TokenStream) -> TokenStream {
+    let query = syn::parse_macro_input!(input as query::Query);
+    query.expand().into()
+}
 
 mod instruction_pat;
 

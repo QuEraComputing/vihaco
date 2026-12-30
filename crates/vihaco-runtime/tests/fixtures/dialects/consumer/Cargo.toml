@@ -5,5 +5,6 @@ edition = "2024"
 publish = false
 
 [dependencies]
+probe = { package = "inventory-probe", path = "../probe" }
 rt = { package = "vihaco-runtime", path = "../../../.." }
 producer = { package = "dialect-producer", path = "../producer" }

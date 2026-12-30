@@ -80,6 +80,8 @@ pub use runtime::field;
 /// Match a routed composite instruction. See [`runtime::instruction_pat`].
 pub use runtime::instruction_pat;
 
+pub use runtime::with_inventory;
+
 /// Declare instruction leaves with phase-aware parsers.
 /// See [`runtime::dialect`] for the `#[vihaco(crate = path)]` framework-root override.
 ///
