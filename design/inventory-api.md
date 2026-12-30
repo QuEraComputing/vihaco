@@ -156,35 +156,112 @@ route markers or borrowing a child's fields directly.
   errors. Document the public input syntax and supported paths. Keep internal
   token framing and continuation state out of consumer code.
 
-## Implementation sequence
+## Implementation commits
 
-1. **Pin current behavior.** Extend the nested fixture to check the instruction
-   projected at each parent and child slot alongside its existing byte
-   assertions. Record existing compile-fail diagnostics and check the renamed,
-   facade and indirect dependency fixtures.
-2. **Extract the model.** Move structural records, naming rules and projection
-   helpers into the new crate. Give collection an explicit finish step that
-   returns a complete inventory. Test ordering, prefix composition, empty
-   inventories, distinct child slots and versioned token round trips.
-3. **Publish and query.** Add `with_inventory!` and the independent consumer
-   fixture. Import a component with a private dialect and a cross-crate
-   composite with private destinations. Verify the generated types, aliases,
-   routes and device codes. Query the same declaration twice with different
-   consumers to catch helper-name collisions.
-4. **Migrate the built-ins.** Move coverage, aggregate types and constructors,
-   dispatch, SST parsing/printing/lowering/raising, inspection and
-   [the VBC3 adapter](../crates/vihaco-runtime-derive/src/inventory/adapter.rs)
-   onto the public model. Replace the direct call from collection with the
-   generated import. Remove any alternate path from generators to collector
-   state. Compile the same inspection generator source in the independent
-   fixture and parse its output as a Rust impl there, avoiding a duplicate
-   impl on the machine. Keep SST enabled and preserve the facade's
-   `with_bytecode!` gate, deferred payload bounds and behavior for duplicate
-   or oversized keys.
-5. **Document and verify.** Publish rustdoc for the library and macro, a
-   worked downstream example and the companion re-export rules. Run the
-   workspace checks below. Compare expansion depth and clean build time for
-   a representative nested machine before removing any remaining callbacks.
+Each numbered item is one proposed commit, in dependency order. Keep each
+commit buildable and include its tests. Commit 5 proves the downstream API
+before the built-ins depend on it. Commit 9 switches the built-ins to the
+published inventory once every generator accepts the public model.
+
+### Phase 1 · Pin current behavior
+
+#### 1. `test: pin nested inventory slots and VBC3 keys`
+
+Extend `bytecode_nested` with type assertions for the parent and child slots
+in the table above. Keep the existing byte assertions. Record expansion depth
+and clean build time for this fixture so commit 9 has a baseline. Run the
+existing inventory trybuild cases and isolated dependency fixtures, including
+`uses_child_steps_for_private_cross_crate_destinations` for nested dispatch.
+
+### Phase 2 · Extract the model
+
+#### 2. `feat: add the vihaco-inventory library and projection helpers`
+
+Register the new workspace crate and move the structural records, route
+segments, naming rules and type projections into it. Share variant naming
+with `instruction_pat!`. Test raw identifiers, underscores, source aliases,
+generic target paths and runtime and syntax projections. Verify the library
+builds independently of `vihaco-runtime`.
+
+#### 3. `refactor: finish collection into an ordered Inventory`
+
+Give the collector a finish step that assigns local slots while retaining
+immediate child slots, route prefixes and originating dialect data. Build
+provider associations from the same ordering. Keep the existing generation
+path working during migration. Test empty, repeated and nested children,
+including the slot mapping from commit 1.
+
+### Phase 3 · Publish and query
+
+#### 4. `feat: publish versioned component and composite inventories`
+
+Use `macro_magic` to export the completed records beside the existing
+companion provider. Keep the child enumerator available for recursive
+collection. Add round-trip tests for empty and populated inventories and
+spanned errors for malformed records and unsupported versions. Verify that
+existing declarations still compile without a direct `macro_magic` dependency.
+
+#### 5. `feat: expose with_inventory! to downstream procedural macros`
+
+Implement target lookup, provider checks, caller context and callback
+forwarding. Re-export the macro from both framework roots. Add an independent
+proc-macro consumer and exercise it in the
+[cross-crate fixtures](../crates/vihaco-runtime/tests/fixtures/dialects).
+Check projected types, aliases and device codes for a private dialect and
+nested private destinations. Query one machine twice with different consumers.
+Cover absolute paths shadowed by local modules, renamed dependencies, explicit
+roots, missing companions and incorrect aliases.
+
+### Phase 4 · Migrate the built-ins
+
+For commits 6–8, pass the completed `&Inventory` from commit 3 to each
+migrated generator. Keep the invocation site stable so each diff isolates
+changes to the generator's inputs. Each commit replaces the corresponding
+emission code to avoid duplicate impls.
+
+#### 6. `refactor: generate instruction sets and dispatch from Inventory`
+
+Move component coverage, aggregate phases, constructors, route matching
+and dispatch to public accessors. Check generic bounds, async-only and
+dual-mode coverage, repeated destinations, private nested dispatch and
+empty aggregates. Run `generated_instruction_sets` and `typed_declarations`,
+including their compile-fail cases.
+
+#### 7. `refactor: generate SST and inspection from Inventory`
+
+Move parsing, printing, lowering, raising and inspection to the public API.
+Keep SST enabled. Exercise `instruction_lowering` and `sst_print_round_trip`
+to verify aliases, canonical output and context forwarding. Compile the
+same inspection generator source in the independent consumer from commit 5.
+Parse its output as a Rust impl in the fixture. This checks that the generator
+can run independently and avoids emitting a duplicate impl.
+
+#### 8. `refactor: derive VBC3 records from Inventory`
+
+Move [the VBC3 adapter](../crates/vihaco-runtime-derive/src/inventory/adapter.rs)
+to the public route and opcode accessors. Preserve the facade's
+`with_bytecode!` gate and deferred payload bounds. Check the exact bytes from
+commit 1, duplicate and oversized keys, zero-operand leaves and missing
+payload diagnostics. Verify the runtime-only fixture still builds without
+`vihaco-bytecode`.
+
+#### 9. `refactor: invoke built-in generators through with_inventory!`
+
+Emit one import per declaration and parse the published inventory once in
+each built-in consumer. Remove the direct call from collection to generation
+and any temporary adapters. Preserve conditional compilation and framework
+overrides. Run the cross-crate and trybuild suites, then compare expansion
+depth and clean build time with commit 1. Retain the child enumerator if
+replacing it changes path resolution or diagnostics.
+
+### Phase 5 · Document and verify
+
+#### 10. `docs: explain how to consume a Vihaco instruction inventory`
+
+Complete the rustdoc for `Inventory` and `with_inventory!`. Walk through the
+tested consumer from commit 5, including companion re-exports, concrete
+generic targets and the difference between slots and VBC3 keys. Run the
+workspace checks below and review the completion criteria against the series.
 
 ## Completion criteria
 
