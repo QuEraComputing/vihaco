@@ -370,6 +370,34 @@ fn invalid_binary_bindings() {
 }
 
 #[test]
+fn shared_parameter_and_field_names_are_checked_by_string_id() -> Result<()> {
+    let mut module = source(
+        r#"sst v3
+.section main
+.header
+    .type @A struct(shared: u64)
+    .type @B struct(shared: u64)
+    .func @left(shared: @A) -> u64, locals 1
+    .func @right(shared: @B) -> u64, locals 1
+.text
+@left: execution::program::halt
+@right: execution::program::halt
+"#,
+    )?;
+    let id = module.functions[0].signature.params[0].name as usize;
+    module.strings[id] = "shared".repeat(4096);
+    let mut bytes = image(&module)?;
+    assert_eq!(load(&bytes)?, module);
+
+    let offset = bytes.windows(6).position(|s| s == b"shared").unwrap();
+    bytes[offset] = b' ';
+    assert!(load(&bytes).is_err());
+    module.strings[id].replace_range(..1, " ");
+    assert!(image(&module).is_err());
+    Ok(())
+}
+
+#[test]
 fn names_and_literal_data_have_different_rules() -> Result<()> {
     let mut module = source("sst v3\n.section main\n.text\n@ok: execution::program::halt\n")?;
     module.strings.push("literal with spaces\0".to_owned());

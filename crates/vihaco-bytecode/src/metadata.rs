@@ -122,11 +122,21 @@ fn validate_names<'a>(
         strings.iter().all(|s| unique.insert(s)),
         "duplicate interned string"
     );
-    let check = |id: u32| -> Result<()> {
-        ensure!(
-            strings.get(id as usize).is_some_and(|s| is_program_name(s)),
-            "invalid name at string {id}"
-        );
+    // A long parameter or field name can be shared by many declarations.
+    // Check the spelling once, only when the string is used as a name.
+    let mut checked = vec![false; strings.len()];
+    let mut check = |id: u32| -> Result<()> {
+        let index = id as usize;
+        let valid = checked
+            .get_mut(index)
+            .ok_or_else(|| eyre::eyre!("invalid name at string {id}"))?;
+        if !*valid {
+            ensure!(
+                is_program_name(&strings[index]),
+                "invalid name at string {id}"
+            );
+            *valid = true;
+        }
         Ok(())
     };
     for label in labels {

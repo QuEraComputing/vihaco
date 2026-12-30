@@ -131,6 +131,33 @@ fn invalid_declarations_keep_their_locations() {
 }
 
 #[test]
+fn field_names_are_unique_by_spelling_within_each_struct() -> eyre::Result<()> {
+    let mut m = ProgramHeader::new().finish(NoInfo)?;
+    m.strings = ["Left", "Right", "key", "key"].map(String::from).into();
+    let field = |name| vihaco_module::module::FieldInfo {
+        name,
+        ty: TypeRef::StringRef,
+    };
+    m.types = [0, 1]
+        .map(|name| TypeDef {
+            name: Some(name),
+            kind: TypeKind::Struct(vec![field(2)]),
+        })
+        .into();
+    m.validate_types()?;
+    for other in [2, 3] {
+        m.types[1].kind = TypeKind::Struct(vec![field(2), field(other)]);
+        assert!(
+            m.validate_types()
+                .unwrap_err()
+                .to_string()
+                .contains("duplicate field")
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn anonymous_cycles_and_duplicate_entries_are_rejected() -> eyre::Result<()> {
     let mut m = ProgramHeader::new().finish(NoInfo)?;
     let array = |elem| TypeDef {
