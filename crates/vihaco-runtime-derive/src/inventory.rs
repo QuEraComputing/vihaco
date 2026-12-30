@@ -41,10 +41,7 @@ use syn::{
     parse::{Parse, ParseStream},
 };
 pub(crate) use vihaco_inventory::{__private::module_ident, Segment};
-use vihaco_inventory::{
-    __private::{phase_ident, runtime_ident},
-    Inventory, Kind, Record,
-};
+use vihaco_inventory::{Inventory, Kind, Record};
 
 #[derive(Clone)]
 pub(crate) struct Request {
@@ -407,7 +404,7 @@ fn emit(inventory: &Inventory, entries: &[Entry]) -> Result<TokenStream> {
     });
     let (impl_generics, type_generics, where_clause) = item.generics.split_for_impl();
     let generated = match inventory.kind() {
-        Kind::Composite => aggregate(inventory, entries)?,
+        Kind::Composite => aggregate(inventory)?,
         Kind::Component => coverage(inventory),
     };
     Ok(quote! {
@@ -445,7 +442,7 @@ fn coverage(inventory: &Inventory) -> TokenStream {
 }
 
 /// Generate a phase-aware flat enum, lowering, qualified parsing, and runtime Step dispatch.
-fn aggregate(inventory: &Inventory, entries: &[Entry]) -> Result<TokenStream> {
+fn aggregate(inventory: &Inventory) -> Result<TokenStream> {
     let root = inventory.root();
     let item = inventory.signature();
     let name = &item.ident;
@@ -546,15 +543,7 @@ fn aggregate(inventory: &Inventory, entries: &[Entry]) -> Result<TokenStream> {
         )
     };
     let sst = sst::emit(inventory, &phase_parameter, &context_parameter);
-    let bytecode = adapter::emit(
-        root,
-        item,
-        entries,
-        &variants,
-        &types,
-        &members,
-        &phase_parameter,
-    );
+    let bytecode = adapter::emit(inventory, &phase_parameter);
     let inspection = inspection::emit(inventory);
     // A distinct inventory slot keeps constructor impls disjoint during
     // coherence checking, including when leaf types resolve in another crate.
@@ -584,7 +573,7 @@ fn aggregate(inventory: &Inventory, entries: &[Entry]) -> Result<TokenStream> {
             }
         },
     );
-    let dispatch_body = if entries.is_empty() {
+    let dispatch_body = if variants.is_empty() {
         quote!(match *instruction {})
     } else {
         quote!(match instruction { #(#arms),* })
@@ -677,9 +666,9 @@ mod tests {
             item,
             syn::parse_quote!(Machine<T>),
             root,
-            vec![entry.record.clone()],
+            vec![entry.record],
         );
-        let output: syn::File = syn::parse2(aggregate(&inventory, &[entry]).unwrap()).unwrap();
+        let output: syn::File = syn::parse2(aggregate(&inventory).unwrap()).unwrap();
         let implementation = output
             .items
             .iter()

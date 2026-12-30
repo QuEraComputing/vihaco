@@ -3,58 +3,52 @@
 
 //! Generate record conversion from the same rows used for runtime dispatch.
 
-use super::{Entry, Record, phase_ident, runtime_ident};
 use proc_macro2::TokenStream;
 use quote::quote;
 use std::collections::HashSet;
-use syn::{Ident, ItemStruct, Path, Type};
+use syn::Ident;
+use vihaco_inventory::Inventory;
 
 /// Only composites with distinct, byte-sized routes can be encoded.
 /// Other composites retain their normal execution and SST implementations.
-fn keys<'a>(records: impl Iterator<Item = &'a Record>) -> Option<Vec<Vec<u8>>> {
+fn keys(inventory: &Inventory) -> Option<Vec<Vec<u8>>> {
     let mut seen = HashSet::new();
-    records
+    inventory
+        .entries()
         .map(|row| {
             let mut bytes = row
-                .codes
+                .device_codes()
                 .iter()
                 .map(|code| code.base10_parse::<u8>().ok())
                 .collect::<Option<Vec<_>>>()?;
-            bytes.push(u8::try_from(row.dialect_index).ok()?);
-            bytes.push(u8::try_from(row.opcode).ok()?);
+            bytes.push(u8::try_from(row.dialect_index()).ok()?);
+            bytes.push(u8::try_from(row.opcode()).ok()?);
             seen.insert(bytes.clone()).then_some(bytes)
         })
         .collect()
 }
 
-pub(super) fn emit(
-    root: &Path,
-    item: &ItemStruct,
-    entries: &[Entry],
-    variants: &[Ident],
-    types: &[Type],
-    members: &[Ident],
-    phase_parameter: &Ident,
-) -> TokenStream {
+pub(super) fn emit(inventory: &Inventory, phase_parameter: &Ident) -> TokenStream {
+    let root = inventory.root();
+    let item = inventory.signature();
     let name = &item.ident;
-    let runtime = runtime_ident(name);
-    let phase = phase_ident(name);
+    let runtime = inventory.runtime_ident();
+    let phase = inventory.phase_ident();
     let (impl_generics, type_generics, where_clause) = item.generics.split_for_impl();
-    let Some(keys) = keys(entries.iter().map(|e| &e.record)) else {
+    let Some(keys) = keys(inventory) else {
         return TokenStream::new();
     };
     let mut bounds = Vec::new();
     let mut writes = Vec::new();
     let mut reads = Vec::new();
     let mut routes = Vec::new();
-    for (i, entry) in entries.iter().enumerate() {
-        let bytes = &keys[i];
-        let variant = &variants[i];
-        let ty = &types[i];
-        let member = &members[i];
+    for (entry, bytes) in inventory.entries().zip(&keys) {
+        let variant = entry.variant_ident();
+        let mnemonic = entry.mnemonic();
+        let member = entry.phase_member();
         let leaf = quote!(#phase_parameter::#member);
         let key = quote!(#(#bytes),*);
-        let (binding, write, read) = if entry.record.unit {
+        let (binding, write, read) = if entry.is_unit() {
             bounds.push(quote!(#leaf: #root::__private::UnitInstruction));
             (
                 quote!(_),
@@ -79,12 +73,12 @@ pub(super) fn emit(
             [#key, payload @ ..] => Ok(Self::#variant(#read))
         });
         routes.push(quote! {
-            #root::bytecode::Route { key: &[#key], mnemonic: <#ty as #root::__private::InstructionSpec>::MNEMONIC }
+            #root::bytecode::Route { key: &[#key], mnemonic: #mnemonic }
         });
     }
     // Use the enum's phase parameter to defer checking individual Payload
     // bounds until the runtime instruction type is used as a binary record.
-    let (generics, args, predicates, write) = if entries.is_empty() {
+    let (generics, args, predicates, write) = if keys.is_empty() {
         (quote!(), quote!(), quote!(), quote!(match *self {}))
     } else {
         (
@@ -121,14 +115,18 @@ mod tests {
 
     #[test]
     fn binary_keys_require_unique_byte_sized_routes() {
-        let mut row: Record =
-            syn::parse_quote!(([(port ["port"])] control Stop 400 [255] 255 255 true));
-        assert_eq!(keys([&row].into_iter()).unwrap(), [vec![255, 255, 255]]);
-        assert!(keys([&row, &row].into_iter()).is_none());
-        row.dialect_index = 256;
-        assert!(keys([&row].into_iter()).is_none());
-        row.dialect_index = 0;
-        row.opcode = 256;
-        assert!(keys([&row].into_iter()).is_none());
+        let inventory = |rows: TokenStream| -> Inventory {
+            syn::parse_quote!(Bench; rt; inventory_v1! { composite struct Bench; #rows })
+        };
+        let row = quote!(([(port ["port"])] control Stop 400 [255] 255 255 true));
+        assert_eq!(
+            keys(&inventory(row.clone())).unwrap(),
+            [vec![255, 255, 255]]
+        );
+        assert!(keys(&inventory(quote!(#row #row))).is_none());
+        for (dialect, opcode) in [(256usize, 0usize), (0, 256)] {
+            let row = quote!(([(port ["port"])] control Stop 0 [255] #dialect #opcode true));
+            assert!(keys(&inventory(row)).is_none());
+        }
     }
 }
