@@ -392,12 +392,8 @@ fn emit(dialect: Dialect) -> Result<TokenStream> {
         operand_inspectors.push(inspection_impl(&root, leaf));
     }
     // A coverage parameter must not shadow an authored instruction type.
-    let mut component = format_ident!("__VihacoComponent");
-    let mut suffix = 0usize;
-    while runtime_names.iter().any(|name| **name == component) {
-        component = format_ident!("__VihacoComponent{suffix}");
-        suffix += 1;
-    }
+    let component = crate::names::FreshNames::from_tokens(quote!(#(#runtime_names)*))
+        .fresh("__VihacoComponent");
     let slots = runtime_names.iter().enumerate().map(|(slot, runtime)| quote! {
         impl #root::__private::LeafAt<#slot> for __VihacoDialect { type Instruction = #runtime; type Source = Self; }
     });

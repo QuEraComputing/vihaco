@@ -390,13 +390,13 @@ pub(crate) fn expand(options: TokenStream, item: TokenStream) -> Result<TokenStr
     }
     let inventory =
         crate::inventory::start(vihaco_inventory::Any::Composite, &root, &item, requests);
+    let tail = crate::names::FreshNames::from_tokens(quote!(#item #root)).fresh("__VihacoTail");
     let relations = fields.iter().map(|field| {
         let marker = &field.ident;
         let ty = &field.ty;
         let source = &field.source;
         let aliases = field.device.iter().flat_map(|args| &args.aliases);
         let field_gates = &field.gates;
-        let tail = crate::inventory::fresh_aggregate_ident("__VihacoTail", quote!(#item #root));
         let mut nested_generics = item.generics.clone();
         nested_generics.params.push(syn::parse_quote!(#tail));
         nested_generics.make_where_clause().predicates.push(syn::parse_quote!(#ty: #root::Field<#tail>));

@@ -6,6 +6,7 @@ mod attr_observe;
 mod attr_typed_composite;
 
 mod common;
+mod names;
 
 mod derive_message;
 
@@ -75,9 +76,7 @@ mod inventory;
 #[proc_macro]
 pub fn __generate_inventory(input: TokenStream) -> TokenStream {
     let inventory = syn::parse_macro_input!(input as vihaco_inventory::Inventory);
-    inventory::generate(inventory)
-        .unwrap_or_else(syn::Error::into_compile_error)
-        .into()
+    inventory::generate(inventory).into()
 }
 
 /// Forward a published component or composite inventory to a procedural macro.
