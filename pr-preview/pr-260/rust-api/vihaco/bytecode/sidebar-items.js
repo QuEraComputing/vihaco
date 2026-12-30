@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["assemble","decode","decode_with_extra","encode","encode_with_extra"],"struct":["Directory","Encoded","Limits","Route","Section"],"trait":["Extra","Machine","Payload"]};
