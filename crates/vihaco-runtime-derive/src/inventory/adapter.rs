@@ -65,9 +65,13 @@ fn payload(inventory: &Inventory<Composite>, leaf: &TokenStream, unit: bool) -> 
 /// Connect the composite to its runtime enum with `CompositeCode` and
 /// implement `Record` on the instruction enum for VBC3 encoding and decoding.
 ///
-/// For `Bench.rx.channel`, the device codes are 240 and 8. The first dialect
-/// is `tone`, where `Stop` has opcode 1. Its `ROUTES` entry and write arm
-/// therefore use this key even though the leaf occupies slot 4 in `Bench`.
+/// A VBC3 key lists the device codes from outermost to innermost, followed by
+/// the zero-based dialect index and opcode. Suppose `Bench` declares a rack
+/// named `rx` with code 240. Its `channel` device has code 8 and lists `tone`
+/// as its first dialect. The second instruction in `tone` is `Stop`, which
+/// has no operands. Its entire record is the four bytes `[240, 8, 0, 1]`.
+/// The route table and encoder use the same key regardless of the position
+/// of `rx` among the fields of `Bench`.
 ///
 /// ```text
 /// Route { key: &[240, 8, 0, 1], mnemonic: "stop" }

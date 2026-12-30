@@ -40,12 +40,19 @@ fn step(
     }
 }
 
-/// Implement `Dispatch<C>` for the composite and `DispatchLeaf<slot, I, C>`
-/// for each runtime leaf so a parent can delegate to this composite.
+/// Route a borrowed runtime instruction to the device that executes it.
+/// `Dispatch<C>` matches the composite's enum. Each `DispatchLeaf<slot, I, C>`
+/// impl lets a parent pass a leaf of type `I` and execution context `C`
+/// directly to the child that owns the route.
 ///
-/// The `Bench` match arm for slot 4 borrows the `rx` rack through `Field`
-/// and forwards the instruction to slot 1 in that rack. With names shortened,
-/// the arm is
+/// Suppose `Bench` has two devices, `tx: Rack` followed by `rx: Rack`.
+/// Each rack's `channel` accepts three instructions, with `tone::Stop`
+/// second. The first rack occupies slots 0–2 in `Bench`, so the second
+/// rack's `Stop` occupies slot 4. Inside either `Rack`, `Stop` is slot 1.
+///
+/// The generated match arm borrows the `rx` field and dispatches using the
+/// rack's local slot. Here `Rx` names the field marker and `BenchInstruction`
+/// stands for the runtime enum.
 ///
 /// ```text
 /// BenchInstruction::V_rx__channel__tone__Stop(instruction) =>
@@ -54,12 +61,12 @@ fn step(
 ///     )
 /// ```
 ///
-/// Dispatching this leaf requires `Rack` to implement `Step<Channel, tone::Stop, C>`.
-/// Only `Rack` needs to name its private `Channel` marker. Each leaf impl adds
-/// just its own route's bound to the declaration's bounds. The enum dispatcher
-/// requires all routes for the chosen `C: ?Sized`, so a machine can parse
-/// instructions before its author supplies any steps. With no leaves it
-/// matches the empty enum and emits no `DispatchLeaf` impls.
+/// The rack then calls its authored `Step<Channel, tone::Stop, C>` impl,
+/// where `Channel` is the marker for its private device. Each leaf impl adds
+/// just its own route's bound to the declaration's bounds. Using `Dispatch<C>`
+/// requires all routes for the chosen `C: ?Sized`. Parsing instructions
+/// requires no steps. With no leaves, the dispatcher matches the empty
+/// enum and the generator emits no `DispatchLeaf` impls.
 pub(super) fn emit(
     inventory: &Inventory<Composite>,
     rows: &[ProjectedEntry<'_>],

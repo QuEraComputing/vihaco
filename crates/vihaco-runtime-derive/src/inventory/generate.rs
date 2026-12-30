@@ -66,21 +66,26 @@ impl<'a> From<Entry<'a, Composite>> for ProjectedEntry<'a> {
     }
 }
 
-/// Generate all instruction-related items for a composite in one inventory query.
+/// Generate a composite's instruction types and trait implementations from
+/// one query of its published inventory.
 ///
-/// In `crates/vihaco/tests/bytecode_nested.rs`, `Bench` has two `Rack` devices.
-/// Each rack contributes `tone::Play`, `tone::Stop` and `gate::Open` through
-/// its `channel` field. The two `Stop` entries expand to distinct variants.
+/// In `crates/vihaco/tests/bytecode_nested.rs`, the composite `Bench` declares
+/// two devices in order, `tx: Rack` and `rx: Rack`. Each `Rack` has a `channel`
+/// device that accepts `tone::Play`, `tone::Stop` and `gate::Open`, in that order.
+/// A slot is the zero-based position of an instruction in one inventory.
+/// Flattening the two racks gives `tx` slots 0–2 and `rx` slots 3–5.
+/// The same `Stop` leaf therefore needs two variants to preserve its destination.
 ///
 /// ```text
 /// Bench slot 1 → tx.channel → Rack slot 1 → V_tx__channel__tone__Stop
 /// Bench slot 4 → rx.channel → Rack slot 1 → V_rx__channel__tone__Stop
 /// ```
 ///
-/// The declaration supplies the field markers, `Field` impls, capabilities,
-/// optional `HasProgram` impl and inventory provider. This consumer projects the
-/// published entries in order and picks fresh generic names once. The following
-/// functions are internal emission passes within that single expansion.
+/// `#[composite]` supplies the field markers, `Field` impls, capabilities,
+/// optional `HasProgram` impl and inventory provider. Its built-in inventory
+/// consumer calls this function once. The six helpers below share the same
+/// variant names and slot order. They are internal Rust functions, so callers
+/// cannot invoke them individually as procedural macros.
 ///
 /// | Pass | Generated support |
 /// | --- | --- |
@@ -113,10 +118,15 @@ fn aggregate(inventory: &Inventory<Composite>) -> TokenStream {
     quote!(#set #inspection #bytecode #constructors #dispatch #sst)
 }
 
-/// Define the flat instruction enum and associate its two forms with the machine.
+/// Generate one enum whose phase selects the syntax or runtime type of
+/// each instruction's payload.
 ///
-/// For the two `Stop` routes in [`aggregate`], the enum has these variants
-/// (other variants omitted and the phase parameter shortened to `P`).
+/// Suppose a composite `Bench` declares two racks, `tx` then `rx`. Each rack's
+/// `channel` accepts three instructions, with `tone::Stop` second. In the
+/// flattened inventory, the two destinations for `Stop` occupy zero-based
+/// slots 1 and 4. Each variant refers to a different associated type in
+/// the phase trait, even though both resolve to `tone::Stop` at runtime.
+/// This excerpt shortens the phase parameter to `P` and omits the other variants.
 ///
 /// ```text
 /// pub enum __vihaco_BenchInstruction<P: __vihaco_BenchInstructionPhase = Runtime> {
@@ -125,10 +135,10 @@ fn aggregate(inventory: &Inventory<Composite>) -> TokenStream {
 /// }
 /// ```
 ///
-/// Each slot contributes one associated type to the phase trait. Its `Runtime`
-/// and `Syntax` impls select the provider's leaf and that leaf's
-/// `InstructionSpec::Syntax`, respectively. The phase and each member must
-/// implement `Clone`, `Debug` and `PartialEq` for the enum's derives.
+/// The generated phase trait has one associated type per slot. Its `Runtime`
+/// impl selects each leaf through the inventory provider. Its `Syntax` impl
+/// selects the corresponding `InstructionSpec::Syntax`. The enum derives
+/// `Clone`, `Debug` and `PartialEq`, which the phase and its members must implement.
 ///
 /// The `HasInstructionSet` impl preserves the machine's generic bounds and
 /// exposes both forms. The syntax form implements `SurfaceInstruction`.

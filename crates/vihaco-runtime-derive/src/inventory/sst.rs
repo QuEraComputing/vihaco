@@ -11,24 +11,36 @@ use vihaco_inventory::{Composite, Inventory};
 
 use super::generate::ProjectedEntry;
 
-/// Implement `Parse`, `Print`, `Lower` and `Raise` for the composite instruction set.
+/// Generate the parser and printer for routed SST instructions and the
+/// conversions between their syntax and runtime forms.
 ///
-/// Both `rx::rf::tone::stop` and `rx::channel::tone::stop` select the same
-/// variant. Each device segment accepts its aliases on input. The generated
-/// print arm uses the first spelling of each segment and lets the leaf write
-/// its mnemonic and operands.
+/// In this example, a composite `Rack` contains a device of type `Port`.
+/// The port supports the `tone` dialect, whose `Stop` instruction is spelled
+/// `stop`. The field declaration gives the device a second name in SST.
 ///
 /// ```text
-/// Self::V_rx__channel__tone__Stop(instruction) => {
-///     out.write_str("rx::channel::tone::")?;
+/// #[device(8, alias = "rf")]
+/// channel: Port,
+/// ```
+///
+/// When the parser reads `rf::tone::stop`, it resolves `rf` to `channel`,
+/// matches the dialect `tone` and delegates `stop` to the leaf parser.
+/// The resulting variant is the same one that `channel::tone::stop` produces.
+/// Its print arm always writes the canonical prefix `channel::tone::` and
+/// lets the leaf print its mnemonic.
+///
+/// ```text
+/// Self::V_channel__tone__Stop(instruction) => {
+///     out.write_str("channel::tone::")?;
 ///     Print::print(instruction, out)
 /// }
 /// ```
 ///
-/// `Parse` and `Print` each require the corresponding trait on every member
-/// of the selected phase. `Lower<C>` converts syntax to runtime and `Raise<C>`
-/// converts runtime to syntax. Each preserves the route and forwards the
-/// context to the leaf, whose output must match the opposite phase's type.
+/// The generated enum implements `Parse` and `Print` when every leaf in the
+/// chosen phase implements the respective trait. `Lower<C>` converts syntax
+/// to runtime and `Raise<C>` converts runtime to syntax. Each preserves the
+/// route and forwards the context `C` to the leaf, whose output must match
+/// the opposite phase's type.
 /// For an [empty] inventory, parsing always fails and the other methods
 /// match the uninhabited enum.
 pub(super) fn emit(
