@@ -76,7 +76,7 @@ mod query;
 #[proc_macro]
 pub fn __generate_inventory(input: TokenStream) -> TokenStream {
     let inventory = syn::parse_macro_input!(input as vihaco_inventory::Inventory);
-    inventory::generate(&inventory)
+    inventory::generate(inventory)
         .unwrap_or_else(syn::Error::into_compile_error)
         .into()
 }

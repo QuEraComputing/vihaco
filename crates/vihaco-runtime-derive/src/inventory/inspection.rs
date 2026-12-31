@@ -7,9 +7,9 @@
 use proc_macro2::TokenStream;
 use quote::quote;
 use syn::ext::IdentExt;
-use vihaco_inventory::Inventory;
+use vihaco_inventory::{Composite, Inventory};
 
-pub(super) fn emit(inventory: &Inventory) -> TokenStream {
+pub(super) fn emit(inventory: &Inventory<Composite>) -> TokenStream {
     let root = inventory.root();
     let runtime = inventory.runtime_ident();
     let inspect_arms = inventory.entries().map(|entry| {

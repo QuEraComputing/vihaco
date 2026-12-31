@@ -24,13 +24,11 @@ pub fn leaf_types(input: TokenStream) -> TokenStream {
 
 #[proc_macro]
 pub fn describe(input: TokenStream) -> TokenStream {
-    let inventory = parse_macro_input!(input as Inventory);
-    if inventory.kind() == vihaco_inventory::Kind::Composite {
-        // The declaration already emits this impl. Check the expansion without
-        // installing a second implementation on the same instruction type.
-        if let Err(err) = syn::parse2::<syn::ItemImpl>(inspection::emit(&inventory)) {
-            return err.into_compile_error().into();
-        }
+    let inventory = parse_macro_input!(input as Inventory<vihaco_inventory::Composite>);
+    // The declaration already emits this impl. Check the expansion without
+    // installing a second implementation on the same instruction type.
+    if let Err(err) = syn::parse2::<syn::ItemImpl>(inspection::emit(&inventory)) {
+        return err.into_compile_error().into();
     }
     let rows = inventory.entries().map(|entry| {
         let codes = entry.device_codes();

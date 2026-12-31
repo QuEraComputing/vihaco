@@ -7,10 +7,10 @@ use proc_macro2::TokenStream;
 use quote::quote_spanned;
 
 use syn::{Ident, LitStr, ext::IdentExt};
-use vihaco_inventory::Inventory;
+use vihaco_inventory::{Composite, Inventory};
 
 pub(super) fn emit(
-    inventory: &Inventory,
+    inventory: &Inventory<Composite>,
     phase_parameter: &Ident,
     context_parameter: &Ident,
 ) -> TokenStream {

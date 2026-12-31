@@ -9,11 +9,11 @@ use quote::quote;
 use quote::quote_spanned;
 use std::collections::HashSet;
 use syn::Ident;
-use vihaco_inventory::Inventory;
+use vihaco_inventory::{Composite, Inventory};
 
 /// Only composites with distinct, byte-sized routes can be encoded.
 /// Other composites retain their normal execution and SST implementations.
-fn keys(inventory: &Inventory) -> Option<Vec<Vec<u8>>> {
+fn keys(inventory: &Inventory<Composite>) -> Option<Vec<Vec<u8>>> {
     let mut seen = HashSet::new();
     inventory
         .entries()
@@ -30,7 +30,7 @@ fn keys(inventory: &Inventory) -> Option<Vec<Vec<u8>>> {
         .collect()
 }
 
-pub(super) fn emit(inventory: &Inventory, phase_parameter: &Ident) -> TokenStream {
+pub(super) fn emit(inventory: &Inventory<Composite>, phase_parameter: &Ident) -> TokenStream {
     let span = inventory.span();
     let root = inventory.root();
     let item = inventory.signature();
@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn binary_keys_require_unique_byte_sized_routes() {
-        let inventory = |rows: TokenStream| -> Inventory {
+        let inventory = |rows: TokenStream| -> Inventory<Composite> {
             syn::parse_quote!(Bench; rt; inventory_v1! { composite struct Bench; #rows })
         };
         let row = quote!(([(port ["port"])] control Stop 400 [255] 255 255 true));

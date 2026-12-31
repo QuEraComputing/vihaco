@@ -36,6 +36,29 @@
 //! if the generated names would collide. An empty inventory produces
 //! `type Leaves = ();`. A leaf reached through two devices appears twice.
 //!
+//! # Choosing an inventory kind
+//!
+//! The default `Inventory` accepts both declaration kinds. Its [`Inventory::kind`]
+//! returns [`Any`], even for a composite with no devices. Use [`Inventory::visit`]
+//! to dispatch to two differently typed generators.
+//!
+//! A generator for just one kind can parse `Inventory<Component>` or
+//! `Inventory<Composite>` directly. A mismatched declaration produces a
+//! diagnostic at the target path before the generator runs.
+//!
+//! ```no_run
+//! # extern crate proc_macro;
+//! # use proc_macro::TokenStream;
+//! use syn::parse_macro_input;
+//! use vihaco_inventory::{Composite, Inventory};
+//!
+//! pub fn devices(input: TokenStream) -> TokenStream {
+//!     let inventory = parse_macro_input!(input as Inventory<Composite>);
+//!     let fields = inventory.entries().map(|entry| entry.field_marker());
+//!     quote::quote!(type Fields = (#(#fields,)*);).into()
+//! }
+//! ```
+//!
 //! # Paths and visibility
 //!
 //! [Inventory::target] preserves the path supplied by the caller, including
@@ -64,6 +87,9 @@
 //!
 //! Use the [`syn::parse::Parse`] implementation to read the input. The token
 //! layout is private and versioned. Unsupported versions produce a parse error.
+
+mod kind;
+pub use kind::{Any, Component, Composite, Kind};
 
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
@@ -236,19 +262,10 @@ impl Record {
     }
 }
 
-/// Which declaration published an inventory.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    /// A component's ordered dialects.
-    Component,
-    /// A composite's flattened device routes.
-    Composite,
-}
-
 /// A complete declaration viewed from the caller of `with_inventory!`.
-pub struct Inventory {
+pub struct Inventory<K: Kind = Any> {
     origin: proc_macro2::Span,
-    kind: Kind,
+    kind: K,
     signature: syn::ItemStruct,
     target: Path,
     root: Path,
@@ -259,7 +276,7 @@ pub struct Inventory {
 impl Inventory {
     #[doc(hidden)]
     pub fn new(
-        kind: Kind,
+        kind: Any,
         signature: syn::ItemStruct,
         target: Path,
         root: Path,
@@ -278,13 +295,63 @@ impl Inventory {
         }
     }
 
+    // Only the checked conversions and exhaustive dispatch can change the
+    // constraint. Move the parsed data intact, including the query span.
+    fn with_kind<K: Kind>(self, kind: K) -> Inventory<K> {
+        Inventory {
+            kind,
+            origin: self.origin,
+            signature: self.signature,
+            target: self.target,
+            root: self.root,
+            provider: self.provider,
+            records: self.records,
+        }
+    }
+
+    /// Require a component, reporting a mismatch at the query target.
+    pub fn into_component(self) -> syn::Result<Inventory<Component>> {
+        match self.kind {
+            Any::Component => Ok(self.with_kind(Component)),
+            Any::Composite => Err(syn::Error::new_spanned(
+                self.target,
+                "expected a component inventory, found a composite",
+            )),
+        }
+    }
+
+    /// Require a composite, reporting a mismatch at the query target.
+    pub fn into_composite(self) -> syn::Result<Inventory<Composite>> {
+        match self.kind {
+            Any::Composite => Ok(self.with_kind(Composite)),
+            Any::Component => Err(syn::Error::new_spanned(
+                self.target,
+                "expected a composite inventory, found a component",
+            )),
+        }
+    }
+
+    /// Run the generator for the published kind without parsing the inventory again.
+    pub fn visit<R>(
+        self,
+        component: impl FnOnce(&Inventory<Component>) -> R,
+        composite: impl FnOnce(&Inventory<Composite>) -> R,
+    ) -> R {
+        match self.kind {
+            Any::Component => component(&self.with_kind(Component)),
+            Any::Composite => composite(&self.with_kind(Composite)),
+        }
+    }
+}
+
+impl<K: Kind> Inventory<K> {
     /// Span of the query in its invoking declaration.
     pub fn span(&self) -> proc_macro2::Span {
         self.origin
     }
 
     /// Component or composite, including when the inventory is empty.
-    pub fn kind(&self) -> Kind {
+    pub fn kind(&self) -> K {
         self.kind
     }
 
@@ -328,7 +395,7 @@ impl Inventory {
     }
 
     /// All leaves in declaration order. Repeated types retain distinct slots.
-    pub fn entries(&self) -> impl ExactSizeIterator<Item = Entry<'_>> + Clone {
+    pub fn entries(&self) -> impl ExactSizeIterator<Item = Entry<'_, K>> + Clone {
         self.records.iter().enumerate().map(|(slot, record)| Entry {
             inventory: self,
             slot,
@@ -344,13 +411,13 @@ impl Inventory {
 
 /// One destination in a published inventory.
 #[derive(Clone, Copy)]
-pub struct Entry<'a> {
-    inventory: &'a Inventory,
+pub struct Entry<'a, K: Kind = Any> {
+    inventory: &'a Inventory<K>,
     slot: usize,
     record: &'a Record,
 }
 
-impl<'a> Entry<'a> {
+impl<'a, K: Kind> Entry<'a, K> {
     /// Position in this declaration, used for instruction projections.
     pub fn slot(self) -> usize {
         self.slot
@@ -412,9 +479,7 @@ impl<'a> Entry<'a> {
         quote::format_ident!("Instruction{}", self.slot)
     }
 
-    /// First device marker, subject to the field's visibility. Component
-    /// leaves have no device. Inner markers stay private to their owners.
-    pub fn field_marker(self) -> Option<Path> {
+    fn first_marker(self) -> Option<Path> {
         let field = &self.route().first()?.name;
         let mut path = self.inventory.target.clone();
         let last = path.segments.last_mut()?;
@@ -459,18 +524,44 @@ impl<'a> Entry<'a> {
     }
 }
 
+impl Entry<'_, Any> {
+    /// The marker of the first device, or `None` for a component instruction.
+    pub fn field_marker(self) -> Option<Path> {
+        self.first_marker()
+    }
+}
+
+impl Entry<'_, Composite> {
+    /// The first device marker. Every composite entry has a nonempty route.
+    pub fn field_marker(self) -> Path {
+        self.first_marker().expect("validated composite route")
+    }
+}
+
 // The exported item contains only declaration metadata. The invoking crate
 // supplies both paths, so aliases and renamed framework dependencies survive.
 impl Inventory {
     #[doc(hidden)]
     pub fn export_item(&self) -> TokenStream {
         let kind = match self.kind {
-            Kind::Component => quote!(component),
-            Kind::Composite => quote!(composite),
+            Any::Component => quote!(component),
+            Any::Composite => quote!(composite),
         };
         let signature = &self.signature;
         let records = &self.records;
         quote!(inventory_v1! { #kind #signature #(#records)* })
+    }
+}
+
+impl Parse for Inventory<Component> {
+    fn parse(input: ParseStream) -> Result<Self> {
+        Inventory::<Any>::parse(input)?.into_component()
+    }
+}
+
+impl Parse for Inventory<Composite> {
+    fn parse(input: ParseStream) -> Result<Self> {
+        Inventory::<Any>::parse(input)?.into_composite()
     }
 }
 
@@ -496,7 +587,7 @@ impl Parse for Inventory {
         while !body.is_empty() {
             let record: Record = body.parse()?;
             if record.segments.len() != record.codes.len()
-                || (kind == Kind::Composite) == record.segments.is_empty()
+                || (kind == Any::Composite) == record.segments.is_empty()
             {
                 return Err(syn::Error::new(
                     record.leaf.span(),
@@ -511,7 +602,7 @@ impl Parse for Inventory {
     }
 }
 
-impl Parse for Kind {
+impl Parse for Any {
     fn parse(input: ParseStream) -> Result<Self> {
         let ident: Ident = input.parse()?;
         match ident.to_string().as_str() {
@@ -528,11 +619,52 @@ mod tests {
     use syn::parse_quote;
 
     #[test]
+    fn typed_queries_validate_the_declaration_even_without_entries() {
+        let empty = quote!(Rack; rt; inventory_v1! { composite struct Rack; });
+        let cpu =
+            quote!(Cpu; rt; inventory_v1! { component struct Cpu; ([] gate Open 0 [] 0 0 true) });
+        let rack = syn::parse2::<Inventory<Composite>>(empty.clone()).unwrap();
+        assert_eq!(rack.kind(), Composite);
+        assert_eq!(rack.entries().len(), 0);
+        let component = syn::parse2::<Inventory<Component>>(cpu.clone()).unwrap();
+        assert_eq!(component.kind(), Component);
+        assert_eq!(component.entries().next().unwrap().leaf(), "Open");
+        assert!(syn::parse2::<Inventory<Component>>(empty.clone()).is_err());
+        assert!(syn::parse2::<Inventory<Composite>>(cpu.clone()).is_err());
+        let inventory = syn::parse2::<Inventory>(cpu).unwrap();
+        assert_eq!(inventory.kind(), Any::Component);
+        assert!(inventory.into_composite().is_err());
+        let inventory = syn::parse2::<Inventory>(empty).unwrap();
+        assert_eq!(inventory.kind(), Any::Composite);
+        assert!(inventory.into_component().is_err());
+    }
+
+    #[test]
+    fn narrowing_preserves_caller_paths_and_device_markers() {
+        let inventory: Inventory = parse_quote! {
+            devices::Rack<u8>; ::vm; inventory_v1! {
+                composite struct Rack<T>;
+                ([(port ["port"])] gate Open 0 [7] 0 0 true)
+            }
+        };
+        let marker = inventory.entries().next().unwrap().field_marker().unwrap();
+        let rack = inventory.into_composite().unwrap();
+        let entry: Entry<'_, Composite> = rack.entries().next().unwrap();
+        let typed = entry.field_marker();
+        assert_eq!(quote!(#marker).to_string(), quote!(#typed).to_string());
+        assert_eq!(
+            quote!(#typed).to_string(),
+            quote!(devices::__vihaco_fields_Rack::__markers::port).to_string()
+        );
+        assert_eq!(rack.root().segments[0].ident, "vm");
+    }
+
+    #[test]
     fn local_slots_preserve_each_child_slot() {
         let row: Record =
             parse_quote!(([(tx ["tx"])(channel ["channel","rf"])] gate Open 2 [19,8] 1 0 true));
         let inventory = Inventory::new(
-            Kind::Composite,
+            Any::Composite,
             parse_quote!(
                 struct Bench;
             ),

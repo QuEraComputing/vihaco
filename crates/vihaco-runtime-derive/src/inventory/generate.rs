@@ -7,16 +7,13 @@ use super::{adapter, fresh_aggregate_ident, inspection, sst};
 use proc_macro2::TokenStream;
 use quote::{quote, quote_spanned};
 use syn::{LitInt, Result};
-use vihaco_inventory::{Inventory, Kind};
+use vihaco_inventory::{Component, Composite, Inventory};
 
-pub(crate) fn generate(inventory: &Inventory) -> Result<TokenStream> {
-    match inventory.kind() {
-        Kind::Composite => aggregate(inventory),
-        Kind::Component => Ok(coverage(inventory)),
-    }
+pub(crate) fn generate(inventory: Inventory) -> Result<TokenStream> {
+    inventory.visit(|component| Ok(coverage(component)), aggregate)
 }
 
-fn coverage(inventory: &Inventory) -> TokenStream {
+fn coverage(inventory: &Inventory<Component>) -> TokenStream {
     let root = inventory.root();
     let item = inventory.signature();
     let name = &inventory.target().segments.last().unwrap().ident;
@@ -42,7 +39,7 @@ fn coverage(inventory: &Inventory) -> TokenStream {
 }
 
 /// Generate a phase-aware flat enum, lowering, qualified parsing, and runtime Step dispatch.
-fn aggregate(inventory: &Inventory) -> Result<TokenStream> {
+fn aggregate(inventory: &Inventory<Composite>) -> Result<TokenStream> {
     let root = inventory.root();
     let item = inventory.signature();
     // Keep generated bindings and uses in the same hygiene context. The
@@ -77,7 +74,7 @@ fn aggregate(inventory: &Inventory) -> Result<TokenStream> {
     let mut leaf_dispatch_impls = Vec::new();
     for (slot, ((entry, variant), ty)) in inventory.entries().zip(&variants).zip(&types).enumerate()
     {
-        let field = entry.field_marker().expect("composite entry has a device");
+        let field = entry.field_marker();
         let (bound, body) = if entry.route().len() > 1 {
             let child_slot = LitInt::new(&entry.child_slot().to_string(), entry.leaf().span());
             let child = quote_spanned!(span=><Self as #root::Field<#field>>::Child);
@@ -157,7 +154,7 @@ fn aggregate(inventory: &Inventory) -> Result<TokenStream> {
     // coherence checking, including when leaf types resolve in another crate.
     let constructors = inventory.entries().zip(&types).zip(&variants).enumerate().map(
         |(slot, ((entry, ty), variant))| {
-            let head = entry.field_marker().expect("composite entry has a device");
+            let head = entry.field_marker();
             let (generics, route, bounds) = if entry.route().len() > 1 {
                 let child_provider = entry.child_provider();
                 let child_slot = entry.child_slot();
@@ -215,40 +212,16 @@ fn aggregate(inventory: &Inventory) -> Result<TokenStream> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use syn::{Ident, ItemStruct, Type};
-    use vihaco_inventory::{Record, Segment};
+    use syn::{Ident, Type};
 
     #[test]
     fn dispatch_preserves_original_type_arguments_and_adds_execution_context() {
-        let root = syn::parse_quote!(framework);
-        let item: ItemStruct = syn::parse_quote!(
-            struct Machine<T: Clone>
-            where
-                T: Default,
-            {
-                state: T,
+        let inventory: Inventory<Composite> = syn::parse_quote! {
+            Machine<T>; framework; inventory_v1! {
+                composite struct Machine<T: Clone> where T: Default;
+                ([(cpu ["cpu"])] arithmetic Add 0 [7] 0 0 false)
             }
-        );
-        let record = Record {
-            segments: vec![Segment {
-                name: syn::parse_quote!(cpu),
-                source: vec![],
-            }],
-            dialect: syn::parse_quote!(arithmetic),
-            leaf: syn::parse_quote!(Add),
-            slot: 0,
-            dialect_index: 0,
-            opcode: 0,
-            unit: false,
-            codes: vec![],
         };
-        let inventory = Inventory::new(
-            Kind::Composite,
-            item,
-            syn::parse_quote!(Machine<T>),
-            root,
-            vec![record],
-        );
         let output: syn::File = syn::parse2(aggregate(&inventory).unwrap()).unwrap();
         let implementation = output
             .items
