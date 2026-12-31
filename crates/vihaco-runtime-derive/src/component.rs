@@ -93,9 +93,8 @@ fn emit(component: Component) -> TokenStream {
         root,
         dialects,
     } = component;
-    let namespace_root = crate::common::root_in_child_module(&root);
+    let namespace = crate::field::namespace(&item, &root, TokenStream::new(), TokenStream::new());
     let name = &item.ident;
-    let fields_module = crate::field::module_ident(name);
     let (impl_generics, type_generics, where_clause) = item.generics.split_for_impl();
     let gates = gates(&item.attrs);
     let identities: Vec<_> = dialects
@@ -127,34 +126,15 @@ fn emit(component: Component) -> TokenStream {
     let requests = dialects
         .iter()
         .enumerate()
-        .map(|(index, path)| crate::inventory::Request {
-            dialect_index: Some(index),
-            callback: syn::parse_quote!(#path::__vihaco_inventory::__enumerate),
-            provider: syn::parse_quote!(#path::__VihacoDialect),
-            prefix: vec![],
-            codes: vec![],
-        })
+        .map(|(index, path)| crate::inventory::Request::dialect(path, index))
         .collect();
-    let inventory = crate::inventory::start("component", &root, &item, requests);
+    let inventory =
+        crate::inventory::start(vihaco_inventory::Any::Component, &root, &item, requests);
     quote! {
         #item
         #(#[#gates])*
         #inventory
-        #(#[#gates])*
-        #[doc(hidden)]
-        #[allow(non_snake_case)]
-        pub mod #fields_module {
-            #[allow(unused_imports)]
-            use super::*;
-
-            #[doc(hidden)]
-            #[allow(unused_imports)]
-            pub use #namespace_root::__private::FieldPath as __FieldPath;
-
-            pub mod __markers {}
-
-            pub mod __children {}
-        }
+        #namespace
         #(#[#gates])*
         const _: () = {
             #root::__private::validate(&#description);

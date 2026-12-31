@@ -4,7 +4,7 @@
 //! Hidden inventory transport. Producers send names and slots; Rust resolves types.
 //!
 //! The collector queries one child's `__enumerate!` macro at a time. That producer
-//! forwards opaque continuation tokens and appends its inventory records:
+//! forwards opaque continuation tokens and appends its inventory records.
 //!
 //! ```text
 //! __inventory_collect! {
@@ -18,7 +18,7 @@
 //! ```
 //!
 //! `target` retains only the generation kind, framework path, and declaration
-//! name/generics/bounds; the unit struct is a signature, never emitted as an item.
+//! name and generic bounds. The unit struct represents the signature.
 //! `requests` keeps the current query first, followed by remaining queries.
 //! `entries` contains resolved responses from previous children. On `resume`,
 //! the collector removes the current request and combines its provider, field
@@ -27,29 +27,52 @@
 //! `with_inventory!`. `start` uses the same three sections without a response.
 //!
 //! Request rows are `(enumerator; provider; [segments] [codes] dialect_index?)`.
-//! Response rows are `([segments] dialect leaf slot [codes] dialect_index opcode unit)`; a segment is
-//! `(identifier [source_names])`. Collected entries pair a response row with its
-//! source provider. Slots select
-//! `LeafAt` associations; producers never transport leaf type spellings.
+//! The shared record serializer defines the response rows. The collector
+//! pairs each record with its source provider. Slots select `LeafAt`
+//! associations, so private leaf type spellings stay in the originating crate.
 
 use proc_macro2::TokenStream;
-use quote::{ToTokens, format_ident, quote};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use quote::{ToTokens, quote};
 use syn::{
     Fields, Ident, ItemStruct, LitInt, Path, Result, Token, Type, Visibility, braced, bracketed,
     parenthesized,
     parse::{Parse, ParseStream},
 };
-pub(crate) use vihaco_inventory::{__private::module_ident, Segment};
-use vihaco_inventory::{Inventory, Record};
+use vihaco_inventory::{
+    __private::{self, Record},
+    Any, Inventory, Segment,
+};
 
-#[derive(Clone)]
 pub(crate) struct Request {
-    pub callback: Path,
-    pub provider: Type,
-    pub prefix: Vec<Segment>,
-    pub codes: Vec<LitInt>,
-    pub dialect_index: Option<usize>,
+    callback: Path,
+    provider: Type,
+    prefix: Vec<Segment>,
+    codes: Vec<LitInt>,
+    dialect_index: Option<usize>,
+}
+
+impl Request {
+    /// A component supplies the dialect's index in declaration order.
+    pub(crate) fn dialect(path: &Path, index: usize) -> Self {
+        Self {
+            callback: syn::parse_quote!(#path::__vihaco_inventory::__enumerate),
+            provider: syn::parse_quote!(#path::__VihacoDialect),
+            dialect_index: Some(index),
+            prefix: Vec::new(),
+            codes: Vec::new(),
+        }
+    }
+
+    /// A composite prepends exactly one segment and code to each child row.
+    pub(crate) fn device(companion: &Path, segment: Segment, code: LitInt) -> Self {
+        Self {
+            callback: syn::parse_quote!(#companion::__enumerate),
+            provider: syn::parse_quote!(#companion::Provider),
+            dialect_index: None,
+            prefix: vec![segment],
+            codes: vec![code],
+        }
+    }
 }
 
 impl Parse for Request {
@@ -129,7 +152,7 @@ impl ToTokens for Collected {
 }
 
 struct Target {
-    kind: Ident,
+    kind: Any,
     root: Path,
     item: ItemStruct,
 }
@@ -209,12 +232,11 @@ impl ToTokens for Collection {
 
 /// Begin inventory collection with only the declaration signature and pending child queries.
 pub(crate) fn start(
-    kind: &str,
+    kind: Any,
     root: &Path,
     item: &ItemStruct,
     requests: Vec<Request>,
 ) -> TokenStream {
-    let kind = Ident::new(kind, item.ident.span());
     // Retain Rust's generic signature, including defaults and where bounds,
     // without carrying authored fields, visibility, or attributes through callbacks.
     let mut signature = item.clone();
@@ -234,50 +256,70 @@ pub(crate) fn start(
     quote!(#root::__private::__inventory_collect! { start {#collection} })
 }
 
+struct Input {
+    mode: Ident,
+    collection: Collection,
+    records: Vec<Record>,
+}
+
+impl Parse for Input {
+    /// Read the collection mode, continuation state, and optional child response.
+    fn parse(input: ParseStream) -> Result<Self> {
+        let mode = input.parse()?;
+        let context;
+        braced!(context in input);
+        let collection = context.parse()?;
+        let mut records = Vec::new();
+        if !input.is_empty() {
+            let rows;
+            bracketed!(rows in input);
+            while !rows.is_empty() {
+                records.push(rows.parse()?);
+            }
+        }
+        Ok(Self {
+            mode,
+            collection,
+            records,
+        })
+    }
+}
+
 /// Resume child inventory queries, resolve leaf and route projections, and emit when complete.
 pub(crate) fn collect(input: TokenStream) -> Result<TokenStream> {
-    struct Input {
-        mode: Ident,
-        collection: Collection,
-        records: Vec<Record>,
-    }
-
-    impl Parse for Input {
-        /// Read the collection mode, continuation state, and optional child response.
-        fn parse(input: ParseStream) -> Result<Self> {
-            let mode = input.parse()?;
-            let context;
-            braced!(context in input);
-            let collection = context.parse()?;
-            let mut records = Vec::new();
-            if !input.is_empty() {
-                let rows;
-                bracketed!(rows in input);
-                while !rows.is_empty() {
-                    records.push(rows.parse()?);
-                }
-            }
-            Ok(Self {
-                mode,
-                collection,
-                records,
-            })
-        }
-    }
     let Input {
         mode,
         mut collection,
         records,
     } = syn::parse2(input)?;
     if mode == "resume" {
-        if collection.requests.is_empty() {
+        collection.resume(mode, records)?;
+    } else if mode != "start" {
+        return Err(syn::Error::new(
+            mode.span(),
+            "unknown inventory collection mode",
+        ));
+    }
+    if let Some(request) = collection.requests.first() {
+        let callback = &request.callback;
+        let root = &collection.target.root;
+        Ok(quote!(#callback! { #root::__private::__inventory_collect, {#collection} }))
+    } else {
+        let (inventory, sources) = collection.finish();
+        super::publish::emit(&inventory, &sources)
+    }
+}
+
+impl Collection {
+    fn resume(&mut self, mode: Ident, records: Vec<Record>) -> Result<()> {
+        if self.requests.is_empty() {
             return Err(syn::Error::new(
                 mode.span(),
                 "inventory response without a pending request",
             ));
         }
         // The first request remains in the continuation until its response arrives.
-        let current = collection.requests.remove(0);
+        let current = self.requests.remove(0);
         let provider = &current.provider;
         for mut record in records {
             if let Some(position) = current.dialect_index {
@@ -290,161 +332,22 @@ pub(crate) fn collect(input: TokenStream) -> Result<TokenStream> {
                 .chain(record.segments)
                 .collect();
             record.codes = current.codes.iter().cloned().chain(record.codes).collect();
-            collection.entries.push(Collected {
+            self.entries.push(Collected {
                 record,
                 provider: provider.clone(),
             });
         }
-    } else if mode != "start" {
-        return Err(syn::Error::new(
-            mode.span(),
-            "unknown inventory collection mode",
-        ));
+        Ok(())
     }
-    if let Some(request) = collection.requests.first() {
-        let callback = &request.callback;
-        let root = &collection.target.root;
-        Ok(quote!(#callback! { #root::__private::__inventory_collect, {#collection} }))
-    } else {
-        let (inventory, sources) = collection.finish()?;
-        emit(&inventory, &sources)
-    }
-}
 
-/// Generate a companion enumerator that returns records while forwarding opaque collector state.
-pub(crate) fn producer(
-    module: &Ident,
-    records: TokenStream,
-    export: Option<TokenStream>,
-) -> TokenStream {
-    static NEXT_EXPORT: AtomicUsize = AtomicUsize::new(0);
-    let suffix = NEXT_EXPORT.fetch_add(1, Ordering::Relaxed);
-    let exported = format_ident!("__vihaco_inventory_export_{suffix}");
-    let declaration = export.map(|export| {
-        quote!(
-            #[doc(hidden)]
-            pub struct Provider;
-            #export
-        )
-    });
-    quote! {
-        #[doc(hidden)]
-        #[macro_export]
-        #[allow(non_local_definitions)]
-        macro_rules! #exported {
-            // The producer only forwards continuation state; the collector owns
-            // its grammar and resolves the returned slots against the provider.
-            ($callback:path, {$($context:tt)*}) => {
-                $callback! { resume {$($context)*} [#records] }
-            };
-        }
-
-        #[doc(hidden)]
-        #[allow(non_snake_case)]
-        pub mod #module {
-            #declaration
-            #[doc(hidden)]
-            pub use #exported as __enumerate;
-        }
-    }
-}
-
-impl Collection {
     /// Freeze the ordering at the boundary between collection and generation.
-    fn finish(self) -> Result<(Inventory, Vec<Type>)> {
+    fn finish(self) -> (Inventory, Vec<Type>) {
         let Target { kind, root, item } = self.target;
-        let kind = syn::parse2(quote!(#kind))?;
-        let target = Path::from(item.ident.clone());
         let (records, sources) = self
             .entries
             .into_iter()
             .map(|e| (e.record, e.provider))
             .unzip();
-        Ok((Inventory::new(kind, item, target, root, records), sources))
+        (__private::declaration(kind, item, root, records), sources)
     }
 }
-
-fn emit(inventory: &Inventory, sources: &[Type]) -> Result<TokenStream> {
-    let root = inventory.root();
-    let item = inventory.signature();
-    let name = &item.ident;
-    let module = module_ident(name);
-    let provider = inventory.provider();
-    let records = inventory.child_records();
-    let export = macro_magic::mm_core::export_tokens_internal(
-        quote!(Rows),
-        inventory.export_item(),
-        false,
-        true,
-    )?;
-    // Bind the export lexically for this declaration. A module-qualified
-    // invocation can conflict with a parent glob import, while self:: is
-    // unavailable for function-local declarations.
-    let file = syn::parse2::<syn::File>(export)?;
-    let [syn::Item::Macro(definition), syn::Item::Use(alias)] = &file.items[..] else {
-        return Err(syn::Error::new(
-            name.span(),
-            "unexpected macro_magic export",
-        ));
-    };
-    let local = definition
-        .ident
-        .as_ref()
-        .ok_or_else(|| syn::Error::new(name.span(), "missing inventory macro name"))?;
-    let producer = producer(&module, records, Some(quote!(#alias)));
-    let associations = inventory.entries().zip(sources).map(|(entry, source)| {
-        let child_slot = LitInt::new(&entry.child_slot().to_string(), entry.leaf().span());
-        let codes = entry.device_codes();
-        let slot = LitInt::new(&entry.slot().to_string(), entry.leaf().span());
-        quote! {
-            impl #root::__private::LeafAt<#slot> for #provider {
-                type Instruction = <#source as #root::__private::LeafAt<#child_slot>>::Instruction;
-                type Source = #source;
-                const DEVICE_CODES: &'static [u8] = &[#(#codes),*];
-            }
-        }
-    });
-    let (impl_generics, type_generics, where_clause) = item.generics.split_for_impl();
-    Ok(quote! {
-        #[allow(non_local_definitions)]
-        #definition
-        #producer
-        impl #impl_generics #root::__private::HasInventory for #name #type_generics #where_clause {
-            type Provider = #provider;
-        }
-        #(#associations)*
-        #root::with_inventory! {
-            #[vihaco(crate = #root)]
-            #name #type_generics @ #local => #root::__private::__generate_inventory
-        }
-    })
-}
-
-/// Keep generated aggregate parameters distinct from authored framework paths.
-pub(crate) fn fresh_aggregate_ident(base: &str, tokens: TokenStream) -> Ident {
-    fn collect(tokens: TokenStream, names: &mut std::collections::HashSet<String>) {
-        for token in tokens {
-            match token {
-                proc_macro2::TokenTree::Ident(ident) => {
-                    names.insert(ident.to_string());
-                }
-                proc_macro2::TokenTree::Group(group) => collect(group.stream(), names),
-                _ => {}
-            }
-        }
-    }
-    let mut names = std::collections::HashSet::new();
-    collect(tokens, &mut names);
-    let mut candidate = base.to_owned();
-    while names.contains(&candidate) {
-        candidate.push('_');
-    }
-    Ident::new(&candidate, proc_macro2::Span::call_site())
-}
-
-mod adapter;
-mod inspection;
-mod sst;
-
-mod generate;
-pub(crate) use generate::generate;

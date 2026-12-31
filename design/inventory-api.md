@@ -50,7 +50,7 @@ in the independent fixture, with no access to collector internals.
 
 ## Publication and import
 
-Before this change [the collector](../crates/vihaco-runtime-derive/src/inventory.rs)
+Before this change [the collector](../crates/vihaco-runtime-derive/src/inventory/collect.rs)
 finished by calling `emit(collection)`. That function published the provider
 and passed its private entries directly to `aggregate`. An external consumer
 could not reproduce that call from the exported rows alone.
@@ -139,7 +139,7 @@ route markers or borrowing a child's fields directly.
   `vihaco-runtime` with derives enabled and from `vihaco`. Accept a named
   target and a qualified consumer path separated by `=>`.
 - Reuse the companion lookup rules in
-  [the composite macro](../crates/vihaco-runtime-derive/src/attr_typed_composite.rs).
+  [the composite macro](../crates/vihaco-runtime-derive/src/composite/mod.rs).
   Retain the existing requirement for matching companion re-exports when
   renaming a declaration. Check the companion against the target's
   `HasInventory::Provider` so an incorrect alias cannot supply unrelated rows.

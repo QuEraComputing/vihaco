@@ -21,6 +21,12 @@ fn cross_crate_message_recipes_and_custom_builders() {
 
 #[cfg(feature = "derive")]
 #[test]
+fn message_derive_supports_defaulted_generics() {
+    trybuild::TestCases::new().pass("tests/compile_pass/messages/defaulted_generic.rs");
+}
+
+#[cfg(feature = "derive")]
+#[test]
 fn a_recipe_does_not_automatically_supply_a_composite_builder() {
     trybuild::TestCases::new().compile_fail("tests/compile_fail/messages/*.rs");
 }

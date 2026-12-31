@@ -3,6 +3,7 @@
 
 //! Generate record conversion from the same rows used for runtime dispatch.
 
+use super::generate::ProjectedEntry;
 use proc_macro2::TokenStream;
 #[cfg(test)]
 use quote::quote;
@@ -30,7 +31,53 @@ fn keys(inventory: &Inventory<Composite>) -> Option<Vec<Vec<u8>>> {
         .collect()
 }
 
-pub(super) fn emit(inventory: &Inventory<Composite>, phase_parameter: &Ident) -> TokenStream {
+struct Payload {
+    bound: TokenStream,
+    binding: TokenStream,
+    write: TokenStream,
+    read: TokenStream,
+}
+
+/// Unit instructions reject trailing bytes. Only leaves with operands need Payload.
+fn payload(inventory: &Inventory<Composite>, leaf: &TokenStream, unit: bool) -> Payload {
+    let root = inventory.root();
+    let span = inventory.span();
+    if unit {
+        Payload {
+            bound: quote_spanned!(span=>#leaf: #root::__private::UnitInstruction),
+            binding: quote_spanned!(span=>_),
+            write: TokenStream::new(),
+            read: quote_spanned!(span=>{
+                #root::eyre::ensure!(payload.is_empty(), "unexpected unit operands");
+                <#leaf as #root::__private::UnitInstruction>::UNIT
+            }),
+        }
+    } else {
+        Payload {
+            bound: quote_spanned!(span=>#leaf: #root::bytecode::Payload),
+            binding: quote_spanned!(span=>value),
+            write: quote_spanned!(span=><#leaf as #root::bytecode::Payload>::encode(value, types, out)?;),
+            read: quote_spanned!(span=><#leaf as #root::bytecode::Payload>::decode(payload, types)?),
+        }
+    }
+}
+
+/// Generate the `CompositeCode` and `Record` implementations for VBC3
+/// bytecode encoding and decoding.
+///
+/// A record key consists of the device codes from outermost to innermost,
+/// followed by the dialect index and opcode. Both implementations are
+/// omitted if any key is duplicated or any of its components exceeds
+/// one byte.
+///
+/// Payload codec bounds are placed on the phase's associated types so
+/// that a composite can be declared and executed without providing
+/// bytecode codecs for its instructions.
+pub(super) fn emit(
+    inventory: &Inventory<Composite>,
+    rows: &[ProjectedEntry<'_>],
+    phase_parameter: &Ident,
+) -> TokenStream {
     let span = inventory.span();
     let root = inventory.root();
     let item = inventory.signature();
@@ -45,30 +92,20 @@ pub(super) fn emit(inventory: &Inventory<Composite>, phase_parameter: &Ident) ->
     let mut writes = Vec::new();
     let mut reads = Vec::new();
     let mut routes = Vec::new();
-    for (entry, bytes) in inventory.entries().zip(&keys) {
-        let variant = entry.variant_ident();
+    for (row, bytes) in rows.iter().zip(&keys) {
+        let entry = row.entry;
+        let variant = &row.variant;
         let mnemonic = entry.mnemonic();
-        let member = entry.phase_member();
+        let member = &row.member;
         let leaf = quote_spanned!(span=>#phase_parameter::#member);
         let key = quote_spanned!(span=>#(#bytes),*);
-        let (binding, write, read) = if entry.is_unit() {
-            bounds.push(quote_spanned!(span=>#leaf: #root::__private::UnitInstruction));
-            (
-                quote_spanned!(span=>_),
-                TokenStream::new(),
-                quote_spanned!(span=>{
-                    #root::eyre::ensure!(payload.is_empty(), "unexpected unit operands");
-                    <#leaf as #root::__private::UnitInstruction>::UNIT
-                }),
-            )
-        } else {
-            bounds.push(quote_spanned!(span=>#leaf: #root::bytecode::Payload));
-            (
-                quote_spanned!(span=>value),
-                quote_spanned!(span=><#leaf as #root::bytecode::Payload>::encode(value, types, out)?;),
-                quote_spanned!(span=><#leaf as #root::bytecode::Payload>::decode(payload, types)?),
-            )
-        };
+        let Payload {
+            bound,
+            binding,
+            write,
+            read,
+        } = payload(inventory, &leaf, entry.is_unit());
+        bounds.push(bound);
         writes.push(quote_spanned! {span=>
             Self::#variant(#binding) => { out.extend_from_slice(&[#key]); #write }
         });

@@ -9,6 +9,16 @@ use quote::quote;
 use syn::ext::IdentExt;
 use vihaco_inventory::{Composite, Inventory};
 
+/// Generate an `InspectInstruction` implementation for the composite's
+/// runtime instruction enum.
+///
+/// Each `InstructionView` identifies the destination by its canonical
+/// device path, dialect, and mnemonic, and borrows the underlying leaf
+/// instruction and its operands.
+///
+/// Packed instructions report `None` for their operands because their
+/// fields may be unaligned. An unpacked instruction with no operands
+/// reports `Some(&[])`.
 pub(super) fn emit(inventory: &Inventory<Composite>) -> TokenStream {
     let root = inventory.root();
     let runtime = inventory.runtime_ident();

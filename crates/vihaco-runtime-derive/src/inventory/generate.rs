@@ -3,20 +3,26 @@
 
 //! Built-in consumer of the published instruction inventory.
 
-use super::{adapter, fresh_aggregate_ident, inspection, sst};
+use super::{adapter, constructors, dispatch, inspection, sst};
+use crate::names::FreshNames;
 use proc_macro2::TokenStream;
 use quote::{quote, quote_spanned};
-use syn::{LitInt, Result};
-use vihaco_inventory::{Component, Composite, Inventory};
+use syn::{Ident, Type};
+use vihaco_inventory::{Component, Composite, Entry, Inventory};
 
-pub(crate) fn generate(inventory: Inventory) -> Result<TokenStream> {
-    inventory.visit(|component| Ok(coverage(component)), aggregate)
+pub(crate) fn generate(inventory: Inventory) -> TokenStream {
+    inventory.visit(coverage, aggregate)
 }
 
 fn coverage(inventory: &Inventory<Component>) -> TokenStream {
     let root = inventory.root();
     let item = inventory.signature();
-    let name = &inventory.target().segments.last().unwrap().ident;
+    let name = &inventory
+        .target()
+        .segments
+        .last()
+        .expect("named component")
+        .ident;
     let (impl_generics, type_generics, where_clause) = item.generics.split_for_impl();
     let instructions = inventory.entries().map(|entry| entry.instruction_type());
     let checks = instructions.map(|instruction| {
@@ -38,175 +44,119 @@ fn coverage(inventory: &Inventory<Component>) -> TokenStream {
     }
 }
 
-/// Generate a phase-aware flat enum, lowering, qualified parsing, and runtime Step dispatch.
-fn aggregate(inventory: &Inventory<Composite>) -> Result<TokenStream> {
+/// Compute the shared projections once. Each row keeps the provider slot,
+/// projected types and generated names together through all emission passes.
+pub(super) struct ProjectedEntry<'a> {
+    pub entry: Entry<'a, Composite>,
+    pub variant: Ident,
+    pub member: Ident,
+    pub runtime: Type,
+    pub syntax: Type,
+}
+
+impl<'a> From<Entry<'a, Composite>> for ProjectedEntry<'a> {
+    fn from(entry: Entry<'a, Composite>) -> Self {
+        Self {
+            entry,
+            variant: entry.variant_ident(),
+            member: entry.phase_member(),
+            runtime: entry.instruction_type(),
+            syntax: entry.syntax_type(),
+        }
+    }
+}
+
+/// Generate the composite's instruction types and trait implementations
+/// from its published inventory.
+///
+/// Each entry in the inventory identifies a route to a leaf instruction.
+/// The same instruction type can occur at several destinations, each of
+/// which occupies a distinct slot. All generators share the same slot
+/// ordering and variant names.
+fn aggregate(inventory: &Inventory<Composite>) -> TokenStream {
+    let rows: Vec<_> = inventory.entries().map(ProjectedEntry::from).collect();
     let root = inventory.root();
     let item = inventory.signature();
-    // Keep generated bindings and uses in the same hygiene context. The
-    // export macro's span would also leak its generated name into diagnostics.
-    let span = inventory.span();
-    let machine = inventory.target();
-    let runtime = inventory.runtime_ident();
-    let phase = inventory.phase_ident();
-    let provider = inventory.provider();
-    let (impl_generics, _, where_clause) = item.generics.split_for_impl();
-    let variants: Vec<_> = inventory
-        .entries()
-        .map(|entry| entry.variant_ident())
-        .collect();
-    let types: Vec<_> = inventory
-        .entries()
-        .map(|entry| entry.instruction_type())
-        .collect();
-    let authored = quote_spanned!(span=>#root #item #(#types)*);
-    let phase_parameter = fresh_aggregate_ident("__VihacoPhase", authored.clone());
-    let context_parameter = fresh_aggregate_ident("__VihacoLoader", authored);
-    let execution_context = fresh_aggregate_ident(
-        "__VihacoExecutionContext",
-        quote_spanned!(span=>#root #item),
-    );
-    let mut leaf_generics = item.generics.clone();
-    leaf_generics
-        .params
-        .push(syn::parse_quote_spanned!(span=>#execution_context: ?Sized));
-    let mut dispatch_generics = leaf_generics.clone();
-    let mut arms = Vec::new();
-    let mut leaf_dispatch_impls = Vec::new();
-    for (slot, ((entry, variant), ty)) in inventory.entries().zip(&variants).zip(&types).enumerate()
-    {
-        let field = entry.field_marker();
-        let (bound, body) = if entry.route().len() > 1 {
-            let child_slot = LitInt::new(&entry.child_slot().to_string(), entry.leaf().span());
-            let child = quote_spanned!(span=><Self as #root::Field<#field>>::Child);
-            let dispatch_leaf = quote_spanned!(span=>#root::__private::DispatchLeaf<#child_slot, #ty, #execution_context>);
-            (
-                syn::parse_quote_spanned!(span=>#child: #dispatch_leaf),
-                quote_spanned! {span=>
-                    <#child as #dispatch_leaf>::dispatch_leaf(
-                        <Self as #root::Field<#field>>::get_mut(self), instruction, context
-                    )
-                },
-            )
-        } else {
-            (
-                syn::parse_quote_spanned!(span=>Self: #root::Step<#field, #ty, #execution_context>),
-                quote_spanned!(span=><Self as #root::Step<#field, #ty, #execution_context>>::step(self, instruction, context)),
-            )
-        };
-        let bound: syn::WherePredicate = bound;
-        dispatch_generics
-            .make_where_clause()
-            .predicates
-            .push(bound.clone());
-        arms.push(quote_spanned!(span=>#runtime::#variant(instruction) => #body));
+    let types = rows.iter().map(|row| &row.runtime);
+    let mut names = FreshNames::from_tokens(quote!(#root #item #(#types)*));
+    let phase = names.fresh("__VihacoPhase");
+    let context = names.fresh("__VihacoLoader");
+    let execution = names.fresh("__VihacoExecutionContext");
+    let tail = names.fresh("__VihacoRouteTail");
 
-        // A parent delegating this field passes the borrowed leaf directly.
-        // The private route type stays within this composition's module.
-        let mut generics = leaf_generics.clone();
-        generics.make_where_clause().predicates.push(bound);
-        let (impl_generics, _, where_clause) = generics.split_for_impl();
-        leaf_dispatch_impls.push(quote_spanned! {span=>
-            impl #impl_generics #root::__private::DispatchLeaf<#slot, #ty, #execution_context>
-                for #machine #where_clause
-            {
-                #[inline]
-                fn dispatch_leaf(
-                    &mut self, instruction: &#ty, context: &#execution_context,
-                ) -> #root::eyre::Result<()> {
-                    #body
-                }
-            }
-        });
-    }
-    let (dispatch_impl_generics, _, dispatch_where_clause) = dispatch_generics.split_for_impl();
-    let members: Vec<_> = inventory
-        .entries()
-        .map(|entry| entry.phase_member())
-        .collect();
-    let syntax_types: Vec<_> = inventory
-        .entries()
-        .map(|entry| entry.syntax_type())
-        .collect();
-    let (declaration, syntax) = if variants.is_empty() {
+    let set = instruction_set(inventory, &rows, &phase);
+    let inspection = inspection::emit(inventory);
+    let bytecode = adapter::emit(inventory, &rows, &phase);
+    let constructors = constructors::emit(inventory, &rows, &tail);
+    let dispatch = dispatch::emit(inventory, &rows, &execution);
+    let sst = sst::emit(inventory, &rows, &phase, &context);
+    quote!(#set #inspection #bytecode #constructors #dispatch #sst)
+}
+
+/// Generate the composite instruction enum and its phase trait.
+///
+/// Each inventory entry contributes one variant. The phase determines
+/// its payload type, selecting the leaf instruction for `Runtime` and
+/// its `InstructionSpec::Syntax` for `Syntax`.
+///
+/// The composite exposes both forms through `HasInstructionSet`. The
+/// syntax form also implements `SurfaceInstruction`.
+///
+/// An empty inventory produces a single uninhabited enum shared by both
+/// forms, without a phase parameter.
+fn instruction_set(
+    inventory: &Inventory<Composite>,
+    rows: &[ProjectedEntry<'_>],
+    phase_parameter: &Ident,
+) -> TokenStream {
+    let span = inventory.span();
+    let root = inventory.root();
+    let runtime = inventory.runtime_ident();
+    let machine = inventory.target();
+    let (impl_generics, _, where_clause) = inventory.signature().generics.split_for_impl();
+    let (declaration, syntax) = if rows.is_empty() {
         (
             quote_spanned!(span=>pub enum #runtime {}),
             quote_spanned!(span=>#runtime),
         )
     } else {
-        (
-            quote_spanned! {span=>
-                pub enum #runtime<#phase_parameter: #phase = #root::Runtime> { #(#variants(#phase_parameter::#members)),* }
-                #[doc(hidden)]
-                #[allow(non_camel_case_types)]
-                pub trait #phase: ::core::clone::Clone + ::core::fmt::Debug + ::core::cmp::PartialEq {
-                    #(type #members: ::core::clone::Clone + ::core::fmt::Debug + ::core::cmp::PartialEq;)*
-                }
-                impl #phase for #root::Syntax { #(type #members = #syntax_types;)* }
-                impl #phase for #root::Runtime { #(type #members = #types;)* }
-            },
-            quote_spanned!(span=>#runtime<#root::Syntax>),
-        )
+        let declaration = phase_declaration(inventory, rows, phase_parameter);
+        (declaration, quote_spanned!(span=>#runtime<#root::Syntax>))
     };
-    let sst = sst::emit(inventory, &phase_parameter, &context_parameter);
-    let bytecode = adapter::emit(inventory, &phase_parameter);
-    let inspection = inspection::emit(inventory);
-    // A distinct inventory slot keeps constructor impls disjoint during
-    // coherence checking, including when leaf types resolve in another crate.
-    let constructors = inventory.entries().zip(&types).zip(&variants).enumerate().map(
-        |(slot, ((entry, ty), variant))| {
-            let head = entry.field_marker();
-            let (generics, route, bounds) = if entry.route().len() > 1 {
-                let child_provider = entry.child_provider();
-                let child_slot = entry.child_slot();
-                let tail = fresh_aggregate_ident("__VihacoRouteTail", quote_spanned!(span=>#root #item #ty));
-                (
-                    quote_spanned!(span=><#tail>),
-                    quote_spanned!(span=>#root::__private::FieldPath<#head, #tail>),
-                    quote_spanned!(span=>where #child_provider: #root::__private::RouteMatches<#child_slot, #tail>),
-                )
-            } else {
-                (TokenStream::new(), quote_spanned!(span=>#head), TokenStream::new())
-            };
-            quote_spanned! {span=>
-                impl #generics #root::__private::RouteMatches<#slot, #route> for #provider #bounds {}
-
-                impl #generics #root::IntoInstruction<#runtime, #route, #root::__private::InstructionSlot<#slot>> for #ty #bounds {
-                    fn into_instruction(self) -> #runtime {
-                        #runtime::#variant(self)
-                    }
-                }
-            }
-        },
-    );
-    let dispatch_body = if variants.is_empty() {
-        quote_spanned!(span=>match *instruction {})
-    } else {
-        quote_spanned!(span=>match instruction { #(#arms),* })
-    };
-    Ok(quote_spanned! {span=>
+    quote_spanned! {span=>
         #[doc(hidden)] #[allow(non_camel_case_types, clippy::enum_variant_names)] #[derive(Clone, Debug, PartialEq)]
         #declaration
-
         impl #impl_generics #root::HasInstructionSet for #machine #where_clause {
             type Runtime = #runtime;
             type Syntax = #syntax;
         }
-        #inspection
-        #bytecode
-        #(#constructors)*
-        #(#leaf_dispatch_impls)*
-
-        #sst
         impl #root::SurfaceInstruction for #syntax {}
+    }
+}
 
-        impl #dispatch_impl_generics #root::Dispatch<#execution_context> for #machine #dispatch_where_clause {
-            type Instruction = #runtime;
-            #[inline(always)]
-            fn dispatch(&mut self, instruction: &#runtime, context: &#execution_context) -> #root::eyre::Result<()> {
-                #dispatch_body
-            }
+fn phase_declaration(
+    inventory: &Inventory<Composite>,
+    rows: &[ProjectedEntry<'_>],
+    phase_parameter: &Ident,
+) -> TokenStream {
+    let span = inventory.span();
+    let root = inventory.root();
+    let phase = inventory.phase_ident();
+    let runtime = inventory.runtime_ident();
+    let variants = rows.iter().map(|row| &row.variant);
+    let types = rows.iter().map(|row| &row.runtime);
+    let syntax_types = rows.iter().map(|row| &row.syntax);
+    let members: Vec<_> = rows.iter().map(|row| &row.member).collect();
+    quote_spanned! {span=>
+        pub enum #runtime<#phase_parameter: #phase = #root::Runtime> { #(#variants(#phase_parameter::#members)),* }
+        #[doc(hidden)]
+        #[allow(non_camel_case_types)]
+        pub trait #phase: ::core::clone::Clone + ::core::fmt::Debug + ::core::cmp::PartialEq {
+            #(type #members: ::core::clone::Clone + ::core::fmt::Debug + ::core::cmp::PartialEq;)*
         }
-    })
+        impl #phase for #root::Syntax { #(type #members = #syntax_types;)* }
+        impl #phase for #root::Runtime { #(type #members = #types;)* }
+    }
 }
 
 #[cfg(test)]
@@ -222,7 +172,7 @@ mod tests {
                 ([(cpu ["cpu"])] arithmetic Add 0 [7] 0 0 false)
             }
         };
-        let output: syn::File = syn::parse2(aggregate(&inventory).unwrap()).unwrap();
+        let output: syn::File = syn::parse2(aggregate(&inventory)).unwrap();
         let implementation = output
             .items
             .iter()
