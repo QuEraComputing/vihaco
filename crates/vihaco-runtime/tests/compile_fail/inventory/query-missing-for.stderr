@@ -1,0 +1,5 @@
+error: expected `for`
+ --> tests/compile_fail/inventory/query-missing-for.rs:1:45
+  |
+1 | vihaco_runtime::generate!(tools::leaf_types => Machine);
+  |                                             ^

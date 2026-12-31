@@ -1,8 +1,8 @@
 error[E0271]: type mismatch resolving `<Cpu as HasInventory>::Provider == Provider`
-  --> tests/compile_fail/inventory/query-wrong-companion.rs:17:17
+  --> tests/compile_fail/inventory/query-wrong-companion.rs:17:23
    |
-17 | with_inventory!(Alias => consume);
-   |                 ^^^^^ type mismatch resolving `<Cpu as HasInventory>::Provider == Provider`
+17 | generate!(consume for Alias);
+   |                       ^^^^^ type mismatch resolving `<Cpu as HasInventory>::Provider == Provider`
    |
 note: expected this to be `__vihaco_inventory_Other::Provider`
   --> tests/compile_fail/inventory/query-wrong-companion.rs:2:1

@@ -255,8 +255,8 @@ mod published {
     // Caller paths must survive shadowing and a renamed runtime.
     mod probe {}
     mod rt {}
-    ::rt::with_inventory!(producer::Encapsulated => ::probe::leaf_types);
-    ::rt::with_inventory!(producer::Encapsulated => ::probe::describe);
+    ::rt::generate!(::probe::leaf_types for producer::Encapsulated);
+    ::rt::generate!(::probe::describe for producer::Encapsulated);
 
     #[test]
     fn repeated_private_destinations_keep_their_slots() {
@@ -267,11 +267,15 @@ mod published {
         assert_eq!(ROWS[2], (2, 0, &["second"][..], &[6][..], "add"));
     }
 
+    #[deny(dead_code)]
     mod renamed {
         use producer::Encapsulated as Machine;
         use producer::__vihaco_inventory_Encapsulated as __vihaco_inventory_Machine;
 
-        rt::with_inventory!(Machine => probe::leaf_types);
+        use probe::leaf_types as bindings;
+        use rt::generate;
+
+        generate!(bindings for Machine);
 
         #[test]
         fn companion_follows_the_import_name() {
@@ -282,7 +286,7 @@ mod published {
     }
 
     mod private {
-        rt::with_inventory!(producer::PrivateDevice => probe::leaf_types);
+        rt::generate!(probe::leaf_types for producer::PrivateDevice);
         #[test]
         fn private_dialect() {
             let _: Target = producer::PrivateDevice;
@@ -291,7 +295,7 @@ mod published {
     }
 
     mod nested {
-        rt::with_inventory!(super::super::NestedMachine => probe::describe);
+        rt::generate!(probe::describe for super::super::NestedMachine);
         #[test]
         fn nested_device_codes() {
             assert_eq!(ROWS[2], (2, 2, &["controller", "second"][..], &[8, 6][..], "add"));

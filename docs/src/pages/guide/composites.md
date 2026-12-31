@@ -143,8 +143,11 @@ macros. For example, the following call asks a macro in the `tools` crate
 to generate two type aliases in the calling module.
 
 ```text
-vihaco::with_inventory!(devices::Bench => tools::leaf_types);
+vihaco::generate!(tools::leaf_types for devices::Bench);
 ```
+
+Write the generator's path before `for`, without a trailing `!`. The
+component or composite after `for` supplies its instruction inventory.
 
 Define `leaf_types` in a separate crate with `proc-macro = true` under
 `[lib]`. Add `vihaco-inventory` at the same version as Vihaco, `syn` 2 and
@@ -194,7 +197,7 @@ the corresponding inventory companion into scope alongside the type.
 use devices::Bench as Machine;
 use devices::__vihaco_inventory_Bench as __vihaco_inventory_Machine;
 
-vihaco::with_inventory!(Machine => tools::leaf_types);
+vihaco::generate!(tools::leaf_types for Machine);
 ```
 
 Next, follow [one instruction through execution](/guide/execution).

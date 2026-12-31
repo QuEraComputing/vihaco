@@ -25,7 +25,7 @@ pub(crate) struct Query {
     target: Path,
     lookup: Lookup,
     consumer: Path,
-    arrow: Token![=>],
+    for_token: Token![for],
 }
 
 impl Parse for Query {
@@ -40,20 +40,20 @@ impl Parse for Query {
             }
         }
         let root = crate::common::resolve_root(&attrs)?;
+        let consumer = input.call(Path::parse_mod_style)?;
+        let for_token = input.parse()?;
         let target = input.parse()?;
         let lookup = if input.parse::<Option<Token![@]>>()?.is_some() {
             Lookup::LocalExport(input.parse()?)
         } else {
             Lookup::Companion
         };
-        let arrow = input.parse::<Token![=>]>()?;
-        let consumer = input.call(Path::parse_mod_style)?;
         Ok(Self {
             root,
             target,
             lookup,
             consumer,
-            arrow,
+            for_token,
         })
     }
 }
@@ -65,12 +65,12 @@ impl Query {
             target,
             lookup,
             consumer,
-            arrow,
+            for_token,
         } = self;
-        // The first separator carries the arrow span through the callback.
+        // The first separator carries the `for` span through the callback.
         // Inventory::span recovers it so diagnostics point at the query
         // instead of the generated macro_magic export.
-        let marker = syn::token::Semi(arrow.spans[0]);
+        let marker = syn::token::Semi(for_token.span);
         let (export, check) = match lookup {
             Lookup::LocalExport(local) => (Path::from(local), TokenStream::new()),
             Lookup::Companion => {
@@ -78,11 +78,8 @@ impl Query {
                 (
                     macro_magic::mm_core::export_tokens_macro_path(&parse_quote!(#module::Rows)),
                     quote! {
-                        const _: () = {
-                            fn check() {
-                                #root::__private::require_inventory::<#target, #module::Provider>();
-                            }
-                        };
+                        const _: fn() =
+                            #root::__private::require_inventory::<#target, #module::Provider>;
                     },
                 )
             }

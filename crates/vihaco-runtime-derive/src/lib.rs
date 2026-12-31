@@ -7,7 +7,7 @@
 //! ordered child inventories. Collection uses a private continuation for each
 //! child. Publication emits provider associations and an inventory export.
 //! Built-in generators and downstream procedural macros query that same
-//! export through `with_inventory!` and parse `vihaco_inventory::Inventory`.
+//! export through `generate!` and parse `vihaco_inventory::Inventory`.
 //! Keep compiler stream conversions here so expansions can be unit tested.
 
 mod common;
@@ -81,7 +81,7 @@ pub fn __generate_inventory(input: TokenStream) -> TokenStream {
 
 /// Forward a published component or composite inventory to a procedural macro.
 #[proc_macro]
-pub fn with_inventory(input: TokenStream) -> TokenStream {
+pub fn generate(input: TokenStream) -> TokenStream {
     let query = syn::parse_macro_input!(input as inventory::Query);
     query.expand().into()
 }

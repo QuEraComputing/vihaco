@@ -4,10 +4,10 @@
 //! Generate Rust items from a Vihaco component or composite.
 //!
 //! In the crate using the machine, call
-//! `vihaco::with_inventory!(devices::Bench => tools::leaf_types);`.
+//! `vihaco::generate!(tools::leaf_types for devices::Bench);`.
 //! Vihaco invokes the procedural macro once with the completed [Inventory].
 //! The expansion appears at the call site. The same syntax works with
-//! `vihaco_runtime::with_inventory!` when its `derive` feature is enabled.
+//! `vihaco_runtime::generate!` when its `derive` feature is enabled.
 //!
 //! In the `tools` proc-macro crate, depend on `vihaco-inventory`, `syn` 2 and
 //! `quote` 1. This consumer generates a type alias for the queried machine

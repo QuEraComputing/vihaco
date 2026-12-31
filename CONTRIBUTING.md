@@ -25,6 +25,9 @@ If you do not agree to those terms, please do not open a pull request.
   `cd docs && npm install && npm run dev` to read them locally). Start with the
   quick start, then the guides: defining instructions, parser integration,
   messages, components, observers, and composites.
+- **Internals** — [How a device tree becomes an instruction set](docs/internals/instruction-inventory.md)
+  explains how the declaration macros share one instruction inventory with
+  the parser, bytecode, and dispatch generators.
 - **Set up the toolchain.** The repo uses [mise](https://mise.jdx.dev) to pin
   the Rust toolchain, Node (for the docs site),
   [prek](https://github.com/j178/prek) (pre-commit), and

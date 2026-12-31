@@ -80,9 +80,9 @@ pub use runtime::field;
 /// Match a routed composite instruction. See [`runtime::instruction_pat`].
 pub use runtime::instruction_pat;
 
-/// Pass a component or composite inventory to a procedural macro.
-/// See [`runtime::with_inventory`] for path and re-export rules.
-pub use runtime::with_inventory;
+/// Generate items from a component or composite with `generate!(tools::bindings for Machine)`.
+/// See [`runtime::generate`] for path and re-export rules.
+pub use runtime::generate;
 
 /// Declare instruction leaves with phase-aware parsers.
 /// See [`runtime::dialect`] for the `#[vihaco(crate = path)]` framework-root override.

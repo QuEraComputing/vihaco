@@ -85,7 +85,7 @@ where Cpu<u8>: vm::Execute<I, Message = (), Error = std::convert::Infallible> {
 
 #[cfg(test)]
 mod published {
-    vm::with_inventory!(#[vihaco(crate = super::custom)] super::Cpu<u16> => probe::leaf_types);
+    vm::generate!(#[vihaco(crate = super::custom)] probe::leaf_types for super::Cpu<u16>);
 
     #[test]
     fn generic_target_and_explicit_root() {
@@ -96,7 +96,7 @@ mod published {
     mod empty {
         #[vm::composite]
         struct Empty {}
-        vm::with_inventory!(Empty => probe::describe);
+        vm::generate!(probe::describe for Empty);
 
         #[test]
         fn empty_inventory() {

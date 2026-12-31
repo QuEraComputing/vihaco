@@ -123,9 +123,9 @@ pub(super) fn emit(inventory: &Inventory, sources: &[Type]) -> Result<TokenStrea
             type Provider = #provider;
         }
         #(#associations)*
-        #root::with_inventory! {
+        #root::generate! {
             #[vihaco(crate = #root)]
-            #name #type_generics @ #local => #root::__private::__generate_inventory
+            #root::__private::__generate_inventory for #name #type_generics @ #local
         }
     })
 }
