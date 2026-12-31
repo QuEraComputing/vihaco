@@ -1,0 +1,16 @@
+[package]
+name = "vihaco-inventory"
+edition = "2024"
+description = "Instruction inventories and type projections for Vihaco procedural macros."
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }
+
+[dev-dependencies]
+trybuild = "1.0"

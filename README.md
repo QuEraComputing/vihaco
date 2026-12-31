@@ -24,6 +24,7 @@ The guide examples are compiled and tested in CI. [First machine](https://querac
 |---|---|
 | [`vihaco`](crates/vihaco) | Facade for declaring instructions and machines, parsing source, and running programs. |
 | [`vihaco-runtime`](crates/vihaco-runtime) and [`vihaco-runtime-derive`](crates/vihaco-runtime-derive) | Component and composite contracts, declaration macros, dispatch, and effect observation. |
+| [`vihaco-inventory`](crates/vihaco-inventory) | [Generate code from a component or composite](docs/src/pages/guide/composites.md#generate-code-from-the-instruction-inventory) with `with_inventory!` and a procedural macro. |
 | [`vihaco-stdlib`](crates/vihaco-stdlib) | Program images, execution state, standard instructions, debugger, and observers. |
 | [`vihaco-cpu`](crates/vihaco-cpu) | Standard computation and heap component. |
 | [`vihaco-abi`](crates/vihaco-abi) and [`vihaco-abi-derive`](crates/vihaco-abi-derive) | Instruction encoding, values and types, effects, and the `Instruction` derive. |

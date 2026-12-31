@@ -136,4 +136,65 @@ For standard device fields, use the defining crate, such as
 type without its companion namespaces. You can still use the facade's type name
 in ordinary bounds and method calls.
 
+## Generate code from the instruction inventory
+
+A component or composite publishes its instructions for other procedural
+macros. For example, the following call asks a macro in the `tools` crate
+to generate two type aliases in the calling module.
+
+```text
+vihaco::with_inventory!(devices::Bench => tools::leaf_types);
+```
+
+Define `leaf_types` in a separate crate with `proc-macro = true` under
+`[lib]`. Add `vihaco-inventory` at the same version as Vihaco, `syn` 2 and
+`quote` 1 to its dependencies.
+
+```rust,ignore
+use proc_macro::TokenStream;
+use quote::quote;
+use syn::parse_macro_input;
+use vihaco_inventory::Inventory;
+
+#[proc_macro]
+pub fn leaf_types(input: TokenStream) -> TokenStream {
+    let inventory = parse_macro_input!(input as Inventory);
+    let types = inventory.entries().map(|entry| entry.instruction_type());
+    let target = inventory.target();
+    quote! {
+        type Target = #target;
+        type Leaves = (#(#types,)*);
+    }
+    .into()
+}
+```
+
+Here `Target` is `devices::Bench`. For a query on `devices::Cpu<u16>`, it
+would be `devices::Cpu<u16>`. The original declaration's generic parameters
+and bounds are available through `signature()` for code generated in its
+defining module.
+
+`Leaves` lists the runtime instruction types in declaration order. If two
+devices each accept `Add` and `Halt`, the tuple is equivalent to
+`(Add, Halt, Add, Halt)`. Rust resolves each `instruction_type()` through
+the inventory provider, so the macro can use instructions reached through
+private fields. For source instructions use `syntax_type()`.
+
+The second `Add` has slot 2 in the composite and slot 0 in its immediate
+child. Use `slot()` and `child_slot()` for these positions. For a
+[VBC3 key](/guide/bytecode-reference), use `device_codes()` followed by
+`dialect_index()` and `opcode()`. A source alias such as `host` for the
+field `first` appears in the route segment's `source` list after `first`.
+It shares the same slot and key.
+
+Prefer querying the fully qualified declaration. If you rename it, bring
+the corresponding inventory companion into scope alongside the type.
+
+```text
+use devices::Bench as Machine;
+use devices::__vihaco_inventory_Bench as __vihaco_inventory_Machine;
+
+vihaco::with_inventory!(Machine => tools::leaf_types);
+```
+
 Next, follow [one instruction through execution](/guide/execution).

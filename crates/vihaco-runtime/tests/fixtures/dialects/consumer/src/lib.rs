@@ -249,3 +249,52 @@ fn uses_child_steps_for_private_cross_crate_destinations() {
     assert_eq!(<__vihaco_inventory_NestedMachine::Provider as LeafAt<0>>::DEVICE_CODES, [8, 5]);
     assert_eq!(<__vihaco_inventory_NestedMachine::Provider as LeafAt<2>>::DEVICE_CODES, [8, 6]);
 }
+
+#[cfg(test)]
+mod published {
+    // Caller paths must survive shadowing and a renamed runtime.
+    mod probe {}
+    mod rt {}
+    ::rt::with_inventory!(producer::Encapsulated => ::probe::leaf_types);
+    ::rt::with_inventory!(producer::Encapsulated => ::probe::describe);
+
+    #[test]
+    fn repeated_private_destinations_keep_their_slots() {
+        use producer::arithmetic::{Add, Halt};
+        let _: Target = producer::Encapsulated::new();
+        let _: Leaves = (Add(1), Halt, Add(2), Halt);
+        assert_eq!(ROWS[0], (0, 0, &["first", "host"][..], &[5][..], "add"));
+        assert_eq!(ROWS[2], (2, 0, &["second"][..], &[6][..], "add"));
+    }
+
+    mod renamed {
+        use producer::Encapsulated as Machine;
+        use producer::__vihaco_inventory_Encapsulated as __vihaco_inventory_Machine;
+
+        rt::with_inventory!(Machine => probe::leaf_types);
+
+        #[test]
+        fn companion_follows_the_import_name() {
+            use producer::arithmetic::{Add, Halt};
+            let _: Target = Machine::new();
+            let _: Leaves = (Add(1), Halt, Add(2), Halt);
+        }
+    }
+
+    mod private {
+        rt::with_inventory!(producer::PrivateDevice => probe::leaf_types);
+        #[test]
+        fn private_dialect() {
+            let _: Target = producer::PrivateDevice;
+            let _: Leaves = (producer::PrivateStop,);
+        }
+    }
+
+    mod nested {
+        rt::with_inventory!(super::super::NestedMachine => probe::describe);
+        #[test]
+        fn nested_device_codes() {
+            assert_eq!(ROWS[2], (2, 2, &["controller", "second"][..], &[8, 6][..], "add"));
+        }
+    }
+}

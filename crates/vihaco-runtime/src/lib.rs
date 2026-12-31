@@ -362,6 +362,38 @@ pub use vihaco_runtime_derive::field;
 #[cfg(feature = "derive")]
 pub use vihaco_runtime_derive::instruction_pat;
 
+/// Invoke a function-like procedural macro with a component or composite inventory.
+///
+/// ```text
+/// vihaco_runtime::with_inventory!(devices::Bench => tools::leaf_types);
+/// vihaco_runtime::with_inventory!(devices::Cpu<u16> => tools::describe);
+/// ```
+///
+/// Use this in item position. Both paths resolve at the invocation site.
+/// The target must name a declaration with its generated inventory companion
+/// in the same namespace. Supply concrete arguments for generic targets.
+/// A bare type parameter or associated type cannot identify a companion.
+///
+/// When re-exporting a declaration under another name, re-export its companion
+/// under the corresponding name too. For example, a module can expose
+/// `Bench` as `Machine` with these imports.
+///
+/// ```text
+/// pub use devices::Bench as Machine;
+/// pub use devices::__vihaco_inventory_Bench as __vihaco_inventory_Machine;
+/// ```
+///
+/// Rust checks that the companion belongs to the target. A consumer that
+/// also uses field markers needs the matching field namespace.
+/// To override framework discovery, use
+/// `with_inventory!(#[vihaco(crate = ::vm)] Machine => tools::describe)`.
+///
+/// The consumer parses the input as `vihaco_inventory::Inventory` with
+/// `syn::parse_macro_input!`. Its output expands at the query site. See the
+/// [consumer example](https://docs.rs/vihaco-inventory) for a complete macro.
+#[cfg(feature = "derive")]
+pub use vihaco_runtime_derive::with_inventory;
+
 mod stack;
 
 pub use stack::{HasOperandStack, InputCount, PopFromStack, PushToStack, StackInputCount};

@@ -371,12 +371,7 @@ pub(crate) fn expand(options: TokenStream, item: TokenStream) -> Result<TokenStr
                 "instruction inventory requires a named child declaration path; generic and associated child declarations cannot be inferred",
             ));
         }
-        let mut companion = child.path.clone();
-        for segment in &mut companion.segments {
-            segment.arguments = syn::PathArguments::None;
-        }
-        let last = companion.segments.last_mut().expect("nonempty type path");
-        last.ident = crate::inventory::module_ident(&last.ident);
+        let companion = vihaco_inventory::__private::companion(&child.path);
         let child_type = &field.ty;
         inventory_checks.push(
             quote! { #root::__private::require_inventory::<#child_type, #companion::Provider>(); },

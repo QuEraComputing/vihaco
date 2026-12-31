@@ -82,3 +82,25 @@ impl<I> vm::Step<vm::field!(Machine::r#type), I> for Machine
 where Cpu<u8>: vm::Execute<I, Message = (), Error = std::convert::Infallible> {
     fn step(&mut self, instruction: &I, _: &()) -> vm::eyre::Result<()> { vm::Execute::execute(&mut self.r#type, instruction, ())?; Ok(()) }
 }
+
+#[cfg(test)]
+mod published {
+    vm::with_inventory!(#[vihaco(crate = super::custom)] super::Cpu<u16> => probe::leaf_types);
+
+    #[test]
+    fn generic_target_and_explicit_root() {
+        let _: Target = super::Cpu(1u16);
+        let _: Leaves = (super::custom_root::Halt, super::arithmetic::Add(1));
+    }
+
+    mod empty {
+        #[vm::composite]
+        struct Empty {}
+        vm::with_inventory!(Empty => probe::describe);
+
+        #[test]
+        fn empty_inventory() {
+            assert!(ROWS.is_empty());
+        }
+    }
+}

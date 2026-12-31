@@ -24,7 +24,7 @@ pub use crate::inspection::{
 #[cfg(feature = "derive")]
 pub use vihaco_parser_derive::__dialect_parsers;
 #[cfg(feature = "derive")]
-pub use vihaco_runtime_derive::__inventory_collect;
+pub use vihaco_runtime_derive::{__generate_inventory, __inventory_collect};
 
 /// Runtime-only consumers do not link the binary package.
 #[doc(hidden)]
@@ -42,6 +42,8 @@ pub trait UnitInstruction: Sized {
 /// Indexed instruction types; slots are not bytecode identities.
 pub trait LeafAt<const SLOT: usize> {
     type Instruction: InstructionSpec;
+    /// Immediate provider from which this slot was collected.
+    type Source;
     const DEVICE_CODES: &'static [u8] = &[];
 }
 

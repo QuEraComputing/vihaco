@@ -45,8 +45,9 @@ the commit types:
 Publishable crates (released together):
 
 - `vihaco`, `vihaco-abi`, `vihaco-abi-derive`, `vihaco-bytecode`, `vihaco-cpu`,
-  `vihaco-module`, `vihaco-parser`, `vihaco-parser-derive`, `vihaco-runtime`,
-  `vihaco-runtime-derive`, `vihaco-sst`, `vihaco-stdlib`, `vihaco-syntax`
+  `vihaco-inventory`, `vihaco-module`, `vihaco-parser`, `vihaco-parser-derive`,
+  `vihaco-runtime`, `vihaco-runtime-derive`, `vihaco-sst`, `vihaco-stdlib`,
+  `vihaco-syntax`
 
 `vihaco-doctests` is `publish = false`, so release-plz skips it automatically.
 
@@ -73,7 +74,7 @@ tags and twelve GitHub Releases for one workspace version. Because GitHub's
 |---|---|---|
 | `git_tag_name = "v{{ version }}"` | `[workspace]` | Default is `{{ package }}-v{{ version }}`. |
 | `git_release_name = "v{{ version }}"` | `[workspace]` | A **separate** key — it does *not* inherit from `git_tag_name`. Left at its default, the tag would read `v0.3.1` but the Release title would still read `vihaco-v0.3.1`. |
-| `git_tag_enable = false`, `git_release_enable = false` | `[workspace]` | With the name templated above, twelve packages would each try to create the identical tag and collide. Creation is re-enabled on `vihaco` only. |
+| `git_tag_enable = false`, `git_release_enable = false` | `[workspace]` | Only `vihaco` creates the shared tag and GitHub Release. |
 | `changelog_update = false` | `[workspace]` | Re-enabled on `vihaco` only, so exactly one changelog is written. |
 | `changelog_path = "CHANGELOG.md"` | `[[package]] vihaco` | One changelog at the repo root. Relative to the root `Cargo.toml`, and **cannot** be set in `[workspace]` — it is a package-only field. |
 | `changelog_include = [...]` | `[[package]] vihaco` | Makes the release body *complete*. See below. |
@@ -87,7 +88,7 @@ release-plz attributes a commit to a package by **which package directory the
 changed files live in**. So `vihaco`'s changelog would otherwise contain only
 commits touching `crates/vihaco/` — a `fix(parser):` confined to
 `crates/vihaco-parser/` would be missing from the release notes entirely, with
-nothing failing. `changelog_include` lists the other eleven published crates so
+nothing failing. `changelog_include` lists the other published crates so
 their commits land in the one changelog too.
 
 Commits that touch **no** package directory (`docs/`, `README.md`, the root
@@ -214,8 +215,8 @@ development dependencies during packaging.
 
 ```text
 vihaco-abi-derive → vihaco-parser → vihaco-abi → vihaco-parser-derive →
-vihaco-module → vihaco-bytecode → vihaco-runtime-derive → vihaco-runtime →
-vihaco-syntax → vihaco-sst → vihaco-cpu → vihaco-stdlib → vihaco
+vihaco-module → vihaco-bytecode → vihaco-inventory → vihaco-runtime-derive →
+vihaco-runtime → vihaco-syntax → vihaco-sst → vihaco-cpu → vihaco-stdlib → vihaco
 ```
 
 ```bash
